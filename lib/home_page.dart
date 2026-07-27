@@ -241,7 +241,7 @@ class _HomePageState extends State<HomePage> {
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 16, 16, 12),
             child: PubMedSearchBar(
-              placeholder: 'Hastalık veya tedavi araştır (PubMed · FDA)...',
+              placeholder: 'Hastalık veya tedavi araştır (PubMed · Klinik)...',
             ),
           ),
 
@@ -1121,20 +1121,15 @@ class _PubMedSearchBarState extends State<PubMedSearchBar> {
   String _tab = 'pubmed';
   List<_PubMedItem> _pubmed = [];
   List<_TrialItem> _trials = [];
-  List<_FdaItem> _fda = [];
   String? _expanded;
   int _pubmedPage = 0;
   int _trialsPage = 0;
-  int _fdaPage = 0;
 
   /// Sayfa başına gösterilen kart sayısı.
   static const _pageSize = 6;
 
   /// API'den tek seferde çekilen maksimum sonuç (en güncelden eskiye).
   static const _fetchMax = 100;
-
-  /// FDA sonuçları (çeviri kotası için daha az).
-  static const _fdaFetchMax = 20;
 
   /// Çeviri önbelleği — aynı metni iki kez çevirmeyi önler.
   final Map<String, String> _trCache = {};
@@ -1178,11 +1173,9 @@ class _PubMedSearchBarState extends State<PubMedSearchBar> {
       _searched = true;
       _pubmed = [];
       _trials = [];
-      _fda = [];
       _expanded = null;
       _pubmedPage = 0;
       _trialsPage = 0;
-      _fdaPage = 0;
     });
 
     final eng = await _queryToEnglish(raw);
@@ -1192,17 +1185,10 @@ class _PubMedSearchBarState extends State<PubMedSearchBar> {
       await Future.wait([
         _fetchPubmed(eng),
         _fetchTrials(eng),
-        _fetchFda(eng),
       ]);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
-  }
-
-  String _fdaSearchUrl([String? query]) {
-    final q = (query ?? _translatedQ).trim();
-    if (q.isEmpty) return 'https://www.fda.gov/search';
-    return 'https://www.fda.gov/search?s=${Uri.encodeComponent(q)}';
   }
 
   /// Türkçe sorguyu İngilizceye çevirir (Google → sözlük yedeği).
@@ -1315,127 +1301,6 @@ class _PubMedSearchBarState extends State<PubMedSearchBar> {
       }));
     }));
     return out;
-  }
-
-  Future<void> _fetchFda(String eng) async {
-    try {
-      final items = <_FdaItem>[];
-      final seen = <String>{};
-
-      Future<void> pull(String path, String search) async {
-        if (items.length >= _fdaFetchMax) return;
-        final uri = Uri.parse(
-          'https://api.fda.gov/$path'
-          '?search=${Uri.encodeComponent(search)}'
-          '&limit=${_fdaFetchMax - items.length}',
-        );
-        final r = await http.get(uri);
-        if (r.statusCode != 200) return;
-        final results =
-            ((jsonDecode(r.body) as Map)['results'] as List?) ?? [];
-        for (final raw in results) {
-          if (items.length >= _fdaFetchMax) break;
-          final m = Map<String, dynamic>.from(raw as Map);
-          if (path == 'drug/label') {
-            final openfda =
-                Map<String, dynamic>.from((m['openfda'] as Map?) ?? {});
-            final brands = ((openfda['brand_name'] as List?) ?? [])
-                .map((e) => e.toString())
-                .where((e) => e.isNotEmpty)
-                .toList();
-            final generics = ((openfda['generic_name'] as List?) ?? [])
-                .map((e) => e.toString())
-                .where((e) => e.isNotEmpty)
-                .toList();
-            final titleEng = brands.isNotEmpty
-                ? brands.first
-                : (generics.isNotEmpty ? generics.first : 'FDA ilaç kaydı');
-            final indic = ((m['indications_and_usage'] as List?) ?? [])
-                .map((e) => e.toString())
-                .where((e) => e.trim().isNotEmpty);
-            final purpose = ((m['purpose'] as List?) ?? [])
-                .map((e) => e.toString())
-                .where((e) => e.trim().isNotEmpty);
-            var snippetEng =
-                (indic.isNotEmpty ? indic.first : (purpose.isNotEmpty ? purpose.first : ''))
-                    .replaceAll(RegExp(r'\s+'), ' ')
-                    .trim();
-            if (snippetEng.length > 280) {
-              snippetEng = '${snippetEng.substring(0, 280)}…';
-            }
-            final setId = m['set_id']?.toString() ??
-                (() {
-                  final spl = openfda['spl_set_id'] as List?;
-                  if (spl == null || spl.isEmpty) return '';
-                  return spl.first.toString();
-                })();
-            final key = setId.isNotEmpty ? setId : titleEng.toLowerCase();
-            if (!seen.add(key)) continue;
-            items.add(_FdaItem(
-              id: key,
-              title: titleEng,
-              snippet: snippetEng,
-              kind: 'İlaç etiketi',
-              url: _fdaSearchUrl(eng),
-            ));
-          } else if (path == 'food/enforcement') {
-            final titleEng =
-                (m['product_description']?.toString() ?? 'Gıda kaydı')
-                    .replaceAll(RegExp(r'\s+'), ' ')
-                    .trim();
-            var snippetEng =
-                (m['reason_for_recall']?.toString() ?? '')
-                    .replaceAll(RegExp(r'\s+'), ' ')
-                    .trim();
-            if (snippetEng.length > 280) {
-              snippetEng = '${snippetEng.substring(0, 280)}…';
-            }
-            final report = m['report_date']?.toString() ?? '';
-            final key =
-                '${m['recall_number'] ?? titleEng}-$report'.toLowerCase();
-            if (!seen.add(key)) continue;
-            items.add(_FdaItem(
-              id: key,
-              title: titleEng.length > 120
-                  ? '${titleEng.substring(0, 120)}…'
-                  : titleEng,
-              snippet: snippetEng,
-              kind: 'Gıda / geri çağırma',
-              url: _fdaSearchUrl(eng),
-            ));
-          }
-        }
-      }
-
-      // Önce tırnaklı tam ifade, az sonuçsa genel arama.
-      await pull('drug/label', '"$eng"');
-      if (items.length < 4) {
-        await pull('drug/label', eng);
-      }
-      if (items.length < _fdaFetchMax) {
-        await pull('food/enforcement', '"$eng"');
-      }
-      if (items.isEmpty) {
-        await pull('food/enforcement', eng);
-      }
-
-      // Başlık + özeti toplu Türkçe'ye çevir.
-      final titlesTr = await _translateMany(items.map((e) => e.title).toList());
-      final snipsTr = await _translateMany(items.map((e) => e.snippet).toList());
-      final translated = <_FdaItem>[];
-      for (var i = 0; i < items.length; i++) {
-        translated.add(_FdaItem(
-          id: items[i].id,
-          title: titlesTr[i],
-          snippet: items[i].snippet.isEmpty ? '' : snipsTr[i],
-          kind: items[i].kind,
-          url: items[i].url,
-          titleEn: items[i].title,
-        ));
-      }
-
-      if (mounted) setState(() => _fda = translated);
-    } catch (_) {}
   }
 
   Future<void> _fetchPubmed(String eng) async {
@@ -1553,12 +1418,10 @@ class _PubMedSearchBarState extends State<PubMedSearchBar> {
     setState(() {
       _pubmed = [];
       _trials = [];
-      _fda = [];
       _searched = false;
       _translatedQ = '';
       _pubmedPage = 0;
       _trialsPage = 0;
-      _fdaPage = 0;
       _expanded = null;
     });
   }
@@ -1578,8 +1441,7 @@ class _PubMedSearchBarState extends State<PubMedSearchBar> {
 
   @override
   Widget build(BuildContext context) {
-    final hasAny =
-        _pubmed.isNotEmpty || _trials.isNotEmpty || _fda.isNotEmpty;
+    final hasAny = _pubmed.isNotEmpty || _trials.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1653,7 +1515,7 @@ class _PubMedSearchBarState extends State<PubMedSearchBar> {
             SizedBox(width: 4),
             Expanded(
               child: Text(
-                'PubMed · ClinicalTrials.gov · FDA.gov · Türkçe sonuçlar',
+                'PubMed · ClinicalTrials.gov · Türkçe sonuçlar',
                 style: TextStyle(fontSize: 10, color: MetoColors.mutedFg),
               ),
             ),
@@ -1679,7 +1541,7 @@ class _PubMedSearchBarState extends State<PubMedSearchBar> {
                       color: MetoColors.mutedFg),
                 ),
                 Text(
-                  'PubMed · ClinicalTrials.gov · FDA.gov',
+                  'PubMed · ClinicalTrials.gov',
                   style: TextStyle(fontSize: 10, color: MetoColors.mutedFg),
                 ),
               ],
@@ -1734,9 +1596,6 @@ class _PubMedSearchBarState extends State<PubMedSearchBar> {
               Expanded(
                   child: _tabButton(
                       'trials', '🧪 Klinik (${_trials.length})')),
-              const SizedBox(width: 6),
-              Expanded(
-                  child: _tabButton('fda', '🏛️ FDA (${_fda.length})')),
             ],
           ),
           const SizedBox(height: 12),
@@ -1765,7 +1624,7 @@ class _PubMedSearchBarState extends State<PubMedSearchBar> {
                       }),
                     ),
                   ])
-          else if (_tab == 'trials')
+          else
             ...(_trials.isEmpty
                 ? [
                     const Padding(
@@ -1786,31 +1645,6 @@ class _PubMedSearchBarState extends State<PubMedSearchBar> {
                       total: _trials.length,
                       onChanged: (p) => setState(() {
                         _trialsPage = p;
-                        _expanded = null;
-                      }),
-                    ),
-                  ])
-          else
-            ...(_fda.isEmpty
-                ? [
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 16),
-                      child: Text(
-                        "FDA'de sonuç bulunamadı.",
-                        textAlign: TextAlign.center,
-                        style:
-                            TextStyle(fontSize: 12, color: MetoColors.mutedFg),
-                      ),
-                    ),
-                  ]
-                : [
-                    ..._pageSlice(_fda, _fdaPage).map(_fdaCard),
-                    _buildPagination(
-                      page: _fdaPage,
-                      pageCount: _pageCount(_fda.length),
-                      total: _fda.length,
-                      onChanged: (p) => setState(() {
-                        _fdaPage = p;
                         _expanded = null;
                       }),
                     ),
@@ -2135,95 +1969,6 @@ class _PubMedSearchBarState extends State<PubMedSearchBar> {
       ),
     );
   }
-
-  Widget _fdaCard(_FdaItem f) {
-    final open = _expanded == f.id;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: MetoColors.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: MetoColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          InkWell(
-            onTap: () => setState(() => _expanded = open ? null : f.id),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0A3161).withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    f.kind,
-                    style: const TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF0A3161),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  f.title,
-                  maxLines: open ? 6 : 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    color: MetoColors.foreground,
-                  ),
-                ),
-                if (f.snippet.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    f.snippet,
-                    maxLines: open ? 12 : 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      height: 1.35,
-                      color: MetoColors.mutedFg,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (open) ...[
-            const Divider(height: 16),
-            InkWell(
-              onTap: () => launchUrl(
-                Uri.parse(_fdaSearchUrl()),
-                mode: LaunchMode.externalApplication,
-              ),
-              child: const Row(
-                children: [
-                  Icon(Icons.open_in_new, size: 12, color: MetoColors.primary),
-                  SizedBox(width: 6),
-                  Text(
-                    'fda.gov/search · Aç',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: MetoColors.primary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
 }
 
 // ─── Models & data ───────────────────────────────────────────────────────────
@@ -2308,23 +2053,6 @@ class _TrialItem {
   final String phase;
   final String conditions;
   final String sponsor;
-  final String titleEn;
-}
-
-class _FdaItem {
-  const _FdaItem({
-    required this.id,
-    required this.title,
-    required this.snippet,
-    required this.kind,
-    required this.url,
-    this.titleEn = '',
-  });
-  final String id;
-  final String title;
-  final String snippet;
-  final String kind;
-  final String url;
   final String titleEn;
 }
 

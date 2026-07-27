@@ -46,6 +46,8 @@ class _MerkezlerPageState extends State<MerkezlerPage> {
   double? _focusLat;
   double? _focusLng;
 
+  double _sheetSize = 0.38;
+
   @override
   void initState() {
     super.initState();
@@ -618,128 +620,217 @@ class _MerkezlerPageState extends State<MerkezlerPage> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 36,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: kCenterCategories.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 8),
+                    itemBuilder: (context, i) {
+                      final cat = kCenterCategories[i];
+                      return _FilterChip(
+                        label: cat,
+                        active: _filter == cat,
+                        onTap: () => setState(() => _filter = cat),
+                      );
+                    },
+                  ),
+                ),
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          Expanded(
             child: Stack(
+              clipBehavior: Clip.none,
               children: [
-                _OpenStreetMapView(
-                  mapController: _mapController,
-                  centers: _mapCenters,
-                  focus: _mapCenter,
-                  userLat: _userLat,
-                  userLng: _userLng,
-                  onSelectCenter: _selectCenter,
-                ),
-                if (_centersLoading)
-                  Positioned.fill(
-                    child: Container(
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: MetoColors.primary,
+                Positioned.fill(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+                    child: Stack(
+                      children: [
+                        _OpenStreetMapView(
+                          mapController: _mapController,
+                          centers: _mapCenters,
+                          focus: _mapCenter,
+                          userLat: _userLat,
+                          userLng: _userLng,
+                          onSelectCenter: _selectCenter,
+                        ),
+                        if (_centersLoading)
+                          Positioned.fill(
+                            child: Container(
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.55),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: MetoColors.primary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    _locStatus == _LocStatus.ok
+                                        ? 'Konumunuza göre merkezler aranıyor…'
+                                        : (_selectedIlce == kAllIlceler
+                                            ? '$_selectedCity merkezleri aranıyor…'
+                                            : '$_selectedIlce / $_selectedCity aranıyor…'),
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: MetoColors.mutedFg,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            _locStatus == _LocStatus.ok
-                                ? 'Konumunuza göre merkezler aranıyor…'
-                                : (_selectedIlce == kAllIlceler
-                                    ? '$_selectedCity merkezleri aranıyor…'
-                                    : '$_selectedIlce / $_selectedCity aranıyor…'),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: MetoColors.mutedFg,
-                            ),
-                          ),
-                        ],
-                      ),
+                      ],
                     ),
                   ),
-              ],
-            ),
-          ),
-          SizedBox(
-            height: 36,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: kCenterCategories.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (context, i) {
-                final cat = kCenterCategories[i];
-                return _FilterChip(
-                  label: cat,
-                  active: _filter == cat,
-                  onTap: () => setState(() => _filter = cat),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 12),
-          Expanded(
-            child: Builder(
-              builder: (context) {
-                final listing = _listing;
-                return ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                  children: [
-                    if (listing.note != null)
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFFBEB),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFFDE68A)),
+                ),
+                NotificationListener<DraggableScrollableNotification>(
+                  onNotification: (n) {
+                    final next = n.extent;
+                    final crossed = (_sheetSize > 0.7) != (next > 0.7);
+                    _sheetSize = next;
+                    if (crossed && mounted) setState(() {});
+                    return false;
+                  },
+                  child: DraggableScrollableSheet(
+                    initialChildSize: 0.38,
+                    minChildSize: 0.22,
+                    maxChildSize: 0.94,
+                    snap: true,
+                    snapSizes: const [0.22, 0.38, 0.62, 0.94],
+                    builder: (context, scrollController) {
+                      final listing = _listing;
+                      return Material(
+                        color: MetoColors.background,
+                        elevation: 8,
+                        shadowColor: Colors.black26,
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(18),
                         ),
-                        child: Row(
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
                           children: [
-                            const Icon(Icons.info_outline,
-                                size: 16, color: Color(0xFFB45309)),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                listing.note!,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFFB45309),
-                                  height: 1.4,
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onVerticalDragUpdate: (_) {},
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+                                child: Column(
+                                  children: [
+                                    Container(
+                                      width: 42,
+                                      height: 5,
+                                      decoration: BoxDecoration(
+                                        color: MetoColors.border,
+                                        borderRadius: BorderRadius.circular(99),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Row(
+                                      children: [
+                                        Text(
+                                          listing.items.isEmpty
+                                              ? 'Sonuçlar'
+                                              : '${listing.items.length} merkez',
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color: MetoColors.foreground,
+                                          ),
+                                        ),
+                                        const Spacer(),
+                                        Text(
+                                          _sheetSize > 0.7
+                                              ? 'Aşağı çekerek haritayı aç'
+                                              : 'Yukarı çekerek genişlet',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            color: MetoColors.mutedFg,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
                                 ),
+                              ),
+                            ),
+                            Expanded(
+                              child: ListView(
+                                controller: scrollController,
+                                padding:
+                                    const EdgeInsets.fromLTRB(16, 4, 16, 28),
+                                children: [
+                                  if (listing.note != null)
+                                    Container(
+                                      margin: const EdgeInsets.only(bottom: 12),
+                                      padding: const EdgeInsets.all(12),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFFFFBEB),
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: const Color(0xFFFDE68A),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.info_outline,
+                                            size: 16,
+                                            color: Color(0xFFB45309),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              listing.note!,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                color: Color(0xFFB45309),
+                                                height: 1.4,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  if (listing.items.isEmpty)
+                                    const _EmptySearch(),
+                                  ...listing.items.map(
+                                    (item) => Padding(
+                                      padding:
+                                          const EdgeInsets.only(bottom: 12),
+                                      child: _CenterListTile(
+                                        center: item.center,
+                                        distKm: item.distKm,
+                                        onTap: () =>
+                                            _selectCenter(item.center),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  const _MedicalVendorsSection(),
+                                ],
                               ),
                             ),
                           ],
                         ),
-                      ),
-                    if (listing.items.isEmpty) const _EmptySearch(),
-                    ...listing.items.map(
-                      (item) => Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: _CenterListTile(
-                          center: item.center,
-                          distKm: item.distKm,
-                          onTap: () => _selectCenter(item.center),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    const _MedicalVendorsSection(),
-                  ],
-                );
-              },
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -1189,7 +1280,6 @@ class _OpenStreetMapView extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
       child: Container(
-        height: 190,
         decoration: BoxDecoration(
           border: Border.all(color: MetoColors.border),
           boxShadow: [

@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../admin_config.dart';
@@ -39,6 +42,8 @@ class _ForumPageState extends State<ForumPage> {
   bool _publishing = false;
   bool _commentSending = false;
   bool _likeBusy = false;
+  bool _pickingPhoto = false;
+  final List<String> _formPhotos = [];
   List<ForumPost> _cloudPosts = const [];
   List<ForumComment> _postComments = const [];
   bool _commentsLoading = false;
@@ -347,6 +352,104 @@ class _ForumPageState extends State<ForumPage> {
     }
   }
 
+  Uint8List? _decodeForumPhoto(String dataUrl) {
+    try {
+      var raw = dataUrl;
+      if (raw.contains(',')) raw = raw.split(',').last;
+      return Uint8List.fromList(base64Decode(raw));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _pickForumPhoto() async {
+    if (_formPhotos.length >= 2 || _pickingPhoto) return;
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => SafeArea(
+        child: Container(
+          margin: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: MetoColors.card,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Text(
+                  'Fotoğraf ekle',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined,
+                    color: MetoColors.primary),
+                title: const Text('Galeriden seç'),
+                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_camera_outlined,
+                    color: MetoColors.primary),
+                title: const Text('Kamerayla çek'),
+                onTap: () => Navigator.pop(ctx, ImageSource.camera),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Vazgeç'),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+
+    setState(() => _pickingPhoto = true);
+    try {
+      final file = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 720,
+        maxHeight: 720,
+        imageQuality: 45,
+      );
+      if (file == null || !mounted) return;
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty) {
+        throw StateError('Boş görsel seçildi.');
+      }
+      const mime = 'image/jpeg';
+      final encoded = base64Encode(bytes);
+      if (encoded.length > 180000) {
+        throw StateError(
+          'Fotoğraf çok büyük. Daha küçük bir fotoğraf seçin.',
+        );
+      }
+      final dataUrl = 'data:$mime;base64,$encoded';
+      if (!mounted) return;
+      setState(() => _formPhotos.add(dataUrl));
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e.toString().toLowerCase();
+      final friendly = msg.contains('büyük') || msg.contains('boş')
+          ? e.toString().replaceFirst('Bad state: ', '')
+          : (msg.contains('quota') ||
+                  msg.contains('ön bellek') ||
+                  msg.contains('localstorage') ||
+                  msg.contains('exceeded'))
+              ? 'Tarayıcı önbelleği dolu. Daha küçük fotoğraf deneyin.'
+              : 'Fotoğraf eklenemedi. Galeri/kamera iznini kontrol edin.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendly)),
+      );
+    } finally {
+      if (mounted) setState(() => _pickingPhoto = false);
+    }
+  }
+
   Future<void> _publishPost() async {
     final title = _titleController.text.trim();
     final content = _contentController.text.trim();
@@ -377,12 +480,14 @@ class _ForumPageState extends State<ForumPage> {
         anon: isExpert ? false : _anon,
         expert: isExpert,
         meslek: meslek,
+        photos: _formPhotos,
       );
       if (!mounted) return;
       _titleController.clear();
       _contentController.clear();
       setState(() {
         _cloudPosts = [post, ..._cloudPosts];
+        _formPhotos.clear();
         _newPost = false;
         _anon = false;
         _koseYazisi = _isProfUser;
@@ -768,6 +873,10 @@ class _ForumPageState extends State<ForumPage> {
               height: post.expert ? 1.7 : 1.5,
             ),
           ),
+          if (post.photos.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _ForumPhotoStrip(photos: post.photos, height: 200),
+          ],
           const SizedBox(height: 16),
           Row(
             children: [
@@ -1069,6 +1178,87 @@ class _ForumPageState extends State<ForumPage> {
             ),
           ],
           const SizedBox(height: 16),
+          _fieldLabel('Fotoğraflar (en fazla 2)'),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ..._formPhotos.asMap().entries.map((e) {
+                final bytes = _decodeForumPhoto(e.value);
+                return Stack(
+                  children: [
+                    Container(
+                      width: 80,
+                      height: 80,
+                      decoration: BoxDecoration(
+                        color: MetoColors.muted,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: MetoColors.border),
+                        image: bytes == null
+                            ? null
+                            : DecorationImage(
+                                image: MemoryImage(bytes),
+                                fit: BoxFit.cover,
+                              ),
+                      ),
+                      child: bytes == null
+                          ? const Center(
+                              child: Icon(
+                                Icons.image_outlined,
+                                color: MetoColors.mutedFg,
+                              ),
+                            )
+                          : null,
+                    ),
+                    Positioned(
+                      top: 2,
+                      right: 2,
+                      child: GestureDetector(
+                        onTap: () => setState(() => _formPhotos.removeAt(e.key)),
+                        child: Container(
+                          width: 20,
+                          height: 20,
+                          decoration: const BoxDecoration(
+                            color: Colors.black54,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.close, size: 12, color: Colors.white),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              }),
+              if (_formPhotos.length < 2)
+                InkWell(
+                  onTap: _pickingPhoto ? null : _pickForumPhoto,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    width: 80,
+                    height: 80,
+                    decoration: BoxDecoration(
+                      color: MetoColors.muted,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: MetoColors.border),
+                    ),
+                    child: _pickingPhoto
+                        ? const Center(
+                            child: SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          )
+                        : const Icon(
+                            Icons.add_a_photo_outlined,
+                            color: MetoColors.mutedFg,
+                          ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -1302,6 +1492,10 @@ class _PostCard extends StatelessWidget {
                   height: 1.4,
                 ),
               ),
+              if (post.photos.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                _ForumPhotoStrip(photos: post.photos, height: 72, compact: true),
+              ],
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -1367,6 +1561,80 @@ class _PostCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+Uint8List? _forumPhotoBytes(String dataUrl) {
+  try {
+    var raw = dataUrl;
+    if (raw.contains(',')) raw = raw.split(',').last;
+    return Uint8List.fromList(base64Decode(raw));
+  } catch (_) {
+    return null;
+  }
+}
+
+class _ForumPhotoStrip extends StatelessWidget {
+  const _ForumPhotoStrip({
+    required this.photos,
+    required this.height,
+    this.compact = false,
+  });
+
+  final List<String> photos;
+  final double height;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    if (photos.isEmpty) return const SizedBox.shrink();
+
+    if (photos.length == 1) {
+      final bytes = _forumPhotoBytes(photos.first);
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(compact ? 10 : 12),
+        child: bytes == null
+            ? Container(
+                height: height,
+                color: MetoColors.muted,
+                alignment: Alignment.center,
+                child: const Icon(Icons.broken_image_outlined,
+                    color: MetoColors.mutedFg),
+              )
+            : Image.memory(bytes, height: height, width: double.infinity, fit: BoxFit.cover),
+      );
+    }
+
+    return SizedBox(
+      height: height,
+      child: Row(
+        children: [
+          for (var i = 0; i < photos.length && i < 2; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(compact ? 10 : 12),
+                child: Builder(
+                  builder: (context) {
+                    final bytes = _forumPhotoBytes(photos[i]);
+                    if (bytes == null) {
+                      return Container(
+                        height: height,
+                        color: MetoColors.muted,
+                        alignment: Alignment.center,
+                        child: const Icon(Icons.broken_image_outlined,
+                            color: MetoColors.mutedFg),
+                      );
+                    }
+                    return Image.memory(bytes, height: height, fit: BoxFit.cover);
+                  },
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

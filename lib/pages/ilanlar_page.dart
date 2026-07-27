@@ -30,6 +30,9 @@ class IlanlarPage extends StatefulWidget {
     this.onUnreadChange,
     this.onOpenKrediYukle,
     this.onIlanlarChanged,
+    this.openIlanKind,
+    this.openIlanId,
+    this.openIlanToken = 0,
   });
 
   final int userKredi;
@@ -39,6 +42,11 @@ class IlanlarPage extends StatefulWidget {
   final ValueChanged<int>? onUnreadChange;
   final VoidCallback? onOpenKrediYukle;
   final VoidCallback? onIlanlarChanged;
+
+  /// Profil / favorilerden açılacak ilan (kind: uzman|bakici|ikinciel).
+  final String? openIlanKind;
+  final int? openIlanId;
+  final int openIlanToken;
 
   @override
   State<IlanlarPage> createState() => _IlanlarPageState();
@@ -207,7 +215,81 @@ class _IlanlarPageState extends State<IlanlarPage> {
   @override
   void initState() {
     super.initState();
-    _refreshFeed();
+    _refreshFeed().then((_) {
+      if (!mounted) return;
+      _tryOpenPendingIlan();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant IlanlarPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.openIlanToken != oldWidget.openIlanToken) {
+      _tryOpenPendingIlan();
+    }
+  }
+
+  void _tryOpenPendingIlan() {
+    final kind = widget.openIlanKind?.trim().toLowerCase();
+    final id = widget.openIlanId;
+    if (kind == null || kind.isEmpty || id == null || id <= 0) return;
+    _openListingByKindId(kind, id);
+  }
+
+  void _openListingByKindId(String kind, int id) {
+    switch (kind) {
+      case 'uzman':
+        UzmanIlani? found;
+        for (final i in runtimeUzmanIlanlar) {
+          if (i.id == id) {
+            found = i;
+            break;
+          }
+        }
+        if (found == null) return;
+        setState(() {
+          _showVerForm = false;
+          _kategori = IlanKategori.uzmanlar;
+          _selectedBakici = null;
+          _selectedIkinciel = null;
+          _selectedPoster = null;
+          _selectedUzman = found;
+        });
+      case 'bakici':
+        BakiciIlani? found;
+        for (final i in runtimeBakiciIlanlar) {
+          if (i.id == id) {
+            found = i;
+            break;
+          }
+        }
+        if (found == null) return;
+        setState(() {
+          _showVerForm = false;
+          _kategori = IlanKategori.bakici;
+          _selectedUzman = null;
+          _selectedIkinciel = null;
+          _selectedPoster = null;
+          _selectedBakici = found;
+        });
+      case 'ikinciel':
+        IkincielIlani? found;
+        for (final i in runtimeIkincielIlanlar) {
+          if (i.id == id) {
+            found = i;
+            break;
+          }
+        }
+        if (found == null) return;
+        setState(() {
+          _showVerForm = false;
+          _kategori = IlanKategori.ikinciel;
+          _selectedUzman = null;
+          _selectedBakici = null;
+          _selectedPoster = null;
+          _selectedIkinciel = found;
+        });
+    }
   }
 
   Future<void> _refreshFeed() async {

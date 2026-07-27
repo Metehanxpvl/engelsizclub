@@ -79,6 +79,9 @@ class _MainShellState extends State<MainShell> {
   CocukProfil _cocukProfil = const CocukProfil();
   KullaniciProfil _kullaniciProfil = const KullaniciProfil();
   List<FavoriIlanRef> _favoriler = const [];
+  String? _openIlanKind;
+  int? _openIlanId;
+  int _openIlanToken = 0;
   BildirimAyarlari _bildirimler = const BildirimAyarlari();
   String? _profilFoto;
   late int _userKredi;
@@ -1219,6 +1222,9 @@ class _MainShellState extends State<MainShell> {
             _krediSatin = true;
           }),
           onIlanlarChanged: _persistIlanlar,
+          openIlanKind: _openIlanKind,
+          openIlanId: _openIlanId,
+          openIlanToken: _openIlanToken,
         );
       case MetoTab.forum:
         return ForumPage(
@@ -1510,6 +1516,18 @@ class _MainShellState extends State<MainShell> {
   }
   int get _ilanlarimCount => myIlanCount(widget.user.email);
 
+  void _openIlanDetay({required String kind, required int id}) {
+    setState(() {
+      _showIlanlarim = false;
+      _showKaydedilenler = false;
+      _showProfilPanel = false;
+      _activeTab = MetoTab.ilanlar;
+      _openIlanKind = kind;
+      _openIlanId = id;
+      _openIlanToken++;
+    });
+  }
+
   Widget _buildIlanlarim() {
     final email = widget.user.email;
     // Sadece bu kullanıcının ilanları.
@@ -1750,7 +1768,12 @@ class _MainShellState extends State<MainShell> {
           ...entries.map((e) {
             final teklifler = _tekliflerForIlan(e.id);
             final yeniTeklif = teklifler.where((t) => !t.read).length;
-            return Container(
+            return Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => _openIlanDetay(kind: e.kind, id: e.id),
+                child: Container(
               margin: const EdgeInsets.only(bottom: 8),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -1908,7 +1931,7 @@ class _MainShellState extends State<MainShell> {
                           ],
                         ),
                       );
-                      if (ok != true) return;
+                      if (ok != true || !mounted) return;
                       await deleteUserIlan(
                         email: widget.user.email,
                         kind: e.kind,
@@ -1916,18 +1939,21 @@ class _MainShellState extends State<MainShell> {
                       );
                       if (!mounted) return;
                       setState(() {});
+                      _persistIlanlar();
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('İlan silindi')),
                       );
                     },
                     icon: const Icon(
                       Icons.delete_outline,
-                      size: 18,
                       color: Color(0xFFDC2626),
+                      size: 18,
                     ),
                     visualDensity: VisualDensity.compact,
                   ),
                 ],
+              ),
+                ),
               ),
             );
           }),
@@ -1997,7 +2023,12 @@ class _MainShellState extends State<MainShell> {
               'ikinciel' => '♻️',
               _ => '🏃',
             };
-            return Container(
+            return Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => _openIlanDetay(kind: f.kind, id: f.id),
+                child: Container(
               margin: const EdgeInsets.only(bottom: 8),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -2056,6 +2087,8 @@ class _MainShellState extends State<MainShell> {
                     ),
                   ),
                 ],
+              ),
+                ),
               ),
             );
           }),
