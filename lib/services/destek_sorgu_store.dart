@@ -50,7 +50,7 @@ Future<DestekSorguKayit?> loadDestekSorguKayit(String productId) async {
   final uid = _db.auth.currentUser?.id;
   if (uid == null || productId.isEmpty) return null;
   try {
-    final row = await withNetworkTimeout(
+    final row = await withNetworkTimeout<Map<String, dynamic>?>(
       _db
           .from('destek_sorgu_kayitlar')
           .select()
@@ -58,7 +58,7 @@ Future<DestekSorguKayit?> loadDestekSorguKayit(String productId) async {
           .eq('product_id', productId)
           .maybeSingle(),
     );
-    if (row is! Map) return null;
+    if (row == null) return null;
     final end = DateTime.tryParse(row['report_end_date']?.toString() ?? '');
     if (end == null) return null;
     return DestekSorguKayit(
