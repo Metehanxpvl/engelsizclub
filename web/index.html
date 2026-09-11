@@ -254,6 +254,62 @@
       return null;
     }
 
+    function __engelsizImplicitGoogle(forceRedirect) {
+      var bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      var nonce = '';
+      for (var i = 0; i < bytes.length; i++) nonce += ('0' + bytes[i].toString(16)).slice(-2);
+      var redirectUri = location.origin.replace(/\/$/, '') + '/google_oauth_callback.html';
+      var url = 'https://accounts.google.com/o/oauth2/v2/auth'
+        + '?client_id=' + encodeURIComponent(ENGELSIZ_GOOGLE_CLIENT_ID)
+        + '&redirect_uri=' + encodeURIComponent(redirectUri)
+        + '&response_type=id_token'
+        + '&scope=' + encodeURIComponent('openid email profile')
+        + '&nonce=' + encodeURIComponent(nonce)
+        + '&prompt=select_account';
+      if (forceRedirect) {
+        try { sessionStorage.setItem('engelsiz_google_pending', '1'); } catch (_) {}
+        location.assign(url);
+        return Promise.resolve({ redirecting: true });
+      }
+      return new Promise(function (resolve) {
+        var popup = null;
+        try {
+          popup = window.open(url, 'engelsiz-google', 'width=500,height=700,scrollbars=yes');
+        } catch (_) {}
+        if (!popup) {
+          try { sessionStorage.setItem('engelsiz_google_pending', '1'); } catch (_) {}
+          location.assign(url);
+          resolve({ redirecting: true });
+          return;
+        }
+        var finished = false;
+        function finish(v) {
+          if (finished) return;
+          finished = true;
+          window.removeEventListener('message', onMsg);
+          clearInterval(timer);
+          resolve(v);
+        }
+        function onMsg(ev) {
+          if (ev.origin !== location.origin) return;
+          var d = ev.data;
+          if (!d || d.type !== 'engelsiz-google-oauth') return;
+          try { popup.close(); } catch (_) {}
+          if (d.cancelled) finish({ cancelled: true });
+          else if (d.error) finish({ error: String(d.error) });
+          else if (d.idToken) finish(__engelsizPackTokens(d.idToken, d.accessToken));
+        }
+        window.addEventListener('message', onMsg);
+        var timer = setInterval(function () {
+          if (popup.closed) finish({ cancelled: true });
+        }, 400);
+        setTimeout(function () {
+          if (!finished) finish({ error: 'Google giriş zaman aşımı. Tekrar deneyin.' });
+        }, 180000);
+      });
+    }
+
     function __engelsizWaitGoogle(ms) {
       ms = ms || 8000;
       return new Promise(function (resolve, reject) {
@@ -338,7 +394,7 @@
       try {
         await __engelsizWaitGoogle(8000);
       } catch (e) {
-        return { error: (e && e.message) ? e.message : String(e) };
+        return __engelsizImplicitGoogle(false);
       }
 
       return new Promise(function (resolve) {

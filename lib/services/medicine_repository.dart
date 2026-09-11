@@ -87,8 +87,20 @@ class MedicineRepository {
 
     try {
       MedicineRecord? cached;
+      TitckSkrsHit? skrs;
       if (ean != null) {
         cached = await findByBarcode(ean);
+        skrs = await TitckSkrsIndex.findByBarcode(ean);
+        if (cached != null &&
+            skrs != null &&
+            cached.hasUsefulName &&
+            !_namesAgree(cached.medicineName, skrs.name)) {
+          debugPrint(
+            'Önbellek adı SKRS ile uyuşmuyor: cache=${cached.medicineName} '
+            'skrs=${skrs.name} ean=$ean',
+          );
+          cached = null;
+        }
         if (cached != null && cached.isComplete && !hasPhoto) {
           var withUrl = cached;
           if (scannedUrl != null &&
@@ -106,7 +118,6 @@ class MedicineRepository {
         }
       }
 
-      final skrs = ean == null ? null : await TitckSkrsIndex.findByBarcode(ean);
       var seed = cached;
       final typedName = medicineName.trim();
       if (typedName.length >= 2 && !MedicineRecord.isNumericName(typedName)) {
@@ -163,6 +174,18 @@ class MedicineRepository {
       }
 
       final thin = seed == null || !seed.isComplete;
+      final barcodeOnlyNoIdentity = !hasPhoto &&
+          text.isEmpty &&
+          typedName.length < 2 &&
+          (seed == null || !seed.isFound);
+      // Barkod indekste yoksa isim uydurma (Roxem / Dulcosoft karışması).
+      if (barcodeOnlyNoIdentity) {
+        return MedicineLookupResult(
+          barcode: ean,
+          error: notInIndexMessage,
+          needsPhoto: true,
+        );
+      }
       if (thin &&
           !hasPhoto &&
           text.isEmpty &&
@@ -574,6 +597,34 @@ class MedicineRepository {
     return a.trim().isNotEmpty ? a.trim() : b.trim();
   }
 
+  static bool _isOfficialSource(String source) {
+    final s = source.trim().toLowerCase();
+    return s == 'titck' || s == 'public_index' || s == 'manual';
+  }
+
+  static String _brandToken(String raw) {
+    final s = raw
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9çğıöşüâîû ]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    final parts = s.split(' ').where((p) => p.length >= 3).toList();
+    return parts.isEmpty ? '' : parts.first;
+  }
+
+  /// First brand token; "Dulcosoft" matches "DULCOSOFT Oral Solüsyon".
+  @visibleForTesting
+  static bool namesAgree(String a, String b) => _namesAgree(a, b);
+
+  static bool _namesAgree(String a, String b) {
+    final na = _brandToken(a);
+    final nb = _brandToken(b);
+    if (na.isEmpty || nb.isEmpty) return false;
+    if (na == nb) return true;
+    return na.startsWith(nb) || nb.startsWith(na);
+  }
+
   static String _geminiName(MedicineRecord? seed, String fallback) {
     final fromSeed = (seed?.medicineName ?? '').trim();
     if (fromSeed.length >= 2 && !MedicineRecord.isNumericName(fromSeed)) {
@@ -615,6 +666,24 @@ class MedicineRepository {
     MedicineRecord incoming,
   ) {
     if (existing == null) return incoming;
+    final clash = existing.hasUsefulName &&
+        incoming.hasUsefulName &&
+        !_namesAgree(existing.medicineName, incoming.medicineName);
+    final officialIn = _isOfficialSource(incoming.source);
+    if (clash && officialIn) {
+      return incoming.copyWith(
+        id: existing.id,
+        barcode: (existing.barcode ?? '').trim().length >= 4
+            ? existing.barcode
+            : incoming.barcode,
+        prospectusUrl: (incoming.prospectusUrl ?? '').trim().isNotEmpty
+            ? incoming.prospectusUrl
+            : existing.prospectusUrl,
+        imageUrl: (existing.imageUrl ?? '').trim().isNotEmpty
+            ? existing.imageUrl
+            : incoming.imageUrl,
+      );
+    }
     return existing.copyWith(
       barcode: (existing.barcode ?? '').trim().length >= 4
           ? existing.barcode
@@ -684,11 +753,20 @@ class MedicineRepository {
     final name = record.medicineName.trim();
     if (name.length < 3) return record;
     final leaflet = await TitckKubktService.findLeaflet(name);
-    final url = leaflet?.prospectusUrl;
+    if (leaflet == null) return record;
+    final url = leaflet.prospectusUrl;
     if (url == null || url.isEmpty) return record;
+    if (leaflet.name.trim().isNotEmpty &&
+        record.hasUsefulName &&
+        !_namesAgree(record.medicineName, leaflet.name)) {
+      debugPrint(
+        'KT adı uyuşmadı: ${record.medicineName} vs ${leaflet.name}',
+      );
+      return record;
+    }
     final ingredient = record.activeIngredient.trim().isNotEmpty
         ? record.activeIngredient
-        : (leaflet!.activeIngredient);
+        : leaflet.activeIngredient;
     return record.copyWith(
       prospectusUrl: url,
       activeIngredient: ingredient,
@@ -731,6 +809,15 @@ class MedicineRepository {
     if (code.length >= 4) {
       final byCode = await findByBarcode(code);
       if (byCode != null && byCode.isComplete) {
+        final clash = byCode.hasUsefulName &&
+            medicine.hasUsefulName &&
+            !_namesAgree(byCode.medicineName, medicine.medicineName);
+        if (clash && _isOfficialSource(medicine.source)) {
+          if (byCode.id != null) {
+            return _updateById(byCode.id!, medicine.copyWith(id: byCode.id));
+          }
+          return medicine;
+        }
         return _mergeLeafletIntoCached(byCode, medicine);
       }
       if (byCode != null && byCode.id != null) {
@@ -763,6 +850,18 @@ class MedicineRepository {
       final existing = await findByBarcode(code);
       if (existing != null) {
         if (existing.isComplete && !medicine.isComplete) {
+          final clash = existing.hasUsefulName &&
+              medicine.hasUsefulName &&
+              !_namesAgree(existing.medicineName, medicine.medicineName);
+          if (clash && _isOfficialSource(medicine.source)) {
+            if (existing.id != null) {
+              return _updateById(
+                existing.id!,
+                medicine.copyWith(id: existing.id),
+              );
+            }
+            return medicine;
+          }
           return _mergeLeafletIntoCached(existing, medicine);
         }
         if (existing.id != null) {

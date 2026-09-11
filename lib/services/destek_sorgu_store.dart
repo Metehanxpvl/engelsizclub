@@ -58,7 +58,7 @@ Future<DestekSorguKayit?> loadDestekSorguKayit(String productId) async {
           .eq('product_id', productId)
           .maybeSingle(),
     );
-    if (row is! Map) return null;
+    if (row is! Map<String, dynamic>) return null;
     final end = DateTime.tryParse(row['report_end_date']?.toString() ?? '');
     if (end == null) return null;
     return DestekSorguKayit(

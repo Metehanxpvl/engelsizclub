@@ -184,5 +184,10 @@ void main() {
     expect(hit!.activeIngredient, 'treprostinil');
     final again = await TitckSkrsIndex.findByBarcode('1111111100755');
     expect(identical(hit, again), isTrue);
+
+    final dulco = await TitckSkrsIndex.findByBarcode('8683060650037');
+    expect(dulco, isNotNull);
+    expect(dulco!.name.toUpperCase(), contains('DULCOSOFT'));
+    expect(dulco.activeIngredient.toLowerCase(), contains('makrogol'));
   });
 }

@@ -58,6 +58,7 @@ class TitckSkrsIndex {
   TitckSkrsIndex._();
 
   static const assetPath = 'assets/medicines/titck_skrs_gtin.json';
+  static const overridePath = 'assets/medicines/gtin_overrides.json';
 
   static Map<String, TitckSkrsHit>? _byBarcode;
   static List<TitckSkrsHit>? _all;
@@ -101,26 +102,82 @@ class TitckSkrsIndex {
       await Future<void>.delayed(Duration.zero);
       if (!kIsWeb) {
         _applyParsed(await compute(_parseTitckGtinJson, raw));
-        return;
+      } else {
+        final decoded = jsonDecode(raw);
+        if (decoded is! Map) {
+          _byBarcode = {};
+          _all = const [];
+        } else {
+          final by = decoded['by'];
+          if (by is! Map) {
+            _byBarcode = {};
+            _all = const [];
+          } else {
+            await _ingestByMap(by);
+          }
+        }
       }
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map) {
-        _byBarcode = {};
-        _all = const [];
-        return;
-      }
-      final by = decoded['by'];
-      if (by is! Map) {
-        _byBarcode = {};
-        _all = const [];
-        return;
-      }
-      await _ingestByMap(by);
     } catch (e, st) {
       debugPrint('TİTCK SKRS indeks yüklenemedi: $e\n$st');
-      _byBarcode = {};
-      _all = const [];
+      _byBarcode ??= {};
+      _all ??= const [];
     }
+    await _applyOverrides();
+  }
+
+  /// Manual GTIN → name fixes (e.g. tıbbi cihaz not in TİTCK SKRS).
+  static Future<void> _applyOverrides() async {
+    try {
+      final raw = await rootBundle.loadString(overridePath);
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      final by = decoded['by'];
+      if (by is! Map) return;
+      by.forEach((dynamic key, dynamic value) {
+        final barcode = key.toString().trim();
+        if (barcode.length < 8) return;
+        String name = '';
+        String atc = '';
+        if (value is List && value.isNotEmpty) {
+          name = value[0].toString().trim();
+          if (value.length > 1) atc = value[1].toString().trim();
+        } else if (value is String) {
+          name = value.trim();
+        }
+        if (name.isEmpty) return;
+        _putHit(
+          TitckSkrsHit(
+            barcode: barcode,
+            name: name,
+            activeIngredient: atc,
+          ),
+          overwrite: true,
+        );
+      });
+    } catch (e, st) {
+      debugPrint('GTIN overrides yüklenemedi: $e\n$st');
+    }
+  }
+
+  static void _putHit(TitckSkrsHit hit, {required bool overwrite}) {
+    final map = Map<String, TitckSkrsHit>.from(_byBarcode ?? const {});
+    final list = List<TitckSkrsHit>.from(_all ?? const []);
+    final keys = Gs1Barcode.cacheKeys(hit.barcode).toSet();
+    if (overwrite) {
+      list.removeWhere(
+        (h) => Gs1Barcode.cacheKeys(h.barcode).any(keys.contains),
+      );
+    }
+    list.add(hit);
+    for (final k in keys) {
+      if (overwrite) {
+        map[k] = hit;
+      } else {
+        map.putIfAbsent(k, () => hit);
+      }
+    }
+    _byBarcode = map;
+    _all = list;
   }
 
   static void _applyParsed(Map<String, dynamic> parsed) {

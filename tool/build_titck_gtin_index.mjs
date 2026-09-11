@@ -379,6 +379,27 @@ async function main() {
   }
   await tryGithub(by, sourceCounts);
 
+  const overridePath = path.join(root, 'assets', 'medicines', 'gtin_overrides.json');
+  try {
+    const ov = JSON.parse(fs.readFileSync(overridePath, 'utf8'));
+    const byMap = ov.by && typeof ov.by === 'object' ? ov.by : ov;
+    for (const [k, v] of Object.entries(byMap)) {
+      if (k === 'comment' || k === 'source' || k === 'by') continue;
+      const name = Array.isArray(v) ? v[0] : v;
+      const ing = Array.isArray(v) && v.length > 1 ? v[1] : '';
+      const d = digits(k);
+      if (d.length < 8 || d.length > 14) continue;
+      const key = d.length === 14 && d.startsWith('0') ? d.slice(1) : d;
+      const nameClean = String(name ?? '').replace(/\s+/g, ' ').trim();
+      if (nameClean.length < 3) continue;
+      by.set(key, [nameClean, String(ing ?? '').replace(/\s+/g, ' ').trim()]);
+      sourceCounts.manual_override = (sourceCounts.manual_override || 0) + 1;
+    }
+    console.log(`Overrides applied, unique now ${by.size}`);
+  } catch (e) {
+    console.log(`No GTIN overrides: ${e.message}`);
+  }
+
   const obj = {};
   const sorted = [...by.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   for (const [k, v] of sorted) obj[k] = v[1] ? [v[0], v[1]] : [v[0]];
