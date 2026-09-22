@@ -78,42 +78,6 @@ class MetoBotChatService {
     } catch (_) {}
   }
 
-  Future<(String?, List<MetoBotTurn>)> loadLatestThread() async {
-    final user = Supabase.instance.client.auth.currentUser;
-    if (user == null) return (null, const <MetoBotTurn>[]);
-    try {
-      final thread = await Supabase.instance.client
-          .from('metobot_threads')
-          .select('id')
-          .eq('user_id', user.id)
-          .order('updated_at', ascending: false)
-          .limit(1)
-          .maybeSingle()
-          .timeout(const Duration(seconds: 6));
-      final id = thread?['id']?.toString();
-      if (id == null || id.isEmpty) return (null, const <MetoBotTurn>[]);
-      final rows = await Supabase.instance.client
-          .from('metobot_messages')
-          .select('role, content')
-          .eq('thread_id', id)
-          .order('created_at')
-          .timeout(const Duration(seconds: 8));
-      final list = <MetoBotTurn>[];
-      for (final row in rows as List) {
-        if (row is! Map) continue;
-        final role = row['role']?.toString() ?? '';
-        final content = row['content']?.toString() ?? '';
-        if (content.trim().isEmpty) continue;
-        if (role != 'user' && role != 'assistant') continue;
-        list.add(MetoBotTurn(role: role, content: content));
-      }
-      return (id, list);
-    } catch (e) {
-      debugPrint('metobot load: $e');
-      return (null, const <MetoBotTurn>[]);
-    }
-  }
-
   Future<MetoBotReply> send({
     required List<MetoBotTurn> messages,
     String? threadId,

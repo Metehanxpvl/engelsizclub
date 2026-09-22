@@ -141,18 +141,15 @@ class _MetoBotPageState extends State<MetoBotPage> {
     final service = MetoBotChatService.instance;
     final limits = await service.loadLimits();
     final today = await service.todayCount();
-    final loaded = await service.loadLatestThread();
     if (!mounted) return;
+    // Fresh chat on every open: do not resume the latest thread.
     setState(() {
       _limits = limits;
       _todayCount = today;
-      _threadId = loaded.$1;
-      _messages
-        ..clear()
-        ..addAll(loaded.$2);
+      _threadId = null;
+      _messages.clear();
       _loading = false;
     });
-    _jumpToEnd();
   }
 
   void _jumpToEnd() {
