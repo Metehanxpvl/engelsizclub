@@ -1,10 +1,15 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../admin_config.dart';
 import '../../l10n/l10n_text.dart';
 import '../../meto_theme.dart';
+import '../../services/image_optimize_service.dart';
+import '../../services/r2_storage_service.dart';
 import 'daily_news_model.dart';
 import 'daily_news_repository.dart';
 
@@ -75,13 +80,108 @@ class _AdminDailyNewsScreenState extends State<AdminDailyNewsScreen> {
     }
   }
 
-  Future<void> _approve(DailyNewsCandidate item) async {
+  void _replaceItem(DailyNewsCandidate next) {
+    setState(() {
+      _items = [
+        for (final e in _items)
+          if (e.id == next.id) next else e,
+      ];
+    });
+  }
+
+  Future<void> _edit(DailyNewsCandidate item) async {
+    final titleCtrl = TextEditingController(text: item.title);
+    final summaryCtrl = TextEditingController(text: item.summary);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          'Metni düzenle',
+          style: GoogleFonts.nunito(fontWeight: FontWeight.w800),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: titleCtrl,
+                decoration: const InputDecoration(labelText: 'Başlık'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: summaryCtrl,
+                maxLines: 6,
+                decoration: const InputDecoration(labelText: 'Özet'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(backgroundColor: MetoColors.primary),
+            child: const Text('Kaydet'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
     setState(() => _busyId = item.id);
     try {
-      await _repo.approve(item, adminEmail: widget.adminEmail);
+      await _repo.updateCopy(
+        id: item.id,
+        title: titleCtrl.text,
+        summary: summaryCtrl.text,
+      );
+      await _reload();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Kaydedilemedi: $e'.replaceFirst('Bad state: ', ''),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  Future<void> _saveImage(DailyNewsCandidate item, String imageUrl) async {
+    try {
+      await _repo.updateImage(id: item.id, imageUrl: imageUrl);
+      _replaceItem(item.copyWith(imageUrl: imageUrl));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Görsel kaydedilemedi: $e'.replaceFirst('Bad state: ', ''),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _approve(DailyNewsCandidate item, String imageUrl) async {
+    setState(() => _busyId = item.id);
+    try {
+      await _repo.approve(
+        item.copyWith(imageUrl: imageUrl),
+        adminEmail: widget.adminEmail,
+        imageUrl: imageUrl,
+      );
       if (!mounted) return;
       setState(() {
-        _items = [for (final e in _items) if (e.id != item.id) e];
+        _items = [
+          for (final e in _items)
+            if (e.id != item.id) e
+        ];
         _busyId = null;
       });
       ScaffoldMessenger.of(context).showSnackBar(
@@ -91,7 +191,11 @@ class _AdminDailyNewsScreenState extends State<AdminDailyNewsScreen> {
       if (!mounted) return;
       setState(() => _busyId = null);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Yayınlanamadı: $e'.replaceFirst('Bad state: ', ''))),
+        SnackBar(
+          content: Text(
+            'Yayınlanamadı: $e'.replaceFirst('Bad state: ', ''),
+          ),
+        ),
       );
     }
   }
@@ -102,14 +206,21 @@ class _AdminDailyNewsScreenState extends State<AdminDailyNewsScreen> {
       await _repo.reject(item.id);
       if (!mounted) return;
       setState(() {
-        _items = [for (final e in _items) if (e.id != item.id) e];
+        _items = [
+          for (final e in _items)
+            if (e.id != item.id) e
+        ];
         _busyId = null;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() => _busyId = null);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Reddedilemedi: $e'.replaceFirst('Bad state: ', ''))),
+        SnackBar(
+          content: Text(
+            'Reddedilemedi: $e'.replaceFirst('Bad state: ', ''),
+          ),
+        ),
       );
     }
   }
@@ -162,21 +273,25 @@ class _AdminDailyNewsScreenState extends State<AdminDailyNewsScreen> {
                             child: L10nText(
                               'Bekleyen gazete haberi yok. Daily news scan henüz pending yazmadıysa liste boş kalır.',
                               textAlign: TextAlign.center,
-                              style: GoogleFonts.nunito(color: MetoColors.mutedFg),
+                              style:
+                                  GoogleFonts.nunito(color: MetoColors.mutedFg),
                             ),
                           ),
                         )
                       : ListView.separated(
                           padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
                           itemCount: _items.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 8),
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 8),
                           itemBuilder: (context, i) {
                             final item = _items[i];
                             return _NewsCandidateCard(
                               item: item,
                               busy: _busyId == item.id,
-                              onApprove: () => _approve(item),
+                              onEdit: () => _edit(item),
                               onReject: () => _reject(item),
+                              onImageSaved: (url) => _saveImage(item, url),
+                              onApprove: (url) => _approve(item, url),
                             );
                           },
                         ),
@@ -184,21 +299,137 @@ class _AdminDailyNewsScreenState extends State<AdminDailyNewsScreen> {
   }
 }
 
-class _NewsCandidateCard extends StatelessWidget {
+class _NewsCandidateCard extends StatefulWidget {
   const _NewsCandidateCard({
     required this.item,
     required this.busy,
-    required this.onApprove,
+    required this.onEdit,
     required this.onReject,
+    required this.onImageSaved,
+    required this.onApprove,
   });
 
   final DailyNewsCandidate item;
   final bool busy;
-  final VoidCallback onApprove;
+  final VoidCallback onEdit;
   final VoidCallback onReject;
+  final Future<void> Function(String imageUrl) onImageSaved;
+  final Future<void> Function(String imageUrl) onApprove;
+
+  @override
+  State<_NewsCandidateCard> createState() => _NewsCandidateCardState();
+}
+
+class _NewsCandidateCardState extends State<_NewsCandidateCard> {
+  late final TextEditingController _imageUrl;
+  Uint8List? _pickedBytes;
+  String? _uploadedUrl;
+  var _uploading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _imageUrl = TextEditingController(text: widget.item.imageUrl);
+  }
+
+  @override
+  void didUpdateWidget(covariant _NewsCandidateCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.item.id != widget.item.id) {
+      _pickedBytes = null;
+      _uploadedUrl = null;
+      _imageUrl.text = widget.item.imageUrl;
+      return;
+    }
+    if (_pickedBytes == null &&
+        widget.item.imageUrl != oldWidget.item.imageUrl &&
+        widget.item.imageUrl != _imageUrl.text.trim()) {
+      _imageUrl.text = widget.item.imageUrl;
+    }
+  }
+
+  @override
+  void dispose() {
+    _imageUrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickImage() async {
+    final file = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1200,
+      imageQuality: 82,
+    );
+    if (file == null) return;
+    final bytes = await file.readAsBytes();
+    if (!mounted) return;
+    setState(() {
+      _pickedBytes = bytes;
+      _uploadedUrl = null;
+      _imageUrl.clear();
+    });
+    await _uploadPicked();
+  }
+
+  Future<String> _uploadPicked() async {
+    if (_pickedBytes == null || _pickedBytes!.isEmpty) return '';
+    setState(() => _uploading = true);
+    try {
+      final optimized =
+          await ImageOptimizeService.forCatalogCard(_pickedBytes!);
+      final url = await R2StorageService.uploadBytes(
+        bytes: optimized.bytes,
+        fileName: 'haber_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        contentType: optimized.contentType,
+      );
+      if (!mounted) return url;
+      _uploadedUrl = url;
+      _imageUrl.text = url;
+      await widget.onImageSaved(url);
+      return url;
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Görsel yüklenemedi: $e')),
+        );
+      }
+      rethrow;
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  Future<String> _resolveImagePayload() async {
+    if (_pickedBytes != null && _pickedBytes!.isNotEmpty) {
+      if (_uploadedUrl != null && _uploadedUrl!.isNotEmpty) {
+        return _uploadedUrl!;
+      }
+      return _uploadPicked();
+    }
+    final typed = _imageUrl.text.trim();
+    if (typed.isNotEmpty) return typed;
+    return widget.item.imageUrl.trim();
+  }
+
+  Future<void> _approve() async {
+    if (_uploading) return;
+    String image;
+    try {
+      image = await _resolveImagePayload();
+    } catch (_) {
+      return;
+    }
+    if (image.isNotEmpty && image != widget.item.imageUrl) {
+      await widget.onImageSaved(image);
+    }
+    await widget.onApprove(image);
+  }
 
   @override
   Widget build(BuildContext context) {
+    final item = widget.item;
+    final busy = widget.busy || _uploading;
+    final previewUrl = _imageUrl.text.trim();
     final date = item.publishedAt;
     final dateLabel = date == null
         ? ''
@@ -217,7 +448,8 @@ class _NewsCandidateCard extends StatelessWidget {
         children: [
           Text(
             item.title,
-            style: GoogleFonts.nunito(fontWeight: FontWeight.w800, fontSize: 16),
+            style:
+                GoogleFonts.nunito(fontWeight: FontWeight.w800, fontSize: 16),
           ),
           const SizedBox(height: 6),
           Text(
@@ -251,7 +483,80 @@ class _NewsCandidateCard extends StatelessWidget {
               ),
             ),
           ],
+          const SizedBox(height: 12),
+          Text(
+            'Dairesel görsel',
+            style: GoogleFonts.nunito(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: MetoColors.mutedFg,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Güncel Duyurular’daki gibi dairesel görsel. Galeriden yükle veya URL yapıştır.',
+            style: GoogleFonts.nunito(
+              fontSize: 12,
+              color: MetoColors.mutedFg,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              ClipOval(
+                child: SizedBox(
+                  width: 64,
+                  height: 64,
+                  child: _pickedBytes != null
+                      ? Image.memory(_pickedBytes!, fit: BoxFit.cover)
+                      : previewUrl.startsWith('http')
+                          ? Image.network(
+                              previewUrl,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => ColoredBox(
+                                color: MetoColors.muted,
+                                child: Icon(
+                                  Icons.campaign_outlined,
+                                  color: MetoColors.primary,
+                                ),
+                              ),
+                            )
+                          : ColoredBox(
+                              color: MetoColors.muted,
+                              child: Icon(
+                                Icons.campaign_outlined,
+                                color: MetoColors.primary,
+                              ),
+                            ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: busy ? null : _pickImage,
+                  icon: _uploading
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.photo_library_outlined, size: 18),
+                  label: const L10nText('Galeriden yükle'),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 10),
+          TextField(
+            controller: _imageUrl,
+            enabled: !busy && _pickedBytes == null,
+            decoration: const InputDecoration(
+              hintText: 'veya görsel URL (https://...)',
+              border: OutlineInputBorder(),
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 12),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -263,18 +568,24 @@ class _NewsCandidateCard extends StatelessWidget {
                       : () {
                           final uri = Uri.tryParse(item.articleUrl);
                           if (uri != null) {
-                            launchUrl(uri, mode: LaunchMode.externalApplication);
+                            launchUrl(uri,
+                                mode: LaunchMode.externalApplication);
                           }
                         },
                   child: const L10nText('Haberi aç'),
                 ),
+              OutlinedButton(
+                onPressed: busy ? null : widget.onEdit,
+                child: const L10nText('Düzenle'),
+              ),
               FilledButton(
-                onPressed: busy ? null : onApprove,
-                style: FilledButton.styleFrom(backgroundColor: MetoColors.primary),
+                onPressed: busy ? null : _approve,
+                style:
+                    FilledButton.styleFrom(backgroundColor: MetoColors.primary),
                 child: const L10nText('Yayınla'),
               ),
               OutlinedButton(
-                onPressed: busy ? null : onReject,
+                onPressed: busy ? null : widget.onReject,
                 child: const L10nText('Reddet'),
               ),
             ],

@@ -50,13 +50,52 @@ class DailyNewsRepository {
     );
   }
 
-  Future<void> approve(DailyNewsCandidate item, {String? adminEmail}) async {
+  Future<void> updateCopy({
+    required String id,
+    required String title,
+    required String summary,
+  }) async {
+    _requireAdmin();
+    await withNetworkTimeout(
+      _db
+          .from(_table)
+          .update({
+            'title': title.trim(),
+            'summary': summary.trim(),
+          })
+          .eq('id', id)
+          .eq('status', 'pending'),
+    );
+  }
+
+  Future<void> updateImage({
+    required String id,
+    required String imageUrl,
+  }) async {
+    _requireAdmin();
+    await withNetworkTimeout(
+      _db
+          .from(_table)
+          .update({
+            'image_url': imageUrl.trim(),
+          })
+          .eq('id', id)
+          .eq('status', 'pending'),
+    );
+  }
+
+  Future<void> approve(
+    DailyNewsCandidate item, {
+    String? adminEmail,
+    String? imageUrl,
+  }) async {
     _requireAdmin();
     final email = (adminEmail ?? _db.auth.currentUser?.email ?? '').trim();
+    final photo = (imageUrl ?? item.imageUrl).trim();
     await addDuyuru(
       title: item.title,
       body: item.summary,
-      imageUrl: item.imageUrl,
+      imageUrl: photo,
       sourceUrl: item.articleUrl,
       adminEmail: email,
       isActive: true,
