@@ -6,6 +6,7 @@ import 'admin_catalog_extras.dart';
 import 'admin_config.dart';
 import 'bildirim_store.dart';
 import 'catalog_category_store.dart';
+import 'etkinlik_dates.dart';
 import 'section_editors.dart';
 import 'services/app_catalog_service.dart';
 import 'services/broadcast_push_service.dart';
@@ -420,7 +421,6 @@ bool _looksLikeEventWhen(String line) {
   if (_isoDateRe.hasMatch(t)) return true;
   if (RegExp(r'^\d{1,2}[./]\d{1,2}[./]\d{2,4}$').hasMatch(t)) return true;
   const phrases = [
-    'devam ediyor',
     'her hafta',
     'her gün',
     'her gun',
@@ -514,6 +514,73 @@ const kEtkinlikStatusApproved = 'approved';
 const kEtkinlikStatusRejected = 'rejected';
 const kEtkinlikSourceScrape = 'avm_scrape';
 const kEtkinlikSourceUser = 'user';
+const kEtkinlikSourceTypeUser = 'kullanici';
+
+bool isUserSourcedEtkinlik(KampanyaItem k) {
+  final source = k.source.trim().toLowerCase();
+  final type = k.sourceType.trim().toLowerCase();
+  return source == kEtkinlikSourceUser || type == kEtkinlikSourceTypeUser;
+}
+
+bool isScraperEtkinlik(KampanyaItem k) {
+  if (k.source.trim() == kEtkinlikSourceScrape) return true;
+  return kEtkinlikScraperSourceTypes.contains(k.sourceType.trim().toLowerCase());
+}
+
+EtkinlikDateSpan? etkinlikSpanForItem(KampanyaItem k, {DateTime? today}) {
+  final day = dateOnly(today ?? istanbulCalendarDate());
+  if (k.startDate != null) {
+    final end = k.endDate ?? k.startDate!;
+    return EtkinlikDateSpan(start: dateOnly(k.startDate!), end: dateOnly(end));
+  }
+  return parseEtkinlikBlob(
+    [k.eventDate, k.title, k.description],
+    today: day,
+  );
+}
+
+String etkinlikStatusForItem(KampanyaItem k, {DateTime? today}) {
+  final day = today ?? istanbulCalendarDate();
+  final span = etkinlikSpanForItem(k, today: day);
+  if (span != null) return span.status(day);
+  final stored = k.dateStatus.trim().toLowerCase();
+  if (stored == kEtkinlikStatusUnknown ||
+      stored == kEtkinlikStatusPast ||
+      stored == kEtkinlikStatusOngoing ||
+      stored == kEtkinlikStatusUpcoming) {
+    return stored;
+  }
+  return kEtkinlikStatusUnknown;
+}
+
+/// Scraper: past/unknown/needs_review listede yok. Kullanıcı kayıtları muaf.
+bool etkinlikShouldAppearOnFeed(KampanyaItem k, {DateTime? today}) {
+  if (isUserSourcedEtkinlik(k) || !isScraperEtkinlik(k)) return true;
+  if (k.needsReview) return false;
+  final status = etkinlikStatusForItem(k, today: today);
+  if (status == kEtkinlikStatusUnknown || status == kEtkinlikStatusPast) {
+    return false;
+  }
+  final day = dateOnly(today ?? istanbulCalendarDate());
+  final span = etkinlikSpanForItem(k, today: day);
+  if (span == null) return false;
+  return !dateOnly(span.end).isBefore(day);
+}
+
+String etkinlikDisplayWhenLabel(KampanyaItem k, {DateTime? today}) {
+  final parts = splitEtkinlikWhen(
+    description: k.description,
+    eventDate: k.eventDate,
+  );
+  final raw = parts.when.trim();
+  if (raw.isEmpty) return '';
+  if (isScraperEtkinlik(k) && isUncertainEtkinlikWhen(raw)) {
+    return etkinlikStatusForItem(k, today: today) == kEtkinlikStatusOngoing
+        ? raw
+        : '';
+  }
+  return raw;
+}
 
 /// Onaylı / scrape (null status = onaylı). Reddedilen veya bekleyen değil.
 bool isEtkinlikListed(KampanyaItem k) {
@@ -560,6 +627,14 @@ class KampanyaItem {
     this.myMemberCode = '',
     this.category = '',
     this.companyUrl = '',
+    this.sourceType = '',
+    this.dateStatus = '',
+    this.dateSource = '',
+    this.needsReview = false,
+    this.yearInferred = false,
+    this.startDate,
+    this.endDate,
+    this.accessibilityTags = const [],
     required this.createdAt,
   });
 
@@ -592,6 +667,14 @@ class KampanyaItem {
   final String category;
   /// Firma / kampanya sitesi (https://…).
   final String companyUrl;
+  final String sourceType;
+  final String dateStatus;
+  final String dateSource;
+  final bool needsReview;
+  final bool yearInferred;
+  final DateTime? startDate;
+  final DateTime? endDate;
+  final List<String> accessibilityTags;
   final DateTime createdAt;
 
   bool get hasDescription => description.trim().isNotEmpty;
@@ -637,6 +720,14 @@ class KampanyaItem {
       myMemberCode: myMemberCode ?? this.myMemberCode,
       category: category ?? this.category,
       companyUrl: companyUrl ?? this.companyUrl,
+      sourceType: sourceType,
+      dateStatus: dateStatus,
+      dateSource: dateSource,
+      needsReview: needsReview,
+      yearInferred: yearInferred,
+      startDate: startDate,
+      endDate: endDate,
+      accessibilityTags: accessibilityTags,
       createdAt: createdAt,
     );
   }
@@ -647,7 +738,8 @@ class KampanyaItem {
       );
 
   /// Kartta gösterilecek tarih / dönem (saat ayrı).
-  String get eventWhenLabel => _whenParts.when;
+  /// "Devam ediyor" yalnız gerçekten devam eden scraper kaydında kalır.
+  String get eventWhenLabel => etkinlikDisplayWhenLabel(this);
 
   /// Kaynakta varsa saat (ör. 14:00); yoksa boş — uydurulmaz.
   String get eventTimeLabel => _whenParts.time;
@@ -690,6 +782,19 @@ class KampanyaItem {
       campaignCode: json['campaign_code']?.toString().trim() ?? '',
       category: normalizeKampanyaCategory(json['category']?.toString() ?? ''),
       companyUrl: parsed.companyUrl,
+      sourceType: json['source_type']?.toString() ?? '',
+      dateStatus: json['date_status']?.toString() ?? '',
+      dateSource: json['date_source']?.toString() ?? '',
+      needsReview: json['needs_review'] == true,
+      yearInferred: json['year_inferred'] == true,
+      startDate: parseIsoDate(json['start_date']?.toString()),
+      endDate: parseIsoDate(json['end_date']?.toString()),
+      accessibilityTags: [
+        for (final e in (json['accessibility_tags'] is List
+            ? json['accessibility_tags'] as List
+            : const []))
+          if (e.toString().trim().isNotEmpty) e.toString().trim(),
+      ],
       createdAt: created,
     );
   }
@@ -1032,6 +1137,26 @@ void _setFeedLoadError(String table, Object e) {
 
 Future<dynamic> _selectScopedRows(String table) async {
   final sortCol = table == kEtkinlikTable ? 'sort_index' : 'sort_order';
+  if (table == kEtkinlikTable) {
+    final today = istanbulDateYmd();
+    try {
+      return await withNetworkTimeout(
+        Supabase.instance.client
+            .from(table)
+            .select()
+            .or(
+              'source.eq.$kEtkinlikSourceUser,'
+              'source_type.eq.$kEtkinlikSourceTypeUser,'
+              'end_date.gte.$today,'
+              'end_date.is.null',
+            )
+            .order('start_date', ascending: true)
+            .order(sortCol),
+      );
+    } catch (_) {
+      // Yeni kolonlar yoksa eski sorguya düş.
+    }
+  }
   try {
     return await withNetworkTimeout(
       Supabase.instance.client
@@ -1115,6 +1240,17 @@ Future<List<KampanyaItem>> _filterScopedForViewer(
           )
           .toList();
     }
+    list = list.where(etkinlikShouldAppearOnFeed).toList();
+    list.sort((a, b) {
+      final as = a.startDate ?? etkinlikSpanForItem(a)?.start;
+      final bs = b.startDate ?? etkinlikSpanForItem(b)?.start;
+      if (as == null && bs == null) return a.sortOrder.compareTo(b.sortOrder);
+      if (as == null) return 1;
+      if (bs == null) return -1;
+      final cmp = as.compareTo(bs);
+      if (cmp != 0) return cmp;
+      return a.sortOrder.compareTo(b.sortOrder);
+    });
     list = await _withJoinState(list);
   } else if (!admin) {
     list = list.where((k) => k.isActive).toList();
@@ -1882,6 +2018,8 @@ Future<KampanyaItem> proposeEtkinlik({
     'event_date': when,
     'status': kEtkinlikStatusPending,
     'source': kEtkinlikSourceUser,
+    'source_type': kEtkinlikSourceTypeUser,
+    'needs_review': false,
     'rejection_reason': '',
     'sort_order': next,
     'sort_index': next,
@@ -1900,6 +2038,23 @@ Future<KampanyaItem> proposeEtkinlik({
     );
   } catch (e) {
     final raw = e.toString();
+    if (raw.contains('source_type') || raw.contains('needs_review')) {
+      payload.remove('source_type');
+      payload.remove('needs_review');
+      try {
+        final row = await Supabase.instance.client
+            .from(kEtkinlikTable)
+            .insert(payload)
+            .select()
+            .single();
+        invalidateEtkinlikCache();
+        return _afterProposeEtkinlik(
+          KampanyaItem.fromJson(Map<String, dynamic>.from(row)),
+        );
+      } catch (e2) {
+        throw _etkinlikOneriSchemaError(e2);
+      }
+    }
     if (raw.contains('event_date') || raw.contains('rejection_reason')) {
       payload.remove('event_date');
       payload.remove('rejection_reason');

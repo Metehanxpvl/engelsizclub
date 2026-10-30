@@ -50,6 +50,9 @@ app.*.map.json
 firebase-debug.log
 firebase-debug.*.log
 
+# Scraper source health (Actions cache; commit etme)
+scripts/events/.health.json
+
 # Local / generated junk
 .figma_latest/
 .figma_sync/
