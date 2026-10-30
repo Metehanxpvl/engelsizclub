@@ -90,7 +90,8 @@ export async function runNewsScan({ nowMs = Date.now() } = {}) {
   };
 
   const keywordHits = [];
-  for (const source of sources) {
+  for (let i = 0; i < sources.length; i += 1) {
+    const source = sources[i];
     stats.sources_scanned += 1;
     log(`Source: ${source.source_name}`);
     try {
@@ -114,7 +115,9 @@ export async function runNewsScan({ nowMs = Date.now() } = {}) {
       stats.failed_sources.push(source.source_name);
       log(`FAIL ${source.source_name}: ${e.message || e}`);
     }
-    await sleep(SOURCE_DELAY_MS);
+    if (i + 1 < sources.length) {
+      await sleep(SOURCE_DELAY_MS);
+    }
   }
   stats.after_keyword = keywordHits.length;
 

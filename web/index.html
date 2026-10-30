@@ -326,6 +326,16 @@
       }
     }
 
+    window.__engelsizGoogleSignOut = function () {
+      try { sessionStorage.removeItem('engelsiz_google_tokens'); } catch (_) {}
+      try {
+        if (window.google && google.accounts && google.accounts.id) {
+          google.accounts.id.disableAutoSelect();
+          google.accounts.id.cancel();
+        }
+      } catch (_) {}
+    };
+
     window.__engelsizGoogleRedirectResult = async function () {
       var stored = __engelsizReadStoredGoogleTokens();
       if (stored) return stored;

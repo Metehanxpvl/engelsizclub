@@ -374,7 +374,16 @@ class PushNotificationService with WidgetsBindingObserver {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {
       return 'ok';
     }
-    for (var i = 0; i < 24; i++) {
+    try {
+      final status = await _messaging.getNotificationSettings();
+      if (status.authorizationStatus == AuthorizationStatus.denied) {
+        debugPrint('FCM: iOS bildirim izni kapalı');
+        return null;
+      }
+    } catch (e) {
+      debugPrint('FCM izin okuma: $e');
+    }
+    for (var i = 0; i < 40; i++) {
       try {
         final apns = await _messaging.getAPNSToken();
         if (apns != null && apns.isNotEmpty) return apns;

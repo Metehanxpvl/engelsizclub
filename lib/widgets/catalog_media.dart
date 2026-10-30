@@ -31,6 +31,22 @@ class CatalogImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    try {
+      return _buildImage();
+    } catch (_) {
+      return errorBuilder?.call(
+            context,
+            Exception('image'),
+            StackTrace.empty,
+          ) ??
+          ColoredBox(
+            color: Colors.black12,
+            child: SizedBox(width: width, height: height),
+          );
+    }
+  }
+
+  Widget _buildImage() {
     final src = source.trim();
     if (src.isEmpty) {
       return SizedBox(width: width, height: height);

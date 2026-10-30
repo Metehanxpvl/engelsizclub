@@ -53,7 +53,7 @@ function isUuid(id) {
 const MAX_ITEMS_RSS = 25;
 const MAX_ITEMS_SCRAPE = 30;
 const MAX_SITEMAP_FEEDS = 8;
-const SOURCE_DELAY_MS = 600;
+const SOURCE_DELAY_MS = 400;
 const AILE_EYHGM_HTML_MAX_BYTES = 300_000;
 const RESMI_GAZETE_HTML_MAX_BYTES = 300_000;
 const XML_MAX_BYTES = 250_000;
@@ -532,7 +532,8 @@ async function main() {
   let inserted = 0;
   const allStats = [];
   const dateStats = emptyDateStats();
-  for (const source of sources) {
+  for (let i = 0; i < sources.length; i += 1) {
+    const source = sources[i];
     const method = String(source.method || 'rss').toLowerCase();
     const stats = emptyStats(source.name);
     if (TBB_INDEX_RE.test(source.url || '')) {
@@ -585,7 +586,9 @@ async function main() {
       console.warn(`kaynak hata ${source.name}: ${result.error}`);
     }
     allStats.push(stats);
-    await sleep(SOURCE_DELAY_MS);
+    if (i + 1 < sources.length) {
+      await sleep(SOURCE_DELAY_MS);
+    }
   }
 
   const tot = printSummary(allStats, inserted);

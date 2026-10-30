@@ -11,6 +11,7 @@ import 'data/ilanlar_data.dart'
 import 'kredi_store.dart';
 import 'services/broadcast_push_service.dart';
 import 'sohbet_store.dart';
+import 'teklif_chat_copy.dart';
 
 class AppBildirim {
   const AppBildirim({
@@ -159,10 +160,7 @@ Future<bool> notifyIlanSahibiTeklif({
   if (listingTitle.isEmpty && ilanId != null) {
     listingTitle = (await _fetchIlanTitle(ilanId)) ?? '';
   }
-  final forIlan =
-      listingTitle.isEmpty ? 'ilanınız' : '$listingTitle ilanınız';
-  final chatBody =
-      'Merhaba, $forIlan için teklif verdim. Görüşmek isterim.';
+  final chatBody = teklifChatBody(listingTitle);
 
   try {
     await client.auth.refreshSession();

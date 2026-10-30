@@ -74,3 +74,10 @@ void goToGoogleAuthPage() {
   final origin = html.window.location.origin;
   html.window.location.assign('$origin/mobile_google_auth.html?return=web');
 }
+
+/// GIS oturumunu bırak; sonraki Google girişinde hesabı yeniden seçsin.
+void googleSignOutJs() {
+  try {
+    js_util.callMethod(js_util.globalThis, '__engelsizGoogleSignOut', []);
+  } catch (_) {}
+}

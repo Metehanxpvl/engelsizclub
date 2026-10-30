@@ -356,6 +356,18 @@ async function handleDbPush(
     return json(200, { ok: true, skipped: "bad_row" });
   }
 
+  // Uygulama zaten FCM gönderiyor (addDuyuru / notifySohbetMesaj / yeniIlan /
+  // forumPost). DB tetikleyicisi aynı kaydı ikinci kez yolluyordu.
+  const clientAlreadyPushes = new Set([
+    "duyurular",
+    "sohbet_mesajlari",
+    "ilanlar",
+    "forum_posts",
+  ]);
+  if (clientAlreadyPushes.has(table)) {
+    return json(200, { ok: true, skipped: "client_sends" });
+  }
+
   if (table === "admin_push") {
     const title = String(record.title ?? "").trim() || "Bunu biliyor muydunuz?";
     const body = String(record.body ?? "").trim() || title;
@@ -414,7 +426,12 @@ async function handleDbPush(
       return json(200, { ok: true, skipped: "stale" });
     }
     const msgBody = String(row.body ?? "");
-    if (msgBody.toLowerCase().includes("teklif verdim")) {
+    const lower = msgBody.toLowerCase();
+    if (
+      lower.includes("teklif verdim") ||
+      lower.includes("görüşmek istiyorum") ||
+      lower.includes("gorusmek istiyorum")
+    ) {
       return json(200, { ok: true, skipped: "teklif" });
     }
     const toEmail = String(row.receiver_email ?? "").trim().toLowerCase();
@@ -831,7 +848,8 @@ async function sendFcm(
   payload: Record<string, unknown>,
 ): Promise<{ ok: boolean; detail: unknown }> {
   const sa = loadServiceAccount();
-  if (!serverKey && sa) {
+  // Legacy fcm/send kapalı; servis hesabı varsa HTTP v1 kullan.
+  if (sa) {
     return await sendFcmV1(sa, payload);
   }
   if (!serverKey) {

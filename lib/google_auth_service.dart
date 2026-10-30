@@ -339,6 +339,10 @@ class GoogleAuthService {
   }
 
   static Future<void> signOut() async {
+    if (kIsWeb) {
+      google_js.googleSignOutJs();
+      return;
+    }
     try {
       if (Firebase.apps.isNotEmpty) {
         await _firebaseAuth.signOut();

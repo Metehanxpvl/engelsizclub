@@ -9,6 +9,10 @@ on:
       - '.github/workflows/sync-catalog.yml'
   workflow_dispatch:
 
+concurrency:
+  group: sync-catalog
+  cancel-in-progress: true
+
 jobs:
   sync:
     runs-on: ubuntu-latest

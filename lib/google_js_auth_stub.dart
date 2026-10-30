@@ -6,3 +6,5 @@ Future<Map<String, String?>?> firebaseGoogleRedirectResultJs() async => null;
 bool shouldUseGoogleAuthPage() => false;
 
 void goToGoogleAuthPage() {}
+
+void googleSignOutJs() {}

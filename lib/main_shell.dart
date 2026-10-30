@@ -3452,8 +3452,14 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                             return false;
                           },
                           child: SingleChildScrollView(
-                            padding:
-                                const EdgeInsets.fromLTRB(20, 8, 20, 28),
+                            padding: EdgeInsets.fromLTRB(
+                              20,
+                              8,
+                              20,
+                              28 +
+                                  MediaQuery.viewPaddingOf(context).bottom +
+                                  (kIsWeb ? 32 : 0),
+                            ),
                             child: _krediSatin
                                 ? _buildKrediSatin()
                                 : _showCocukProfil

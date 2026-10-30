@@ -17,6 +17,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' hide AuthUser;
 import 'aile_kocu/aile_kocu_entry.dart';
 import 'admin_catalog_extras.dart';
 import 'apple_auth_service.dart';
+import 'auth_logout_policy.dart';
 import 'firebase_options.dart';
 import 'google_auth_service.dart';
 import 'guest_limit_store.dart';
@@ -189,14 +190,18 @@ Future<void> ensureFirebaseInitialized() async {
 Future<void> _bootstrapPlatformServices() async {
   // Firebase/FCM Play Services kullanır; uygulama açıldıktan sonra başlat ki
   // bazı cihazlarda görünen "Google Play is enabled" diyalogu ana ekranı kilitlemesin.
+  final firebaseBoot = (!kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.iOS)
+      ? const Duration(seconds: 12)
+      : kUiTimeout;
   try {
-    await ensureFirebaseInitialized().timeout(kUiTimeout);
+    await ensureFirebaseInitialized().timeout(firebaseBoot);
   } catch (e, st) {
     debugPrint('Firebase init failed: $e\n$st');
   }
 
   try {
-    await PushNotificationService.instance.init().timeout(kUiTimeout);
+    await PushNotificationService.instance.init().timeout(firebaseBoot);
   } catch (e, st) {
     debugPrint('FCM init failed: $e\n$st');
   }
@@ -329,6 +334,8 @@ class _MetoCareAppState extends State<MetoCareApp> {
   bool _bootTimedOut = false;
   bool _needsPasswordReset = false;
   bool _authOpenOnSignup = false;
+  /// Çıkış Yap sonrası token yenileme oturumu geri yazmasın.
+  bool _loggingOut = false;
   StreamSubscription<AuthState>? _authSub;
   Timer? _bootWatchdog;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
@@ -370,7 +377,19 @@ class _MetoCareAppState extends State<MetoCareApp> {
       }
       _authSub =
           Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
+        if (blockAuthRestoreAfterLogout(
+          loggingOut: _loggingOut,
+          isSignedInEvent: data.event == AuthChangeEvent.signedIn,
+          isPasswordRecoveryEvent:
+              data.event == AuthChangeEvent.passwordRecovery,
+        )) {
+          return;
+        }
+        if (data.event == AuthChangeEvent.signedIn) {
+          _loggingOut = false;
+        }
         if (data.event == AuthChangeEvent.passwordRecovery) {
+          _loggingOut = false;
           if (!mounted) return;
           setState(() {
             _needsPasswordReset = true;
@@ -456,6 +475,8 @@ class _MetoCareAppState extends State<MetoCareApp> {
           _messengerKey.currentState
               ?.showSnackBar(SnackBar(content: Text(msg)));
         }
+      }, onError: (Object e, StackTrace st) {
+        debugPrint('Auth state error: $e\n$st');
       });
     } catch (e, st) {
       debugPrint('Auth bootstrap failed: $e\n$st');
@@ -644,9 +665,34 @@ class _MetoCareAppState extends State<MetoCareApp> {
   }
 
   Future<void> _logout() async {
-    await PushNotificationService.instance.unregisterTokenFromServer();
-    await Supabase.instance.client.auth.signOut();
-    if (mounted) setState(() => _user = null);
+    _loggingOut = true;
+    if (mounted) {
+      setState(() {
+        _user = null;
+        _authOpenOnSignup = false;
+        _needsPasswordReset = false;
+      });
+    }
+    unawaited(_logoutSessionCleanup());
+  }
+
+  Future<void> _logoutSessionCleanup() async {
+    try {
+      await GoogleAuthService.signOut();
+    } catch (_) {}
+    if (!kIsWeb) {
+      try {
+        await PushNotificationService.instance
+            .unregisterTokenFromServer()
+            .timeout(const Duration(seconds: 2));
+      } catch (_) {}
+    }
+    if (!isSupabaseReady) return;
+    try {
+      await Supabase.instance.client.auth
+          .signOut()
+          .timeout(const Duration(seconds: 8));
+    } catch (_) {}
   }
 
   @override
@@ -735,14 +781,7 @@ class _MetoCareAppState extends State<MetoCareApp> {
                         });
                       },
                       onCancel: () async {
-                        await PushNotificationService.instance
-                            .unregisterTokenFromServer();
-                        await Supabase.instance.client.auth.signOut();
-                        if (!mounted) return;
-                        setState(() {
-                          _needsPasswordReset = false;
-                          _user = null;
-                        });
+                        await _logout();
                       },
                     )
                   : _user == null
@@ -755,6 +794,7 @@ class _MetoCareAppState extends State<MetoCareApp> {
                           allowGuestExplore:
                               kIsWeb || !_authOpenOnSignup,
                           onLogin: (u) async {
+                            _loggingOut = false;
                             if (!mounted) return;
                             if (u.isGuest &&
                                 !kIsWeb &&
