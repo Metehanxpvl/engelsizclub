@@ -11,7 +11,7 @@ from urllib.robotparser import RobotFileParser
 import httpx
 
 USER_AGENT = "EngelsizClubBot/1.0 (+https://engelsizclub.com; aile etkinlikleri)"
-TIMEOUT = 25.0
+TIMEOUT = 20.0
 RETRY_STATUS = {429, 502, 503, 504}
 MAX_RETRIES = 3
 

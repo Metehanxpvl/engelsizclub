@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import urljoin, urlparse
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from avm_event_dates import (
     accessibility_tags,
@@ -72,10 +72,11 @@ USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 )
-FETCH_TIMEOUT = 30.0
+FETCH_TIMEOUT = 20.0
 FETCH_RETRIES = 3
 RETRY_HTTP_STATUS = {429, 502, 503, 504}
 GEMINI_TIMEOUT = 45.0
+PLAYWRIGHT_GOTO_TIMEOUT_MS = 20_000
 # Kaynak başına ~0.5s; 1–2s aralığı 100 AVM’de 2–3 dk boş kota yiyordu.
 DELAY_MIN = 0.35
 DELAY_MAX = 0.7
@@ -984,8 +985,12 @@ def _render_with_browser(browser: Any, url: str) -> str | None:
     ctx = browser.new_context(**_playwright_context_kwargs())
     try:
         page = ctx.new_page()
-        page.goto(url, wait_until="domcontentloaded", timeout=35_000)
-        page.wait_for_timeout(3000)
+        page.goto(
+            url,
+            wait_until="domcontentloaded",
+            timeout=PLAYWRIGHT_GOTO_TIMEOUT_MS,
+        )
+        page.wait_for_timeout(2000)
         return page.content()
     finally:
         ctx.close()
@@ -1396,6 +1401,21 @@ class Supabase:
                         file=sys.stderr,
                     )
                 return len(payload)
+            # Partial unique indexes (dedupe_key) can still 409 under upsert.
+            # Single-row 409 → skip. Batch 409 → raise so tolerant path
+            # retries row-by-row (other rows are not lost).
+            if res.status_code == 409:
+                msg = (
+                    f"{label} HTTP 409: {_redact_error(res.text[:400])}"
+                )
+                if len(payload) <= 1:
+                    print(
+                        f"  {label}: duplicate (409), satır atlandı: "
+                        f"{_redact_error(res.text[:240])}",
+                        file=sys.stderr,
+                    )
+                    return 0
+                raise RuntimeError(msg)
             col = _missing_column(res)
             if not col or not any(col in row for row in payload):
                 raise RuntimeError(
@@ -1585,6 +1605,8 @@ class Supabase:
     def insert_etkinlikler(self, rows: list[dict[str, Any]]) -> int:
         if not rows:
             return 0
+        # on_conflict=external_id; dedupe_key partial unique 409'ları
+        # _post_rows içinde atlanır (job düşmez).
         return self._post_rows_tolerant(
             "etkinlikler insert",
             "/rest/v1/etkinlikler",
@@ -1655,6 +1677,19 @@ def dedupe_event_rows(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return list(seen.values())
 
 
+def _iso_date_before(raw: Any, today) -> bool:
+    """end_date/start_date kolonu today'den önceyse True."""
+    if raw is None:
+        return False
+    text = str(raw).strip()
+    if len(text) < 10:
+        return False
+    try:
+        return date.fromisoformat(text[:10]) < today
+    except ValueError:
+        return False
+
+
 def archive_past_etkinlikler(db: Supabase, today=None) -> int:
     """Geçmiş ve tarihsiz AVM scrape satırlarını is_active=false yap; silme.
 
@@ -1670,7 +1705,14 @@ def archive_past_etkinlikler(db: Supabase, today=None) -> int:
             continue
         if row.get("is_active") is False:
             continue
-        ended = row_has_ended(row, live_on)
+        ended = (
+            row_has_ended(row, live_on)
+            or _iso_date_before(row.get("end_date"), live_on)
+            or (
+                row.get("end_date") in (None, "")
+                and _iso_date_before(row.get("start_date"), live_on)
+            )
+        )
         unknown_row = row_is_unknown(row, live_on) or row.get("date_status") == "unknown"
         if not ended and not unknown_row:
             continue
@@ -2104,7 +2146,7 @@ def main() -> int:
             or not event_is_live(e.get("event_date") or "", today_date)
         )
         all_events = dedupe_event_rows(filter_live_events(all_events, today_date))
-        write_failed = False
+        write_warning = False
 
         if args.dry_run:
             print(json.dumps(all_events, ensure_ascii=False, indent=2))
@@ -2133,10 +2175,11 @@ def main() -> int:
                     for e in all_events
                 }
                 archived += archive_stale_etkinlikler(db, seen_ids)
-            except Exception as exc:  # noqa: BLE001 — true fatal: DB write
-                write_failed = True
+            except Exception as exc:  # noqa: BLE001 — yazma uyarısı; job düşmez
+                write_warning = True
                 print(
-                    f"Supabase yazma başarısız: {_redact_error(str(exc))}",
+                    f"Uyarı: Supabase yazma kısmi/başarısız "
+                    f"(job devam, exit 0): {_redact_error(str(exc))}",
                     file=sys.stderr,
                 )
             else:
@@ -2148,6 +2191,9 @@ def main() -> int:
 
         elapsed = time.perf_counter() - started
         cities = len({s["city"] for s in sources})
+        fail_preview = ", ".join(stats_fail[:20]) if stats_fail else "—"
+        if len(stats_fail) > 20:
+            fail_preview += f" … +{len(stats_fail) - 20}"
         write_run_summary(
             [
                 "## AVM scrape kota",
@@ -2156,18 +2202,25 @@ def main() -> int:
                 f"- süre: **{format_duration(elapsed)}**",
                 f"- kaynak: {total} AVM / {cities} il",
                 f"- sayfa ok: {len(stats_ok) + len(stats_empty)}; boş: {len(stats_empty)}; hata: {len(stats_fail)}",
+                f"- hata veren siteler: {fail_preview}",
                 f"- bulunan etkinlik: {len(all_events)} (tarihsiz elenen: {unknown_n})",
                 f"- gemini çağrısı: {gemini.calls}",
                 f"- playwright render: {pw.renders}",
                 f"- events upsert={n_events}; etkinlikler insert={inserted} "
                 f"update={updated} skip={skipped} archive={archived}",
+                f"- yazma uyarısı: {'evet' if write_warning else 'hayır'}",
             ]
         )
-        if write_failed:
-            return 1
-    # Partial source failures are warnings only. Exit 0 when the scrape
-    # loop finished and (if not dry-run) Supabase write succeeded —
-    # including 0 events.
+        print(
+            f"ÖZET: çekilen={len(all_events)} etkinlik; "
+            f"ok_kaynak={len(stats_ok)}; boş={len(stats_empty)}; "
+            f"hata={len(stats_fail)}; yazma_uyarı={'evet' if write_warning else 'hayır'}",
+            flush=True,
+        )
+        if stats_fail:
+            print(f"Hata veren siteler: {fail_preview}", flush=True)
+    # Site hataları ve 409/duplicate yazma atlamaları işi düşürmez (exit 0).
+    # Ölümcül yalnızca yukarıdaki kritik env eksikliği (return 1).
     return 0
 
 

@@ -1141,24 +1141,44 @@ void _setFeedLoadError(String table, Object e) {
   }
 }
 
+/// Europe/Istanbul takvim günü (TR UTC+3, DST yok).
+String _istanbulTodayIso() {
+  final tr = DateTime.now().toUtc().add(const Duration(hours: 3));
+  final y = tr.year.toString().padLeft(4, '0');
+  final m = tr.month.toString().padLeft(2, '0');
+  final d = tr.day.toString().padLeft(2, '0');
+  return '$y-$m-$d';
+}
+
 Future<dynamic> _selectScopedRows(String table) async {
   final sortCol = table == kEtkinlikTable ? 'sort_index' : 'sort_order';
+  final today = _istanbulTodayIso();
   try {
+    var q = Supabase.instance.client.from(table).select();
+    if (table == kEtkinlikTable) {
+      // Bugün ve sonrası; tarihsiz (kullanıcı) kayıtlar kalsın.
+      q = q.or(
+        'end_date.gte.$today,start_date.gte.$today,'
+        'and(end_date.is.null,start_date.is.null)',
+      );
+    }
     return await withNetworkTimeout(
-      Supabase.instance.client
-          .from(table)
-          .select()
-          .order(sortCol)
-          .order('created_at', ascending: false),
+      q.order(sortCol).order('created_at', ascending: false),
     );
   } catch (_) {
-    // sort_index / sort_order yoksa yine oku; boş liste sanılmasın.
-    return await withNetworkTimeout(
-      Supabase.instance.client
-          .from(table)
-          .select()
-          .order('created_at', ascending: false),
-    );
+    // Tarih kolonları veya sort yoksa sade sorguya düş.
+    try {
+      return await withNetworkTimeout(
+        Supabase.instance.client
+            .from(table)
+            .select()
+            .order('created_at', ascending: false),
+      );
+    } catch (_) {
+      return await withNetworkTimeout(
+        Supabase.instance.client.from(table).select(),
+      );
+    }
   }
 }
 
@@ -1226,6 +1246,10 @@ Future<List<KampanyaItem>> _filterScopedForViewer(
           )
           .toList();
     }
+    // Geçmiş scrape kayıtlarını gizle (sorgu + istemci çifte filtre).
+    final today = DateTime.now().toUtc().add(const Duration(hours: 3));
+    final todayDay = DateTime(today.year, today.month, today.day);
+    list = list.where((k) => scrapedEtkinlikIsCurrent(k, todayDay)).toList();
     list = await _withJoinState(list);
   } else if (!admin) {
     list = list.where((k) => k.isActive).toList();

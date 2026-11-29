@@ -141,16 +141,24 @@ def main() -> int:
                 f"{_redact_error(str(exc))}",
                 flush=True,
             )
-        inserted, updated, skipped = sync_etkinlikler(
-            db, rows_for_db, covers, today=today
-        )
-        archived = archive_past_etkinlikler(db, today=today)
-        archived += archive_same_image_etkinlikler(db)
-        print(
-            f"ek kaynak events upsert={n}; "
-            f"insert={inserted} update={updated} skip={skipped} archive={archived}",
-            flush=True,
-        )
+        try:
+            inserted, updated, skipped = sync_etkinlikler(
+                db, rows_for_db, covers, today=today
+            )
+            archived = archive_past_etkinlikler(db, today=today)
+            archived += archive_same_image_etkinlikler(db)
+            print(
+                f"ek kaynak events upsert={n}; "
+                f"insert={inserted} update={updated} skip={skipped} "
+                f"archive={archived}; çekilen={len(rows_for_db)}",
+                flush=True,
+            )
+        except Exception as exc:  # noqa: BLE001 — 409 vb. job düşürmez
+            print(
+                f"Uyarı: ek kaynak yazma kısmi/başarısız (exit 0): "
+                f"{_redact_error(str(exc))}",
+                flush=True,
+            )
     return 0
 
 
