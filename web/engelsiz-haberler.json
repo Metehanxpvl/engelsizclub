@@ -1,6 +1,6 @@
 {
   "source": "engelsiz-club-global-news",
-  "fetchedAt": "2026-11-28T03:30:31Z",
+  "fetchedAt": "2026-11-29T02:37:40Z",
   "ok": true,
   "count": 180,
   "items": [
@@ -2021,6 +2021,20 @@
       "lang": "tr"
     },
     {
+      "id": "052c6cd2f4aeb6478cc27082",
+      "title": "50'den Fazla İngiliz Milletvekili ve Üst Meclis Üyesi Yeni Ötenazi Yasası Çağrısında Bulundu",
+      "title_original": "More than 50 Labour MPs and peers call for new assisted dying legislation",
+      "summary": "Milletvekilleri ve üst meclis üyeleri, önümüzdeki on yıl içinde yeni bir ötenazi yasasının çıkarılmasını talep ediyor.",
+      "summary_original": "The MPs and peers are calling for new assisted dying legislation within the next decade.",
+      "category": "haklar",
+      "source_name": "BBC Disability",
+      "source_url": "https://www.bbc.co.uk/news/articles/cqrkgjze48p2o?at_medium=RSS&at_campaign=rss",
+      "image_url": "",
+      "published_at": "Sat, 28 Nov 2026 19:33:02 GMT",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
       "id": "ee7b2c47a58c78b18452d37c",
       "title": "John Nash: Şizofreni, Deha ve Gerçekliğin Teyidi",
       "title_original": "John Nash: Schizophrenia, Genius and Verifying Reality",
@@ -2507,20 +2521,6 @@
       "source_url": "https://www.sciencedaily.com/releases/2026/08/260828005215.htm",
       "image_url": "",
       "published_at": "Fri, 28 Aug 2026 08:49:37 EDT",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "d32f9633cdfe7be2a9e24e65",
-      "title": "Nöralez Tekrarı: Kelimesiz Yapısal Yapay Zeka Düşüncesi ve Engellilik",
-      "title_original": "Neuralese Recurrence: Wordless AI Thought and Disability",
-      "summary": "Nöralez tekrarı, yapay zeka modellerinin kelimeler yerine gizli vektörler aracılığıyla nasıl akıl yürüttüğünü, bunun güvenlik araştırmacılarını neden endişelendirdiğini ve engellilik araştırmalarının bu konuda ne gösterdiğini ele almaktadır.",
-      "summary_original": "Neuralese recurrence explained: how AI models reason in hidden vectors instead of words, why it worries safety researchers, and what disability research shows",
-      "category": "noroteknoloji",
-      "source_name": "Disabled World",
-      "source_url": "https://www.disabled-world.com/disability/publications/journals/neuralese-recurrence.php",
-      "image_url": "",
-      "published_at": "Fri, 25 Sep 2026 18:35:00 GMT",
       "status": "pending_review",
       "lang": "tr"
     }
