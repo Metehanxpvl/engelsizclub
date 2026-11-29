@@ -56,6 +56,25 @@ def main() -> int:
         f"- bugün (Europe/Istanbul): `{today_tr_label(today)}`",
     ]
 
+    url = _normalize_supabase_url(_env("SUPABASE_URL"))
+    key = _env("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SERVICE_KEY")
+    archived = 0
+
+    # Geçmiş kayıtları harvest başlamadan arşivle; iş yarıda kesilse bile
+    # eski etkinlikler gizlensin.
+    if not args.dry_run and url and key:
+        with new_client() as http:
+            db = Supabase(url, key, http)
+            db.require_etkinlikler_columns()
+            try:
+                archived = archive_past_etkinlikler(db, today=today)
+            except Exception as exc:  # noqa: BLE001
+                print(
+                    f"arşiv (past) başarısız: {_redact_error(str(exc))}",
+                    file=sys.stderr,
+                )
+                return 1
+
     with new_client() as raw_http:
         http = EventHttp(raw_http)
         for src in SOURCES:
@@ -120,32 +139,25 @@ def main() -> int:
         print(json.dumps(rows_for_db, ensure_ascii=False, indent=2, default=str))
         return 0
 
-    url = _normalize_supabase_url(_env("SUPABASE_URL"))
-    key = _env("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SERVICE_KEY")
     if not url or not key:
         print("SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY yok; yazılmadı.", flush=True)
         return 0
 
+    write_failed = False
     with new_client() as http:
         db = Supabase(url, key, http)
         db.require_etkinlikler_columns()
         covers: dict[tuple[str, str], str] = {}
         n = 0
+        inserted = updated = skipped = 0
         try:
             for i in range(0, len(rows_for_db), 500):
                 chunk = rows_for_db[i : i + 500]
                 n += db.upsert_events(chunk)
-        except Exception as exc:  # noqa: BLE001 — ham tablo opsiyonel
-            print(
-                "events tablosu yazılamadı; etkinlikler denenecek: "
-                f"{_redact_error(str(exc))}",
-                flush=True,
-            )
-        try:
             inserted, updated, skipped = sync_etkinlikler(
                 db, rows_for_db, covers, today=today
             )
-            archived = archive_past_etkinlikler(db, today=today)
+            # past archive harvest öncesinde yapıldı
             archived += archive_same_image_etkinlikler(db)
             print(
                 f"ek kaynak events upsert={n}; "
@@ -153,13 +165,19 @@ def main() -> int:
                 f"archive={archived}; çekilen={len(rows_for_db)}",
                 flush=True,
             )
-        except Exception as exc:  # noqa: BLE001 — 409 vb. job düşürmez
+            if rows_for_db and (n + inserted + updated) == 0:
+                write_failed = True
+                print(
+                    "ek kaynak yazma: beklenen kayıt varken 0 yazıldı (exit 1)",
+                    flush=True,
+                )
+        except Exception as exc:  # noqa: BLE001 — 409 dışı yazma → exit 1
+            write_failed = True
             print(
-                f"Uyarı: ek kaynak yazma kısmi/başarısız (exit 0): "
-                f"{_redact_error(str(exc))}",
+                f"ek kaynak yazma başarısız (exit 1): {_redact_error(str(exc))}",
                 flush=True,
             )
-    return 0
+    return 1 if write_failed else 0
 
 
 if __name__ == "__main__":

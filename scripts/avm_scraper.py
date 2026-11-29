@@ -1440,8 +1440,11 @@ class Supabase:
         params: dict[str, str],
         prefer: str,
     ) -> int:
-        """Toplu yazma çakışmayla düşerse satır satır dener; tek hatalı satır
-        bütün partiyi kaybettirmez."""
+        """Toplu yazma çakışmayla düşerse satır satır dener.
+
+        Tek satır 409/duplicate atlanır (exit 0 kalabilir). Diğer yazma
+        hataları (401/403/400/5xx/bağlantı) fatal sayılır ve yükseltilir.
+        """
         try:
             return self._post_rows(label, path, rows, params=params, prefer=prefer)
         except RuntimeError as exc:
@@ -1451,16 +1454,32 @@ class Supabase:
                 file=sys.stderr,
             )
         ok = 0
-        fail = 0
+        dup_skip = 0
+        fatal: list[str] = []
         for row in rows:
             try:
-                ok += self._post_rows(label, path, [row], params=params, prefer=prefer)
+                wrote = self._post_rows(
+                    label, path, [row], params=params, prefer=prefer
+                )
+                if wrote:
+                    ok += wrote
+                else:
+                    # _post_rows tek-satır 409'da 0 döner
+                    dup_skip += 1
             except RuntimeError as exc:
-                fail += 1
-                if fail <= 5:
-                    print(f"  {label}: satır atlandı: {exc}", file=sys.stderr)
-        if fail:
-            print(f"  {label}: {ok} yazıldı, {fail} atlandı", file=sys.stderr)
+                fatal.append(str(exc))
+                if len(fatal) <= 5:
+                    print(f"  {label}: satır yazma hatası: {exc}", file=sys.stderr)
+        if dup_skip:
+            print(
+                f"  {label}: {ok} yazıldı, {dup_skip} duplicate (409) atlandı",
+                file=sys.stderr,
+            )
+        if fatal:
+            raise RuntimeError(
+                f"{label}: {ok} yazıldı, {len(fatal)} fatal hata "
+                f"(409 dışı): {fatal[0]}"
+            )
         return ok
 
     def upsert_events(self, rows: list[dict[str, Any]]) -> int:
@@ -1605,14 +1624,14 @@ class Supabase:
     def insert_etkinlikler(self, rows: list[dict[str, Any]]) -> int:
         if not rows:
             return 0
-        # on_conflict=external_id; dedupe_key partial unique 409'ları
-        # _post_rows içinde atlanır (job düşmez).
+        # Upsert on dedupe_key (etkinlikler_dedupe_key_uidx); merge so
+        # existing rows update instead of 409.
         return self._post_rows_tolerant(
-            "etkinlikler insert",
+            "etkinlikler upsert",
             "/rest/v1/etkinlikler",
             rows,
-            params={"on_conflict": "external_id"},
-            prefer="resolution=ignore-duplicates,return=minimal",
+            params={"on_conflict": "dedupe_key"},
+            prefer="resolution=merge-duplicates,return=minimal",
         )
 
     def patch_etkinlik(self, row_id: int, patch: dict[str, Any]) -> None:
@@ -2036,6 +2055,7 @@ def main() -> int:
     stats_fail: list[str] = []
     n_events = 0
     inserted = updated = skipped = archived = 0
+    write_failed = False
 
     with httpx.Client(http2=False, follow_redirects=True) as http, PlaywrightSession() as pw:
         gemini = GeminiClient(gemini_key, http)
@@ -2043,6 +2063,16 @@ def main() -> int:
         if not args.dry_run:
             db = Supabase(supabase_url, supabase_key, http)
             db.require_etkinlikler_columns()
+            # Geçmiş kayıtları scrape başlamadan arşivle; iş yarıda kesilse
+            # bile eski etkinlikler gizlensin.
+            try:
+                archived = archive_past_etkinlikler(db, today=today_date)
+            except Exception as exc:  # noqa: BLE001
+                print(
+                    f"arşiv (past) başarısız: {_redact_error(str(exc))}",
+                    file=sys.stderr,
+                )
+                return 1
 
         for i, src in enumerate(sources, 1):
             city, avm, url = src["city"], src["avm_name"], src["events_url"]
@@ -2146,7 +2176,6 @@ def main() -> int:
             or not event_is_live(e.get("event_date") or "", today_date)
         )
         all_events = dedupe_event_rows(filter_live_events(all_events, today_date))
-        write_warning = False
 
         if args.dry_run:
             print(json.dumps(all_events, ensure_ascii=False, indent=2))
@@ -2154,19 +2183,11 @@ def main() -> int:
         else:
             assert db is not None
             try:
-                try:
-                    n_events = db.upsert_events(all_events)
-                except Exception as exc:  # noqa: BLE001 — ham tablo opsiyonel
-                    print(
-                        "events tablosu yazılamadı; etkinlikler denenecek: "
-                        f"{_redact_error(str(exc))}",
-                        file=sys.stderr,
-                    )
-                    n_events = 0
+                n_events = db.upsert_events(all_events)
                 inserted, updated, skipped = sync_etkinlikler(
                     db, all_events, covers, today=today_date
                 )
-                archived = archive_past_etkinlikler(db, today=today_date)
+                # past archive scrape öncesinde yapıldı; aynı-görsel + stale sonra
                 archived += archive_same_image_etkinlikler(db)
                 seen_ids = {
                     external_id(
@@ -2175,11 +2196,10 @@ def main() -> int:
                     for e in all_events
                 }
                 archived += archive_stale_etkinlikler(db, seen_ids)
-            except Exception as exc:  # noqa: BLE001 — yazma uyarısı; job düşmez
-                write_warning = True
+            except Exception as exc:  # noqa: BLE001 — 409 dışı yazma → exit 1
+                write_failed = True
                 print(
-                    f"Uyarı: Supabase yazma kısmi/başarısız "
-                    f"(job devam, exit 0): {_redact_error(str(exc))}",
+                    f"Supabase yazma başarısız (exit 1): {_redact_error(str(exc))}",
                     file=sys.stderr,
                 )
             else:
@@ -2188,6 +2208,13 @@ def main() -> int:
                     f"etkinlikler insert={inserted} update={updated} skip={skipped} "
                     f"archive={archived}"
                 )
+                # Beklenen yazma varken hiç satır yazılamadıysa kırmızı bitir.
+                if all_events and (n_events + inserted + updated) == 0:
+                    write_failed = True
+                    print(
+                        "Supabase yazma: beklenen kayıt varken 0 yazıldı (exit 1)",
+                        file=sys.stderr,
+                    )
 
         elapsed = time.perf_counter() - started
         cities = len({s["city"] for s in sources})
@@ -2208,20 +2235,20 @@ def main() -> int:
                 f"- playwright render: {pw.renders}",
                 f"- events upsert={n_events}; etkinlikler insert={inserted} "
                 f"update={updated} skip={skipped} archive={archived}",
-                f"- yazma uyarısı: {'evet' if write_warning else 'hayır'}",
+                f"- yazma hatası: {'evet' if write_failed else 'hayır'}",
             ]
         )
         print(
             f"ÖZET: çekilen={len(all_events)} etkinlik; "
             f"ok_kaynak={len(stats_ok)}; boş={len(stats_empty)}; "
-            f"hata={len(stats_fail)}; yazma_uyarı={'evet' if write_warning else 'hayır'}",
+            f"hata={len(stats_fail)}; yazma_hatası={'evet' if write_failed else 'hayır'}",
             flush=True,
         )
         if stats_fail:
             print(f"Hata veren siteler: {fail_preview}", flush=True)
-    # Site hataları ve 409/duplicate yazma atlamaları işi düşürmez (exit 0).
-    # Ölümcül yalnızca yukarıdaki kritik env eksikliği (return 1).
-    return 0
+    # Site fetch hataları skip+devam (exit 0). 409/duplicate atlanır.
+    # Diğer yazma hataları ve 0-yazma → exit 1.
+    return 1 if write_failed else 0
 
 
 if __name__ == "__main__":
