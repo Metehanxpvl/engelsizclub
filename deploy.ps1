@@ -173,8 +173,8 @@ try {
   Write-Host "==> supabase functions deploy skipped." -ForegroundColor Yellow
 }
 
-Write-Host "==> flutter build web --release --no-web-resources-cdn --no-wasm-dry-run --no-tree-shake-icons" -ForegroundColor Cyan
-flutter build web --release --no-web-resources-cdn --no-wasm-dry-run --no-tree-shake-icons @defines
+Write-Host "==> flutter build web --release --no-wasm-dry-run --no-tree-shake-icons" -ForegroundColor Cyan
+flutter build web --release --no-wasm-dry-run --no-tree-shake-icons @defines
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "==> Verify vendored ZXing / html5-qrcode copied into build/web" -ForegroundColor Cyan
