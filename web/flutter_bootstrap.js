@@ -5,8 +5,6 @@ _flutter.loader.load({
   // Service worker mobil Safari'de boş ekran / sonsuz yenilemeye yol açabiliyor.
   // Bu yüzden bilerek kaydetmiyoruz.
   config: {
-    // Yerel canvaskit kullan (--no-web-resources-cdn ile build).
-    useLocalCanvasKit: true,
     renderer: 'canvaskit',
     canvasKitVariant: 'full',
     // Safari (webkit) dart2wasm / skwasm ile sık açılmaz — yalnızca dart2js.
@@ -15,7 +13,6 @@ _flutter.loader.load({
   onEntrypointLoaded: async function (engineInitializer) {
     try {
       const appRunner = await engineInitializer.initializeEngine({
-        useLocalCanvasKit: true,
         renderer: 'canvaskit',
         canvasKitVariant: 'full',
         hostElement: document.getElementById('flutter-host'),
