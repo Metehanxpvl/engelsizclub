@@ -52,7 +52,7 @@ test('payload matches existing pending schemas', () => {
       summary_tr: 'Özet',
       category: 'firsat',
       subcategory: 'hibe',
-      deadline: '2026-12-01',
+      deadline: '2099-12-31',
       content_hash: 'def',
       city: 'Ulusal',
       confidence: 0.7,
