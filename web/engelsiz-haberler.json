@@ -1,6 +1,6 @@
 {
   "source": "engelsiz-club-global-news",
-  "fetchedAt": "2026-12-01T10:10:51Z",
+  "fetchedAt": "2026-12-02T10:18:11Z",
   "ok": true,
   "count": 180,
   "items": [
@@ -407,6 +407,20 @@
       "source_url": "https://www.disabilityscoop.com/2026/11/04/this-5-year-old-with-cerebral-palsy-is-helping-other-kids-achieve-their-dreams/32253/",
       "image_url": "",
       "published_at": "Wed, 04 Nov 2026 02:01:52 +0000",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
+      "id": "0d07536529f40bbb80f978d7",
+      "title": "Engelli Çocukları İçin Destek Arayan Ebeveynler Devlet Okullarından Ayrılıyor",
+      "title_original": "Parents In Search Of Help For Children With Disabilities Are Leaving Public Schools",
+      "summary": "Artan sayıda aile, okul bölgelerinin sağlamaya razı olduğu özel eğitim hizmetlerinden memnun olmadıkları için evde eğitime yöneliyor.",
+      "summary_original": "A growing number of families are opting to homeschool because they are dissatisfied with the special education services that their school districts are willing to provide. The post Parents In Search Of Help For Children With Disabilities Are Leaving Public Schools appeared first on Disability Scoop .",
+      "category": "haklar",
+      "source_name": "Disability Scoop",
+      "source_url": "https://www.disabilityscoop.com/2026/12/02/parents-in-search-of-help-for-children-with-disabilities-are-leaving-public-schools/32289/",
+      "image_url": "",
+      "published_at": "Wed, 02 Dec 2026 02:01:32 +0000",
       "status": "pending_review",
       "lang": "tr"
     },
@@ -1163,6 +1177,20 @@
       "source_url": "https://www.bbc.co.uk/news/articles/cq63gdddgj6o?at_medium=RSS&at_campaign=rss",
       "image_url": "",
       "published_at": "Tue, 01 Sep 2026 08:27:25 GMT",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
+      "id": "ca14899bc10bec3262369a1c",
+      "title": "Tekerlekli Sandalyeye Uygun Araç Paylaşımı: Hizmetin Sona Erdiği Noktalar",
+      "title_original": "Wheelchair Accessible Rideshare: Where the Rides Run Out",
+      "summary": "Uber WAV, Lyft Wheelchair, Uklon ve şehir taksi sevk hatlarının tekerlekli sandalye kullanıcılarına nasıl hizmet sunduğu; kapsama alanı, bekleme süreleri ve yolcuları mahsur bırakan akşam saatlerindeki hizmet kesintileri inceleniyor.",
+      "summary_original": "How Uber WAV, Lyft Wheelchair, Uklon and city taxi dispatch lines serve wheelchair users, from coverage and wait times to the evening cutoff that strands riders",
+      "category": "erisilebilirlik",
+      "source_name": "Disabled World",
+      "source_url": "https://www.disabled-world.com/disability/transport/rideshare.php",
+      "image_url": "",
+      "published_at": "Tue, 01 Dec 2026 12:08:00 GMT",
       "status": "pending_review",
       "lang": "tr"
     },
@@ -2273,6 +2301,20 @@
       "lang": "tr"
     },
     {
+      "id": "c5aafb5b8eabdb92ac642f16",
+      "title": "Devrim niteliğindeki çoklu organ çipi kanserin vücutta nasıl yayıldığını ortaya koyuyor",
+      "title_original": "Revolutionary multi-organ chip reveals how cancer spreads through the human body",
+      "summary": "Columbia Üniversitesi'ndeki bilim insanları, kanserin kan dolaşımı yoluyla nasıl yayıldığını ve uzak organları nasıl istila ettiğini simüle eden çığır açıcı bir çoklu organ çipi geliştirdi. Yapay bir dolaşım sistemiyle birbirine bağlanan minyatür insan kemik ve akciğer dokularını kullanan araştırmacılar, meme kanseri hücrelerinin kan damarı bariyerlerini nasıl aştığını gözlemledi.",
+      "summary_original": "Scientists at Columbia University have developed a groundbreaking multi-organ chip that recreates how cancer spreads through the bloodstream and invades distant organs. Using miniature human bone and lung tissues connected by a simulated circulatory system, the researchers observed how breast cancer cells cross blood vessel barriers, infiltrate healthy tissues, and establish themselves in new locations.",
+      "category": "klinik",
+      "source_name": "ScienceDaily Genetics",
+      "source_url": "https://www.sciencedaily.com/releases/2026/11/261128193137.htm",
+      "image_url": "",
+      "published_at": "Mon, 30 Nov 2026 19:56:43 EST",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
       "id": "d9ce2fee1f8f6ee776585115",
       "title": "Doktorlar İçin Engellilik Eğitimi Zorunlu Hale Getirilmeye Çalışılıyor",
       "title_original": "Push Underway To Mandate Disability Training For Doctors",
@@ -2479,48 +2521,6 @@
       "source_url": "https://www.disabilityscoop.com/2026/11/09/paralympic-champion-with-spina-bifida-heading-to-senate/32260/",
       "image_url": "",
       "published_at": "Mon, 09 Nov 2026 02:01:34 +0000",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "99c4b5be113731bec4cc2f8d",
-      "title": "Çocukların korkularıyla yüzleşmesini sağlayan tüylü dostlar",
-      "title_original": "Meet the furry faces empowering children to face their fears",
-      "summary": "Destek köpeklere sahip olmak otizmli bireylerin sakinleşmesine yardımcı olabilir, kan şekerini izleyebilir ve hareket kabiliyetini destekleyebilir.",
-      "summary_original": "Support dogs can help calm autistic people, monitor blood sugar and help with mobility.",
-      "category": "erisilebilirlik",
-      "source_name": "BBC Disability",
-      "source_url": "https://www.bbc.co.uk/news/articles/cddjv6ey663o?at_medium=RSS&at_campaign=rss",
-      "image_url": "",
-      "published_at": "Mon, 07 Sep 2026 05:18:56 GMT",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "e3fe10bf3cd816e68a211c02",
-      "title": "CDC Federal Sağlık Anketinden Engellilik Sorularını Çıkarmayı Planlıyor",
-      "title_original": "CDC Plans To Drop Disability Questions From Federal Health Survey",
-      "summary": "Önemli bir federal ankette yapılması önerilen değişiklik, gelişimsel engelli Amerikalıların sayısının büyük ölçüde eksik tespit edilmesine yol açabilir. Uzmanlar bu durumun veri kaybına neden olabileceği konusunda uyarıyor.",
-      "summary_original": "A proposed revamp of a key federal survey could lead to a drastic undercount of Americans with developmental disabilities, advocates warn. The post CDC Plans To Drop Disability Questions From Federal Health Survey appeared first on Disability Scoop .",
-      "category": "haklar",
-      "source_name": "Disability Scoop",
-      "source_url": "https://www.disabilityscoop.com/2026/10/05/cdc-plans-to-drop-disability-questions-from-federal-health-survey/32208/",
-      "image_url": "",
-      "published_at": "Mon, 05 Oct 2026 02:01:11 +0000",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "f2b01d24a6c58aa5db5cc2fd",
-      "title": "Helen Keller: Dil Erişimi, Eğitim ve Bağımsızlık",
-      "title_original": "Helen Keller: Language Access, Education and Independence",
-      "summary": "Helen Keller'ın çocukluktaki basit işaretlerden Radcliffe Koleji'ne ve yazarlığa uzanan yaşamı; dile, kitaplara ve eğitime erişimin bağımsız düşünceyi nasıl şekillendirdiğini gösteriyor.",
-      "summary_original": "Helen Keller's path from childhood gestures to Radcliffe and socialist writing shows how access to language, books and teaching shaped her independent thought",
-      "category": "erisilebilirlik",
-      "source_name": "Disabled World",
-      "source_url": "https://www.disabled-world.com/disability/awareness/famous/helenkeller.php",
-      "image_url": "",
-      "published_at": "Mon, 02 Nov 2026 12:46:00 GMT",
       "status": "pending_review",
       "lang": "tr"
     }
