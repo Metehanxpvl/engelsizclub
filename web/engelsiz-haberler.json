@@ -1,6 +1,6 @@
 {
   "source": "engelsiz-club-global-news",
-  "fetchedAt": "2026-12-02T17:05:28Z",
+  "fetchedAt": "2026-12-03T08:36:50Z",
   "ok": true,
   "count": 180,
   "items": [
@@ -1741,6 +1741,20 @@
       "lang": "tr"
     },
     {
+      "id": "a2b3a9e2346e60dcadb7de9c",
+      "title": "Aile Bakım Verenlerin Masrafları Hızla Artıyor",
+      "title_original": "Family Caregivers See Expenses Skyrocket",
+      "summary": "Engelli veya diğer ihtiyaç sahibi yakınlarına bakan aile bireylerinin karşılaştığı maliyetler hızla yükselmekte ve birçok durumda bakım verenlerin finansal güvenliğini tehlikeye atmaktadır.",
+      "summary_original": "The costs facing family members providing care for loved ones with disabilities or other needs are soaring and, in many cases, compromising caregivers' financial security. The post Family Caregivers See Expenses Skyrocket appeared first on Disability Scoop .",
+      "category": "haklar",
+      "source_name": "Disability Scoop",
+      "source_url": "https://www.disabilityscoop.com/2026/12/03/family-caregivers-see-expenses-skyrocket/32290/",
+      "image_url": "",
+      "published_at": "Thu, 03 Dec 2026 02:01:14 +0000",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
       "id": "f5f53cf2e422a9b35d78004d",
       "title": "Usta yayıncı Dame Esther Rantzen 86 yaşında hayatını kaybetti",
       "title_original": "Veteran broadcaster Dame Esther Rantzen dies aged 86",
@@ -2507,20 +2521,6 @@
       "source_url": "https://www.disabilityscoop.com/2026/09/14/ssi-social-security-benefits-expected-to-rise/32171/",
       "image_url": "",
       "published_at": "Mon, 14 Sep 2026 02:01:36 +0000",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "c1b2732e2fd3df931fd941de",
-      "title": "Spina Bifida Hastası Paralimpik Şampiyon Senatoya Giriyor",
-      "title_original": "Paralympic Champion With Spina Bifida Heading To Senate",
-      "summary": "Spina bifida hastası eski bir Paralimpik sporcu, Amerikan Engelliler Yasası'nın en önemli mimarlarından biri tarafından bir zamanlar tutulan ABD Senatosu koltuğunu dolduracak.",
-      "summary_original": "A former Paralympian with spina bifida will fill a U.S. Senate seat that was once held by a key architect of the Americans with Disabilities Act. The post Paralympic Champion With Spina Bifida Heading To Senate appeared first on Disability Scoop .",
-      "category": "haklar",
-      "source_name": "Disability Scoop",
-      "source_url": "https://www.disabilityscoop.com/2026/11/09/paralympic-champion-with-spina-bifida-heading-to-senate/32260/",
-      "image_url": "",
-      "published_at": "Mon, 09 Nov 2026 02:01:34 +0000",
       "status": "pending_review",
       "lang": "tr"
     }
