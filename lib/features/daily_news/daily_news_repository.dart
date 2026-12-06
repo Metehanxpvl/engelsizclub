@@ -1,6 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../admin_config.dart';
+import '../../section_editors.dart';
 import '../../duyuru_store.dart';
 import '../../utils/async_timeout.dart';
 import 'daily_news_model.dart';
@@ -17,15 +17,16 @@ class DailyNewsRepository {
       'published_at, created_at, image_url, category, categories, '
       'relevance_score, importance_level, ai_reason, affected_users, status';
 
-  void _requireAdmin() {
+  Future<void> _requireAccess() async {
     final email = _db.auth.currentUser?.email;
-    if (!isAppAdmin(email)) {
+    await ensureSectionEditorsLoaded(email);
+    if (!canEditSection(email, SectionKey.haberler)) {
       throw StateError('Bu işlem yalnızca yöneticiler içindir.');
     }
   }
 
   Future<List<DailyNewsCandidate>> loadPending() async {
-    _requireAdmin();
+    await _requireAccess();
     final rows = await withNetworkTimeout<List<dynamic>>(
       _db
           .from(_table)
@@ -46,7 +47,7 @@ class DailyNewsRepository {
     required String summary,
     required String imageUrl,
   }) async {
-    _requireAdmin();
+    await _requireAccess();
     final nextTitle = title.trim();
     if (nextTitle.isEmpty) {
       throw StateError('Başlık boş olamaz.');
@@ -61,7 +62,7 @@ class DailyNewsRepository {
   }
 
   Future<void> reject(String id) async {
-    _requireAdmin();
+    await _requireAccess();
     await withNetworkTimeout(
       _db.from(_table).update({'status': 'rejected'}).eq('id', id).eq(
             'status',
@@ -71,7 +72,7 @@ class DailyNewsRepository {
   }
 
   Future<void> approve(DailyNewsCandidate item, {String? adminEmail}) async {
-    _requireAdmin();
+    await _requireAccess();
     final email = (adminEmail ?? _db.auth.currentUser?.email ?? '').trim();
     await addDuyuru(
       title: item.title,
@@ -81,6 +82,7 @@ class DailyNewsRepository {
       adminEmail: email,
       isActive: true,
       isPopup: false,
+      viaSection: SectionKey.haberler,
     );
     await withNetworkTimeout(
       _db.from(_table).update({'status': 'approved'}).eq('id', item.id).eq(

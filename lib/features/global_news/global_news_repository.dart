@@ -1,6 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../admin_config.dart';
+import '../../section_editors.dart';
 import '../../duyuru_store.dart';
 import '../../utils/async_timeout.dart';
 import 'global_news_catalog.dart';
@@ -43,7 +43,7 @@ class GlobalNewsRepository {
   }
 
   Future<List<GlobalNewsItem>> loadPendingReview() async {
-    _requireAdmin();
+    await _requireAccess();
     return (await loadMerged()).where((e) => isPendingGlobalNews(e.status)).toList();
   }
 
@@ -52,7 +52,7 @@ class GlobalNewsRepository {
     required String title,
     required String summary,
   }) async {
-    _requireAdmin();
+    await _requireAccess();
     await _upsertOverride(
       id: id,
       status: 'pending_review',
@@ -67,7 +67,7 @@ class GlobalNewsRepository {
     String? title,
     String? summary,
   }) async {
-    _requireAdmin();
+    await _requireAccess();
     final items = await loadMerged();
     GlobalNewsItem? item;
     for (final e in items) {
@@ -91,6 +91,7 @@ class GlobalNewsRepository {
         adminEmail: email,
         isActive: true,
         isPopup: false,
+        viaSection: SectionKey.firsatlar,
       );
     } catch (_) {
       // Story yazılamasa da yayın override'ı durmasın.
@@ -105,7 +106,7 @@ class GlobalNewsRepository {
   }
 
   Future<void> reject(String id) async {
-    _requireAdmin();
+    await _requireAccess();
     await _upsertOverride(id: id, status: 'rejected');
   }
 
@@ -168,8 +169,10 @@ class GlobalNewsRepository {
             s.contains('42p01'));
   }
 
-  void _requireAdmin() {
-    if (!isAppAdmin(_db.auth.currentUser?.email)) {
+  Future<void> _requireAccess() async {
+    final email = _db.auth.currentUser?.email;
+    await ensureSectionEditorsLoaded(email);
+    if (!canEditSection(email, SectionKey.firsatlar)) {
       throw StateError('Bu işlem yalnızca yöneticiler içindir.');
     }
   }

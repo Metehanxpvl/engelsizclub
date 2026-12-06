@@ -1,6 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../admin_config.dart';
+import '../../section_editors.dart';
 import '../../duyuru_store.dart';
 import '../../utils/async_timeout.dart';
 import '../global_news/global_news_model.dart';
@@ -86,7 +86,7 @@ class UsefulContentRepository {
   }
 
   Future<List<UsefulContentItem>> loadPendingReview() async {
-    _requireAdmin();
+    await _requireAccess();
     List<UsefulContentItem> local = const [];
     try {
       final rows = await _withImageUrlColumn(
@@ -115,7 +115,7 @@ class UsefulContentRepository {
     required String title,
     required String summary,
   }) async {
-    _requireAdmin();
+    await _requireAccess();
     if (id.startsWith(kGlobalNewsUsefulPrefix)) {
       await _news.updateCopy(
         id: globalNewsRawId(id),
@@ -136,7 +136,7 @@ class UsefulContentRepository {
     required String id,
     required String imageUrl,
   }) async {
-    _requireAdmin();
+    await _requireAccess();
     if (id.startsWith(kGlobalNewsUsefulPrefix)) {
       return;
     }
@@ -159,7 +159,7 @@ class UsefulContentRepository {
     String? title,
     String? summary,
   }) async {
-    _requireAdmin();
+    await _requireAccess();
     if (id.startsWith(kGlobalNewsUsefulPrefix)) {
       await _news.approve(
         globalNewsRawId(id),
@@ -198,6 +198,7 @@ class UsefulContentRepository {
       adminEmail: email,
       isActive: true,
       isPopup: false,
+      viaSection: SectionKey.firsatlar,
       expiresAt: draft.expiresAt,
     );
     final photo = draft.imageUrl;
@@ -228,7 +229,7 @@ class UsefulContentRepository {
   }
 
   Future<void> reject(String id) async {
-    _requireAdmin();
+    await _requireAccess();
     if (id.startsWith(kGlobalNewsUsefulPrefix)) {
       await _news.reject(globalNewsRawId(id));
       return;
@@ -312,8 +313,10 @@ class UsefulContentRepository {
         s.contains('42703');
   }
 
-  void _requireAdmin() {
-    if (!isAppAdmin(_db.auth.currentUser?.email)) {
+  Future<void> _requireAccess() async {
+    final email = _db.auth.currentUser?.email;
+    await ensureSectionEditorsLoaded(email);
+    if (!canEditSection(email, SectionKey.firsatlar)) {
       throw StateError('Bu işlem yalnızca yöneticiler içindir.');
     }
   }
