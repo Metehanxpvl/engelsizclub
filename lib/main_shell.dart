@@ -4827,6 +4827,46 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             ),
           ),
         ],
+        // Bölüm yöneticileri: admin değilse ama yetkisi varsa onay kuyrukları.
+        if (!isAppAdmin(widget.user.email) &&
+            canEditSection(widget.user.email, SectionKey.firsatlar))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _menuTile(
+              emoji: '🎁',
+              label: 'Fırsatlar ve Destekler',
+              sub: 'Onay kuyruğu · onaylanınca ana sayfa story',
+              highlight: true,
+              onTap: () {
+                unawaited(
+                  OpportunitiesScreen.open(
+                    context,
+                    adminEmail: widget.user.email,
+                    reviewQueue: true,
+                  ),
+                );
+              },
+            ),
+          ),
+        if (!isAppAdmin(widget.user.email) &&
+            canEditSection(widget.user.email, SectionKey.haberler))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _menuTile(
+              emoji: '📰',
+              label: 'Yeni Haberler',
+              sub: 'Gazete taraması · onay kuyruğu',
+              highlight: true,
+              onTap: () {
+                unawaited(
+                  AdminDailyNewsScreen.open(
+                    context,
+                    adminEmail: widget.user.email,
+                  ),
+                );
+              },
+            ),
+          ),
         if (canEditSection(widget.user.email, SectionKey.gezi))
           Padding(
             padding: const EdgeInsets.only(bottom: 8),

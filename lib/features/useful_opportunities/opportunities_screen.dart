@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../admin_config.dart';
+import '../../section_editors.dart';
 import '../../l10n/l10n_text.dart';
 import '../../meto_theme.dart';
 import '../../widgets/guest_timed_guard.dart';
@@ -29,7 +30,7 @@ class OpportunitiesScreen extends StatefulWidget {
     VoidCallback? onRequireLogin,
     bool reviewQueue = false,
   }) {
-    final child = reviewQueue && isAppAdmin(adminEmail)
+    final child = reviewQueue && canEditSection(adminEmail, SectionKey.firsatlar)
         ? AdminReviewScreen(adminEmail: adminEmail)
         : OpportunitiesScreen(adminEmail: adminEmail);
     return Navigator.of(context).push<void>(

@@ -5,7 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../admin_config.dart';
+import '../../section_editors.dart';
 import '../../l10n/l10n_text.dart';
 import '../../meto_theme.dart';
 import '../../services/image_optimize_service.dart';
@@ -84,7 +84,7 @@ class _AdminDailyNewsScreenState extends State<AdminDailyNewsScreen> {
       ? _items
       : [for (final e in _items) if (haberKategorileri(e).contains(_kategori)) e];
 
-  bool get _isAdmin => isAppAdmin(widget.adminEmail);
+  bool get _isAdmin => canEditSection(widget.adminEmail, SectionKey.haberler);
 
   @override
   void initState() {
