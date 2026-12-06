@@ -1,6 +1,6 @@
 {
   "source": "engelsiz-club-global-news",
-  "fetchedAt": "2026-12-03T08:36:50Z",
+  "fetchedAt": "2026-12-06T02:45:23Z",
   "ok": true,
   "count": 180,
   "items": [
@@ -1741,6 +1741,48 @@
       "lang": "tr"
     },
     {
+      "id": "0ec198f349185185225d8382",
+      "title": "CDX1 Protein Anahtarı Agresif Prostat Kanserini Tetikliyor",
+      "title_original": "CDX1 Protein Switch Drives Aggressive Prostate Cancer",
+      "summary": "Michigan State Üniversitesi biyokimyacıları, agresif prostat kanserinde PVT1 ekson 9 aşırı ekspresyonunu tetikleyen CDX1 protein anahtarını ve bunu bloke etmenin üç yolunu belirledi.",
+      "summary_original": "Michigan State biochemists identified the CDX1 protein switch driving PVT1 exon 9 overexpression in aggressive prostate cancer, and three ways to block it",
+      "category": "genetik",
+      "source_name": "Disabled World",
+      "source_url": "https://www.disabled-world.com/health/cancer/prostate/pvt1-exon-9.php",
+      "image_url": "",
+      "published_at": "Thu, 03 Dec 2026 17:32:00 GMT",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
+      "id": "8e2cf47ac5762004ecfafeff",
+      "title": "PTSD'li çocuğun annesi, okul dışındaki öğrencilerin 'başarısızlığa uğratıldığını' belirten rapor üzerine destek çağrısında bulundu",
+      "title_original": "Mum of boy with PTSD calls for support as report finds out-of-school pupils being 'failed'",
+      "summary": "Çocuk Komiseri Chris Quinn, Sağlık Bakanlığı'ndan çocukların neden okulda olmadığını sorgulamayı bırakıp uzun süreli devamsızlıkları önlemek için harekete geçmesini istedi.",
+      "summary_original": "Children's Commissioner Chris Quinn has asked the Department of Health (DoH) to \"stop asking simply why children are not in school\" and start taking action to prevent long-term absences.",
+      "category": "haklar",
+      "source_name": "BBC Disability",
+      "source_url": "https://www.bbc.co.uk/news/articles/cm0qj5ywlkj0o?at_medium=RSS&at_campaign=rss",
+      "image_url": "",
+      "published_at": "Thu, 03 Dec 2026 15:57:23 GMT",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
+      "id": "dd1bb992c6b893082c6323ef",
+      "title": "Park Edilen E-Scooter'lar Engelli ve Görme Engelli Yayaların Önünü Nasıl Kesiyor?",
+      "title_original": "How Parked E-Scooters Block Disabled and Blind Pedestrians",
+      "summary": "Kaldırım rampalarına ve yaya geçidi butonlarının önüne bırakılan e-scooter'lar, tekerlekli sandalye kullanıcıları ile görme engelli yayaları engelliyor. Ottawa, Oslo, Portland ve Paris'teki uygulamalar, bu duruma yönelik park düzenlemeleri ve denetimleri konusunda önemli dersler sunuyor.",
+      "summary_original": "E-scooters left on curb ramps and crossing buttons block wheelchair users and blind pedestrians, with parking lessons from Ottawa, Oslo, Portland and Paris",
+      "category": "erisilebilirlik",
+      "source_name": "Disabled World",
+      "source_url": "https://www.disabled-world.com/assistivedevices/mobility/scooters/blind-pedestrians.php",
+      "image_url": "",
+      "published_at": "Thu, 03 Dec 2026 11:03:00 GMT",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
       "id": "a2b3a9e2346e60dcadb7de9c",
       "title": "Aile Bakım Verenlerin Masrafları Hızla Artıyor",
       "title_original": "Family Caregivers See Expenses Skyrocket",
@@ -2479,48 +2521,6 @@
       "source_url": "https://www.bbc.co.uk/news/articles/cm62pl6lglvwo?at_medium=RSS&at_campaign=rss",
       "image_url": "",
       "published_at": "Mon, 16 Nov 2026 06:01:33 GMT",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "e0e3401b2ad54960def50a18",
-      "title": "Federal Yetkililer Yeni Medicaid Kurallarının Uygulanmasını Erteledi",
-      "title_original": "Feds Delay Enforcement Of New Medicaid Rules",
-      "summary": "Eyaletler, engelli bireylerin sağlık sigortası kapsamını tehlikeye atabileceği konusunda savunucuların uyarıda bulunduğu yeni Medicaid uygunluk gerekliliklerine uyum sağlamak için ek süre elde etti.",
-      "summary_original": "States are getting extra time to come into compliance with new Medicaid eligibility requirements that advocates have warned could jeopardize coverage for people with disabilities. The post Feds Delay Enforcement Of New Medicaid Rules appeared first on Disability Scoop .",
-      "category": "haklar",
-      "source_name": "Disability Scoop",
-      "source_url": "https://www.disabilityscoop.com/2026/11/16/feds-delay-enforcement-of-new-medicaid-rules/32273/",
-      "image_url": "",
-      "published_at": "Mon, 16 Nov 2026 02:01:30 +0000",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "cad6362828714bc48b9fe293",
-      "title": "Nepal'de Erişilebilir Turizm: Güney Kore'den Dersler",
-      "title_original": "Accessible Tourism in Nepal: Lessons from South Korea",
-      "summary": "Güney Kore'nin erişilebilir turizm sistemi, görme engelli ziyaretçiler için sertifikalı rehberler ve turizm sektöründe engelli istihdamı, Nepal'e kapsayıcılık konusunda pratik bir model sunmaktadır.",
-      "summary_original": "South Korea's accessible tourism system, certified guides for blind visitors and disability hiring in tourism offer Nepal a practical model for inclusion",
-      "category": "erisilebilirlik",
-      "source_name": "Disabled World",
-      "source_url": "https://www.disabled-world.com/disability/accessibility/south-korea.php",
-      "image_url": "",
-      "published_at": "Mon, 14 Sep 2026 16:18:00 GMT",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "d84211cf0d5e78f4664165ca",
-      "title": "SSI ve Sosyal Güvenlik Yardımlarının Artması Bekleniyor",
-      "title_original": "SSI, Social Security Benefits Expected To Rise",
-      "summary": "Sosyal Güvenlik ve Ek Güvenlik Geliri alan engelli bireylerin aylık ödemelerinde yakın zamanda bir artış yaşanması muhtemeldir.",
-      "summary_original": "People with disabilities who receive Social Security and Supplemental Security Income are likely to see a bump in their monthly checks soon. The post SSI, Social Security Benefits Expected To Rise appeared first on Disability Scoop .",
-      "category": "haklar",
-      "source_name": "Disability Scoop",
-      "source_url": "https://www.disabilityscoop.com/2026/09/14/ssi-social-security-benefits-expected-to-rise/32171/",
-      "image_url": "",
-      "published_at": "Mon, 14 Sep 2026 02:01:36 +0000",
       "status": "pending_review",
       "lang": "tr"
     }
