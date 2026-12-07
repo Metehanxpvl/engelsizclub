@@ -7,9 +7,9 @@ class GuestLimitStore {
   static const maxSearches = 2;
   static const timedAccess = Duration(minutes: 2);
   /// Üye olmadan tüm uygulama: ön planda geçirilen süre.
-  static const sessionTimedAccess = Duration(minutes: 2);
+  static const sessionTimedAccess = Duration(minutes: 5);
   static const sessionExpiredMessage =
-      'Misafir süresi doldu (2 dk). Üye olun veya giriş yapın.';
+      'Misafir süresi doldu (5 dk). Üye olun veya giriş yapın.';
   /// Otizm tarama (M-CHAT) misafir süresi.
   static const mchatTimedAccess = Duration(minutes: 1);
   /// Keşfet: yalnızca sekmede geçirilen gerçek süre (duvar saati değil).
@@ -161,7 +161,7 @@ class GuestLimitStore {
   }
 
   /// Yeni misafir oturumu: Haklar/Kartlar/M-CHAT süresini sıfırla.
-  /// Keşfet ve uygulama geneli 2 dk kotası sıfırlanmaz.
+  /// Keşfet ve uygulama geneli 5 dk kotası sıfırlanmaz.
   static Future<void> resetTimedTabsForGuestSession() async {
     final prefs = await _prefs();
     if (prefs == null) return;
