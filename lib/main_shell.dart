@@ -92,6 +92,9 @@ import 'widgets/user_safety_sheet.dart';
 import 'widgets/admin_kesfet_panel.dart';
 import 'widgets/admin_iyilik_liderleri_panel.dart';
 import 'widgets/admin_users_panel.dart';
+import 'widgets/admin_account_deletion_panel.dart';
+import 'widgets/account_deletion_user_flow.dart';
+import 'account_deletion_store.dart';
 import 'widgets/section_editors_panel.dart';
 import 'section_editors.dart';
 import 'package:showcaseview/showcaseview.dart';
@@ -214,6 +217,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   bool _showAdminUsers = false;
   bool _showKesfetAdmin = false;
   bool _showSectionEditors = false;
+  bool _showAccountDeletionAdmin = false;
+  int _pendingDeletionCount = 0;
   bool _showDilSecimi = false;
   /// Android geri: ana sayfadayken ikinci basışta çıkış için zaman damgası.
   DateTime? _lastExitBackAt;
@@ -558,6 +563,16 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     unawaited(_refreshFeedDots());
     _listenPushOpens();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _isGuest) return;
+      unawaited(maybeShowPendingDeletionCancelDialog(
+        context,
+        userEmail: widget.user.email,
+      ));
+      if (isAppAdmin(widget.user.email)) {
+        unawaited(_refreshDeletionBadge());
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_maybeShowMedicalWelcome());
       unawaited(_initStoreBilling());
     });
@@ -699,6 +714,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       _showAdminUsers = false;
       _showKesfetAdmin = false;
       _showSectionEditors = false;
+      _showAccountDeletionAdmin = false;
       _showDilSecimi = false;
       _profilDragY = 0;
     });
@@ -779,6 +795,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                                   _showMarketLiderleri = false;
                                   _showAdminUsers = false;
                                   _showKesfetAdmin = false;
+                                  _showAccountDeletionAdmin = false;
                                 });
                               },
                               icon: const Icon(
@@ -3211,6 +3228,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       _showAdminUsers = false;
       _showKesfetAdmin = false;
       _showSectionEditors = false;
+      _showAccountDeletionAdmin = false;
       _showDilSecimi = false;
       _profilDragY = 0;
       _resetKredi();
@@ -3256,6 +3274,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       _showDilSecimi = false;
       _showKesfetAdmin = true;
       _showSectionEditors = false;
+      _showAccountDeletionAdmin = false;
       _showProfilPanel = true;
     });
   }
@@ -3285,6 +3304,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       _showAdminUsers = false;
       _showKesfetAdmin = false;
       _showSectionEditors = false;
+      _showAccountDeletionAdmin = false;
       _showDilSecimi = false;
       _profilDragY = 0;
       _resetKredi();
@@ -3564,7 +3584,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                                 _showMarketLiderleri ||
                                 _showAdminUsers ||
                                 _showKesfetAdmin ||
-                                _showSectionEditors)
+                                _showSectionEditors ||
+                                _showAccountDeletionAdmin)
                             ? Padding(
                                 padding: const EdgeInsets.fromLTRB(
                                     12, 0, 12, 16),
@@ -3585,6 +3606,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                                         onBack: () => setState(() =>
                                             _showIyilikLiderleri = false),
                                       )
+                                    : _showAccountDeletionAdmin
+                                        ? AdminAccountDeletionPanel(
+                                            onBack: () => setState(() =>
+                                                _showAccountDeletionAdmin =
+                                                    false),
+                                          )
                                     : _showAdminUsers
                                         ? AdminUsersPanel(
                                             onBack: () => setState(
@@ -4651,7 +4678,31 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               label: 'Canlı kullanıcılar',
               sub: 'Anlık aktif · üye listesi',
               highlight: true,
-              onTap: () => setState(() => _showAdminUsers = true),
+              onTap: () => setState(() {
+                _showAccountDeletionAdmin = false;
+                _showAdminUsers = true;
+              }),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _menuTile(
+              emoji: '🗑️',
+              label: 'Hesap Silme Talepleri',
+              sub: 'Bekleyen talepler · onayla ve sil',
+              highlight: true,
+              badge: _pendingDeletionCount,
+              onTap: () {
+                unawaited(_refreshDeletionBadge());
+                setState(() {
+                  _showAdminUsers = false;
+                  _showIyilikLiderleri = false;
+                  _showMarketLiderleri = false;
+                  _showKesfetAdmin = false;
+                  _showSectionEditors = false;
+                  _showAccountDeletionAdmin = true;
+                });
+              },
             ),
           ),
           Padding(
@@ -4789,6 +4840,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               highlight: true,
               onTap: () => setState(() {
                 _showMarketLiderleri = false;
+                _showAccountDeletionAdmin = false;
                 _showIyilikLiderleri = true;
               }),
             ),
@@ -4802,6 +4854,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               highlight: true,
               onTap: () => setState(() {
                 _showIyilikLiderleri = false;
+                _showAccountDeletionAdmin = false;
                 _showMarketLiderleri = true;
               }),
             ),
@@ -4813,7 +4866,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               label: 'Keşfet İçerikleri',
               sub: 'Bekleyen / onayla / YouTube ekle',
               highlight: true,
-              onTap: () => setState(() => _showKesfetAdmin = true),
+              onTap: () => setState(() {
+                _showAccountDeletionAdmin = false;
+                _showKesfetAdmin = true;
+              }),
             ),
           ),
           Padding(
@@ -4823,7 +4879,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               label: 'Bölüm yöneticileri',
               sub: 'Duyuru / gezi / kampanya / etkinlik yetkisi',
               highlight: true,
-              onTap: () => setState(() => _showSectionEditors = true),
+              onTap: () => setState(() {
+                _showAccountDeletionAdmin = false;
+                _showSectionEditors = true;
+              }),
             ),
           ),
         ],
@@ -5266,6 +5325,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               _showAdminUsers = false;
               _showKesfetAdmin = false;
               _showSectionEditors = false;
+              _showAccountDeletionAdmin = false;
               _showDilSecimi = false;
             });
             clearRuntimeIlanlar();
@@ -5864,64 +5924,20 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _showHesapSilDialog() async {
-    final email = widget.user.email.trim();
-    final onay = await showDialog<bool>(
-      context: context,
-      builder: (dCtx) => AlertDialog(
-        title: const L10nText('Hesabımı sil'),
-        content: const L10nText(
-          'Hesabınız ve ilişkili verileriniz silme sürecine alınır. '
-          'Bu işlem geri alınamaz.\n\n'
-          'Onayladığınızda destek ekibimize e-posta ile talep gönderilir. '
-          'Detaylı bilgi için hesap silme sayfasını da inceleyebilirsiniz.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dCtx, false),
-            child: const L10nText('Vazgeç'),
-          ),
-          TextButton(
-            onPressed: () async {
-              final uri = Uri.parse(
-                'https://engelsizclub-e5842.web.app/delete-account.html',
-              );
-              await launchUrl(uri, mode: LaunchMode.externalApplication);
-            },
-            child: const L10nText('Bilgi sayfası'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dCtx, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFEF4444),
-            ),
-            child: const L10nText('Silme talebi gönder'),
-          ),
-        ],
-      ),
-    );
-    if (onay != true || !mounted) return;
+  Future<void> _refreshDeletionBadge() async {
+    try {
+      final n = await fetchAdminPendingDeletionCount();
+      if (!mounted) return;
+      setState(() => _pendingDeletionCount = n);
+    } catch (_) {}
+  }
 
-    final mailto = Uri.parse(
-      'mailto:sakir.caykara@gmail.com'
-      '?subject=${Uri.encodeComponent('Engelsiz Club Hesap Silme Talebi')}'
-      '&body=${Uri.encodeComponent(
-        'Merhaba,\n\nEngelsiz Club hesabımın ve ilişkili verilerimin '
-        'silinmesini talep ediyorum.\n\nHesap e-posta adresim: $email\n\n'
-        'Teşekkürler.',
-      )}',
+    Future<void> _showHesapSilDialog() async {
+    await showAccountDeletionRequestFlow(
+      context,
+      userEmail: widget.user.email,
+      displayName: widget.user.name,
     );
-    final ok = await launchUrl(mailto);
-    if (!mounted) return;
-    if (!ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'E-posta açılamadı. sakir.caykara@gmail.com adresine yazın.',
-          ),
-        ),
-      );
-    }
   }
 
   void _showIletisimModal() {

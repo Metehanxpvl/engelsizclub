@@ -73,3 +73,4 @@ etkinlik_admin_notify.sql
 forum_ilan_social_notify.sql
 ilan_teklif_notify.sql
 global_news_overrides.sql
+account_deletion_requests.sql
