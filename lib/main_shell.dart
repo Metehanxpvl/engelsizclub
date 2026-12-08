@@ -5932,7 +5932,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     } catch (_) {}
   }
 
-    Future<void> _showHesapSilDialog() async {
+  Future<void> _showHesapSilDialog() async {
     await showAccountDeletionRequestFlow(
       context,
       userEmail: widget.user.email,

@@ -324,6 +324,8 @@ async function purgeUserData(
     ["uzman_kosesi_profiles", "owner_id"],
     ["sohbet_mesajlari", "sender_id"],
     ["user_profiles", "owner_id"],
+    ["kampanya_uye_kodlari", "user_id"],
+    ["etkinlik_katilimlar", "user_id"],
   ];
 
   for (const [table, col] of byOwnerId) {
@@ -350,10 +352,8 @@ async function purgeUserData(
     ["place_photos", "owner_email"],
     ["harita_yer_bildirimleri", "user_email"],
     ["section_editors", "email"],
-    ["kampanya_uye_kodlari", "owner_email"],
-    ["etkinlik_katilimlar", "owner_email"],
     ["etkinlikler", "created_by"],
-    ["gorusler", "owner_email"],
+    ["gorusler", "user_email"],
   ];
 
   for (const [table, col] of byEmail) {
