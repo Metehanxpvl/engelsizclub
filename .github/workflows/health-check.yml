@@ -1,0 +1,109 @@
+name: Sağlık kontrolü (Supabase)
+
+# Her 10 dakikada bir Supabase'in cevap verip vermediğini kontrol eder.
+# Sorun başlarsa Telegram'a uyarı gönderir, sorun sürerse saatte bir hatırlatır,
+# düzelince "düzeldi" mesajı atar.
+# Gerekli secret'lar: SUPABASE_URL (zaten var), TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: health-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      # Uygulamada da kullanılan herkese açık (publishable) anahtar
+      SUPABASE_KEY: sb_publishable_N7UfnXDF97YsuDTsFTq9zQ_lhnNtMgF
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Kontrol et ve gerekirse haber ver
+        run: |
+          set -u
+          URL="${SUPABASE_URL:-https://qycrkqwqrysypvqaipqn.supabase.co}"
+          URL="${URL%/}"
+
+          probe() {
+            # $1 = ad, $2 = yol ; çıktı: "ad=kod"
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 \
+              -H "apikey: $SUPABASE_KEY" "$URL$2" || echo 000)
+            echo "$1=$code"
+          }
+
+          run_checks() {
+            AUTH=$(probe "Giriş/Üyelik" "/auth/v1/health")
+            REST=$(probe "Veritabanı" "/rest/v1/duyurular?select=id&limit=1")
+            RESULT="$AUTH $REST"
+            echo "$RESULT"
+            for p in $RESULT; do
+              c="${p#*=}"
+              [ "$c" = "200" ] || return 1
+            done
+            return 0
+          }
+
+          OK=1
+          if ! run_checks; then
+            echo "İlk deneme başarısız, 30 sn sonra tekrar deneniyor..."
+            sleep 30
+            run_checks || OK=0
+          fi
+
+          # Önceki çalıştırmalardan kaç tanesi art arda başarısız olmuş?
+          PREV=$(gh run list -R "$GITHUB_REPOSITORY" --workflow health-check.yml \
+            --status completed -L 12 --json conclusion -q '.[].conclusion' 2>/dev/null || true)
+          FAILS=0
+          for c in $PREV; do
+            [ "$c" = "failure" ] && FAILS=$((FAILS+1)) || break
+          done
+          echo "Art arda önceki hata sayısı: $FAILS"
+
+          send() {
+            if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
+              echo "::warning::Telegram secret'ları eksik, mesaj gönderilemedi"
+              return 0
+            fi
+            curl -s -o /dev/null --max-time 20 \
+              "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+              --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+              --data-urlencode "text=$1"
+          }
+
+          NOW=$(TZ=Europe/Istanbul date '+%d.%m %H:%M')
+          DETAIL=$(echo "$RESULT" | tr ' ' '\n' | sed 's/=/: /')
+
+          if [ "$OK" = "1" ]; then
+            if [ "$FAILS" -gt 0 ]; then
+              send "✅ Engelsiz Club düzeldi ($NOW). Uygulama tekrar normal çalışıyor."
+            fi
+            exit 0
+          fi
+
+          # Hata: ilk seferde ve sonra saatte bir (6 çalıştırmada bir) haber ver
+          if [ $((FAILS % 6)) -eq 0 ]; then
+            if [ "$FAILS" -eq 0 ]; then
+              TITLE="🚨 Engelsiz Club'da sorun var! ($NOW)"
+            else
+              TITLE="🚨 Sorun hâlâ devam ediyor (~$((FAILS*10)) dk) ($NOW)"
+            fi
+            HINT=""
+            echo "$RESULT" | grep -q "=402" && HINT="
+          402 = Supabase ödeme/limit sorunu. Supabase → Organization → Billing'e bak."
+            send "$TITLE
+          Kullanıcılar şu an üye olamıyor / uygulama hata veriyor olabilir.
+          $DETAIL$HINT"
+          fi
+          exit 1
