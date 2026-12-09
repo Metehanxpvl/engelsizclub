@@ -1,6 +1,6 @@
 {
   "source": "engelsiz-club-global-news",
-  "fetchedAt": "2026-12-08T07:17:08Z",
+  "fetchedAt": "2026-12-09T06:15:37Z",
   "ok": true,
   "count": 180,
   "items": [
@@ -351,6 +351,20 @@
       "source_url": "https://www.disabled-world.com/disability/blogs/ocd-story.php",
       "image_url": "",
       "published_at": "Wed, 09 Sep 2026 15:43:00 GMT",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
+      "id": "794d7cc6e720c8014db41da5",
+      "title": "ABD Kongresi Down Sendromu Araştırmalarını Kalıcı Olarak Desteklemeye Hazırlanıyor",
+      "title_original": "Congress Commits To Prioritizing Down Syndrome Research",
+      "summary": "Ulusal Sağlık Enstitüleri'nin (NIH) Down sendromu alanındaki araştırmaları önemli ölçüde genişleten kapsamlı girişimi, yakında yasalaşması beklenen yeni bir yasal düzenleme ile kalıcı hale getirilecek.",
+      "summary_original": "A major National Institutes of Health initiative that dramatically expanded research into Down syndrome will become permanent under legislation that's expected to be signed soon. The post Congress Commits To Prioritizing Down Syndrome Research appeared first on Disability Scoop .",
+      "category": "genetik",
+      "source_name": "Disability Scoop",
+      "source_url": "https://www.disabilityscoop.com/2026/12/09/congress-commits-to-prioritizing-down-syndrome-research/32299/",
+      "image_url": "",
+      "published_at": "Wed, 09 Dec 2026 02:01:23 +0000",
       "status": "pending_review",
       "lang": "tr"
     },
@@ -1023,6 +1037,20 @@
       "source_url": "https://www.disabled-world.com/news/uk/northern.php",
       "image_url": "",
       "published_at": "Tue, 08 Sep 2026 21:28:00 GMT",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
+      "id": "1568e9d803e66fd24733e1e1",
+      "title": "Erişilebilir Kaçış Odaları: Bulmacayı Kim Çözebilir?",
+      "title_original": "Accessible Escape Rooms: Who Gets To Solve The Puzzle?",
+      "summary": "Kaçış odası tasarımı, rezervasyon sayfaları, sesli ipuçları, dokunmatik ipuçları ve oturma düzeni gibi unsurların, engelli oyuncuların bulmacaları çözmesini mi yoksa sadece arkadaşlarını izlemesini mi sağladığı inceleniyor.",
+      "summary_original": "How escape room design, booking pages, audio hints, tactile clues and seating decide whether disabled players solve the puzzles or just watch their friends play",
+      "category": "erisilebilirlik",
+      "source_name": "Disabled World",
+      "source_url": "https://www.disabled-world.com/entertainment/escape-rooms.php",
+      "image_url": "",
+      "published_at": "Tue, 08 Dec 2026 10:57:00 GMT",
       "status": "pending_review",
       "lang": "tr"
     },
@@ -2493,34 +2521,6 @@
       "source_url": "https://www.disabilityscoop.com/2026/09/21/new-autism-research-initiative-aims-to-speed-diagnosis-personalize-care/32180/",
       "image_url": "",
       "published_at": "Mon, 21 Sep 2026 02:01:41 +0000",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "457f7ac7b22bb8b6d5a41bc5",
-      "title": "Devlet Okulu Öğrencilerinin Neredeyse Beşte Birinin IEP'si veya 504 Planı Var",
-      "title_original": "Nearly 1 In 5 Public School Students Have IEPs Or 504 Plans",
-      "summary": "Yeni veriler, ülkedeki okullarda engelli öğrencilerin sayısının arttığını ve bu öğrencilerin fiziksel kısıtlama, tecrit ve diğer disiplin tedbirlerine maruz kalma olasılığının daha yüksek olduğunu gösteriyor.",
-      "summary_original": "A growing number of students in the nation's schools have disabilities, new data shows, and they are more likely to experience restraint, seclusion and other discipline. The post Nearly 1 In 5 Public School Students Have IEPs Or 504 Plans appeared first on Disability Scoop .",
-      "category": "erisilebilirlik",
-      "source_name": "Disability Scoop",
-      "source_url": "https://www.disabilityscoop.com/2026/10/19/nearly-1-in-5-public-school-students-have-ieps-or-504-plans/32226/",
-      "image_url": "",
-      "published_at": "Mon, 19 Oct 2026 02:01:59 +0000",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "204e83859d71cd09784c7133",
-      "title": "Öğrenme güçlüğü olan genç yetişkinler The Last Leg programında profesyonel güreş deneyimi yaşadı",
-      "title_original": "Young adults with learning disabilities make Last Leg TV wrestling debut",
-      "summary": "Tuned In Projesi'nin üyeleri, Channel 4 kanalında yayınlanan The Last Leg programında güreş becerilerini sergiledi.",
-      "summary_original": "Members of the Tuned In Project showcased their wrestling skills on Channel 4's The Last Leg.",
-      "category": "erisilebilirlik",
-      "source_name": "BBC Disability",
-      "source_url": "https://www.bbc.co.uk/news/articles/cqgm398dywmro?at_medium=RSS&at_campaign=rss",
-      "image_url": "",
-      "published_at": "Mon, 16 Nov 2026 15:12:14 GMT",
       "status": "pending_review",
       "lang": "tr"
     }
