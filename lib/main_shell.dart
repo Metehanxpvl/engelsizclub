@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -17,6 +18,8 @@ import 'feed_seen_store.dart';
 import 'forum_store.dart' show prefetchForumFeed;
 import 'guest_limit_store.dart';
 import 'home_page.dart';
+import 'widgets/guest_gate.dart';
+import 'widgets/guest_session_banner.dart';
 import 'cocuk_profil_store.dart';
 import 'data/ilanlar_data.dart'
     show
@@ -183,15 +186,23 @@ class MainShell extends StatefulWidget {
     this.onUserChanged,
     this.onRequireLogin,
     this.onRequireSignup,
+    this.onSignupFromGuestBanner,
+    this.openDestekOnStart = false,
+    this.onDestekOpened,
   });
 
   final AuthUser user;
   final VoidCallback onLogout;
   final ValueChanged<AuthUser>? onUserChanged;
-  /// Misafir kısıtında Giriş/Üye Ol ekranına dön.
+  /// Misafir kısıtında Giriş ekranına dön.
   final VoidCallback? onRequireLogin;
-  /// Misafir 2 dk doldu → Üye Ol sekmesi.
+  /// Misafir 5 dk doldu → Üye Ol sekmesi (kota tükenmiş).
   final VoidCallback? onRequireSignup;
+  /// Banner “Ücretsiz üye ol” — kota dolmadan kayıt ekranı.
+  final VoidCallback? onSignupFromGuestBanner;
+  /// `?misafir=destek` veya eşdeğer: açılışta Destek Sorgulama.
+  final bool openDestekOnStart;
+  final VoidCallback? onDestekOpened;
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -273,21 +284,25 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   RealtimeChannel? _inboxChannel;
   Timer? _guestTabTimer;
   Timer? _guestSessionTimer;
-  DateTime? _guestSessionTickAt;
   bool _guestSessionExpired = false;
+  bool _guestExpiryDialogOpen = false;
+  int _guestRemainingMs = GuestLimitStore.sessionTimedAccess.inMilliseconds;
   StreamSubscription<Map<String, String>>? _pushOpenSub;
 
   bool get _isGuest => widget.user.isGuest;
 
   void _requireLogin([String? message]) {
     if (!_isGuest) return;
-    final msg = message ??
-        'Bu özellik için giriş yapmanız veya üye olmanız gerekiyor.';
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
+    final msg = message ?? kGuestMemberRequiredMessage;
+    unawaited(
+      showGuestMemberRequiredDialog(
+        context,
+        message: msg,
+        onSignup: () =>
+            (widget.onRequireSignup ?? widget.onRequireLogin)?.call(),
+        onSignIn: () => widget.onRequireLogin?.call(),
+      ),
     );
-    widget.onRequireLogin?.call();
   }
 
   void _requireSignup([String? message]) {
@@ -295,6 +310,25 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     _guestSessionExpired = true;
     _guestSessionTimer?.cancel();
     _guestSessionTimer = null;
+    if (kIsWeb) {
+      if (_guestExpiryDialogOpen) return;
+      _guestExpiryDialogOpen = true;
+      unawaited(
+        showGuestExpiredDialog(
+          context,
+          message: message ?? kGuestExpiredDialogBody,
+          onSignup: () {
+            _guestExpiryDialogOpen = false;
+            (widget.onRequireSignup ?? widget.onRequireLogin)?.call();
+          },
+          onSignIn: () {
+            _guestExpiryDialogOpen = false;
+            widget.onRequireLogin?.call();
+          },
+        ),
+      );
+      return;
+    }
     final msg = message ?? GuestLimitStore.sessionExpiredMessage;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -303,19 +337,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     (widget.onRequireSignup ?? widget.onRequireLogin)?.call();
   }
 
-  Future<void> _flushGuestSession({bool restart = true, bool notify = true}) async {
+  Future<void> _flushGuestSession({bool notify = true}) async {
     if (!_isGuest || _guestSessionExpired) return;
-    final start = _guestSessionTickAt;
-    if (restart) {
-      _guestSessionTickAt = DateTime.now();
-    } else {
-      _guestSessionTickAt = null;
-    }
-    if (start == null) return;
-    final ms = DateTime.now().difference(start).inMilliseconds;
-    final used = await GuestLimitStore.addSessionUsedMs(ms);
+    await GuestLimitStore.markSessionStarted();
+    final left = await GuestLimitStore.sessionRemainingMs();
     if (!mounted || _guestSessionExpired) return;
-    if (notify && used >= GuestLimitStore.sessionTimedAccess.inMilliseconds) {
+    setState(() => _guestRemainingMs = left);
+    if (notify && left <= 0) {
       _requireSignup();
     }
   }
@@ -323,7 +351,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void _armGuestSessionWatch() {
     _guestSessionTimer?.cancel();
     if (!_isGuest || _guestSessionExpired) return;
-    _guestSessionTickAt ??= DateTime.now();
     _guestSessionTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       unawaited(_flushGuestSession());
     });
@@ -331,8 +358,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   Future<void> _enforceGuestSession() async {
     if (!_isGuest || _guestSessionExpired) return;
+    await GuestLimitStore.markSessionStarted();
     if (await GuestLimitStore.sessionAllowed()) {
-      if (mounted) _armGuestSessionWatch();
+      final left = await GuestLimitStore.sessionRemainingMs();
+      if (mounted) {
+        setState(() => _guestRemainingMs = left);
+        _armGuestSessionWatch();
+      }
       return;
     }
     if (mounted) _requireSignup();
@@ -490,15 +522,15 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!_isGuest || _guestSessionExpired) return;
     if (state == AppLifecycleState.resumed) {
-      _guestSessionTickAt = DateTime.now();
+      unawaited(_flushGuestSession());
       _armGuestSessionWatch();
       return;
     }
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
+      // Duvar saati arka planda da akar; timer’ı durdurmak yeterli.
       _guestSessionTimer?.cancel();
-      unawaited(_flushGuestSession(restart: false));
     }
   }
 
@@ -508,9 +540,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     if (oldWidget.user.isGuest && !widget.user.isGuest) {
       _guestSessionTimer?.cancel();
       _guestSessionTimer = null;
-      _guestSessionTickAt = null;
       WidgetsBinding.instance.removeObserver(this);
       unawaited(GuestLimitStore.clearAll());
+    }
+    if (!oldWidget.openDestekOnStart && widget.openDestekOnStart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_openPendingDestek());
+      });
     }
   }
 
@@ -531,9 +567,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         unawaited(_maybeShowMedicalWelcome());
         unawaited(_enforceGuestSession());
+        unawaited(_openPendingDestek());
       });
       return;
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_openPendingDestek());
+    });
     // Herkese rolüne göre başlangıç · Admin: 10000
     _userKredi = startingKrediFor(widget.user.email, userType: widget.user.userType);
     _loadKredi();
@@ -681,7 +721,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     _sohbetTimer?.cancel();
     _guestTabTimer?.cancel();
     _guestSessionTimer?.cancel();
-    unawaited(_flushGuestSession(restart: false, notify: false));
     unawaited(_pushOpenSub?.cancel());
     unawaited(unsubscribeRealtime(_inboxChannel));
     _inboxChannel = null;
@@ -689,9 +728,21 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  Future<void> _openPendingDestek() async {
+    if (!widget.openDestekOnStart || !mounted) return;
+    widget.onDestekOpened?.call();
+    await InAppWebPage.open(
+      context,
+      title: 'Destek Sorgulama',
+      url: kDestekSorguHtmlUrl,
+      isGuest: _isGuest,
+      onRequireLogin: () => _requireLogin(),
+    );
+  }
+
   void _openMesajlar() {
     if (_isGuest) {
-      _requireLogin('Mesajlar için giriş yapmanız gerekiyor.');
+      _requireLogin(kGuestMemberRequiredMessage);
       return;
     }
     if (_showMesajlar) {
@@ -1728,6 +1779,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   }
 
   Future<void> _openBildirimInbox() async {
+    if (_isGuest) {
+      _requireLogin(kGuestMemberRequiredMessage);
+      return;
+    }
     await _loadSohbetOzetleri();
     if (!mounted) return;
     await showModalBottomSheet<void>(
@@ -3107,6 +3162,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                   context,
                   title: 'Destek Sorgulama',
                   url: kDestekSorguHtmlUrl,
+                  isGuest: _isGuest,
+                  onRequireLogin: () => _requireLogin(),
                 ),
               );
             },
@@ -3243,7 +3300,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   void _openProfilPanel() {
     if (_isGuest) {
-      _requireLogin('Profil için giriş yapmanız gerekiyor.');
+      _requireLogin(kGuestMemberRequiredMessage);
       return;
     }
     _loadUserCloud();
@@ -3413,6 +3470,15 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             children: [
               Column(
                 children: [
+                  if (kIsWeb && _isGuest && !_guestSessionExpired)
+                    GuestSessionBanner(
+                      remainingMs: _guestRemainingMs,
+                      onSignup: () => (widget.onSignupFromGuestBanner ??
+                              widget.onRequireSignup ??
+                              widget.onRequireLogin)
+                          ?.call(),
+                      onExpired: () => _requireSignup(),
+                    ),
                   _BrandBar(
                     initials: _initials,
                     avatarColor: widget.user.avatarColor,

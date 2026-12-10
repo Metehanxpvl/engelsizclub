@@ -268,11 +268,16 @@ class MetoCareApp extends StatefulWidget {
 }
 
 class _MetoCareAppState extends State<MetoCareApp> {
-  AuthUser? _user = AuthUser.guest;
+  /// Web: giriş ekranından misafir başlatılır. Native: mevcut cold-start guest.
+  AuthUser? _user = kIsWeb ? null : AuthUser.guest;
   bool _booting = false;
   bool _bootTimedOut = false;
   bool _needsPasswordReset = false;
   bool _authOpenOnSignup = false;
+  /// Misafir 5 dk kotası bu tarayıcıda tükendi (yeniden başlatılamaz).
+  bool _guestQuotaExhausted = false;
+  /// `?misafir=destek` → ana kabukta Destek Sorgulama açılsın.
+  bool _pendingOpenDestek = false;
   StreamSubscription<AuthState>? _authSub;
   Timer? _bootWatchdog;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
@@ -429,6 +434,13 @@ class _MetoCareAppState extends State<MetoCareApp> {
         params.containsKey('error');
   }
 
+  /// Web deep link: `?misafir=destek` (fragment veya query).
+  bool _urlRequestsMisafirDestek() {
+    if (!kIsWeb) return false;
+    final params = _supabaseAuthParams();
+    return params['misafir']?.trim().toLowerCase() == 'destek';
+  }
+
   Future<void> _bootstrapAuth() async {
     try {
       await withNetworkTimeout(
@@ -520,16 +532,39 @@ class _MetoCareAppState extends State<MetoCareApp> {
     final session = Supabase.instance.client.auth.currentSession;
     if (session == null) {
       if (mounted) {
-        var stayGuest = _user?.isGuest == true;
-        if (stayGuest && !await GuestLimitStore.sessionAllowed()) {
-          stayGuest = false;
+        final wantDestek = _urlRequestsMisafirDestek();
+        final started = await GuestLimitStore.sessionStarted();
+        final allowed = await GuestLimitStore.sessionAllowed();
+        var stayGuest = false;
+        if (kIsWeb) {
+          // Web: yalnızca başlamış ve dolmamış misafir penceresini sürdür.
+          // `?misafir=destek` → izin varsa yeni/devam misafir + Destek.
+          if (wantDestek && allowed) {
+            stayGuest = true;
+            await GuestLimitStore.markSessionStarted();
+          } else if (started && allowed) {
+            stayGuest = true;
+          }
+        } else {
+          stayGuest = _user?.isGuest == true;
+          if (stayGuest && !allowed) {
+            stayGuest = false;
+          }
         }
         setState(() {
           _booting = false;
           _bootTimedOut = false;
-          if (!stayGuest && (_user == null || _user!.isGuest)) {
+          _pendingOpenDestek = wantDestek;
+          if (stayGuest) {
+            _user = AuthUser.guest;
+            _authOpenOnSignup = false;
+            _guestQuotaExhausted = false;
+          } else if (_user == null || _user!.isGuest) {
             _user = null;
-            _authOpenOnSignup = true;
+            // Süre dolmuşsa Üye Ol; aksi halde giriş (web ilk ziyaret).
+            final exhausted = started && !allowed;
+            _authOpenOnSignup = exhausted;
+            _guestQuotaExhausted = exhausted;
           }
         });
       }
@@ -553,10 +588,14 @@ class _MetoCareAppState extends State<MetoCareApp> {
                     pendingRole != null)
                 ? auth.copyWith(userType: pendingRole)
                 : auth;
+        final wantDestek = _urlRequestsMisafirDestek();
         setState(() {
           _user = safe;
           _booting = false;
           _bootTimedOut = false;
+          if (wantDestek && safe != null) {
+            _pendingOpenDestek = true;
+          }
         });
         if (notice != null && notice.isNotEmpty) {
           _messengerKey.currentState
@@ -567,6 +606,7 @@ class _MetoCareAppState extends State<MetoCareApp> {
       if (mounted) {
         final still = Supabase.instance.client.auth.currentSession;
         final pendingRole = await readPendingGoogleRole();
+        final wantDestek = _urlRequestsMisafirDestek();
         setState(() {
           _user = still == null
               ? (_user?.isGuest == true ? _user : null)
@@ -576,6 +616,9 @@ class _MetoCareAppState extends State<MetoCareApp> {
                 );
           _booting = false;
           _bootTimedOut = false;
+          if (wantDestek && _user != null && !_user!.isGuest) {
+            _pendingOpenDestek = true;
+          }
         });
       }
     }
@@ -709,7 +752,7 @@ class _MetoCareAppState extends State<MetoCareApp> {
                           initialAuthTab:
                               _authOpenOnSignup ? 'kayit' : 'giris',
                           openOnSignIn: _authOpenOnSignup,
-                          allowGuestExplore: !_authOpenOnSignup,
+                          allowGuestExplore: !_guestQuotaExhausted,
                           onLogin: (u) async {
                             if (!mounted) return;
                             if (u.isGuest &&
@@ -718,18 +761,25 @@ class _MetoCareAppState extends State<MetoCareApp> {
                               setState(() {
                                 _user = null;
                                 _authOpenOnSignup = true;
+                                _guestQuotaExhausted = true;
                               });
                               return;
                             }
+                            final openDestek = _pendingOpenDestek ||
+                                (u.isGuest && _urlRequestsMisafirDestek());
                             // Safari'de SharedPreferences takılırsa giriş hiç olmasın diye
                             // önce misafir/üye ekranına geç, limitleri arka planda yaz.
                             setState(() {
                               _user = u;
                               _bootTimedOut = false;
                               _authOpenOnSignup = false;
+                              _guestQuotaExhausted = false;
+                              _pendingOpenDestek = openDestek;
                             });
                             try {
                               if (u.isGuest) {
+                                await GuestLimitStore.markSessionStarted()
+                                    .timeout(const Duration(seconds: 2));
                                 await GuestLimitStore.resetTimedTabsForGuestSession()
                                     .timeout(const Duration(seconds: 2));
                               } else {
@@ -743,6 +793,12 @@ class _MetoCareAppState extends State<MetoCareApp> {
                           user: _user!,
                           onLogout: _logout,
                           onUserChanged: (u) => setState(() => _user = u),
+                          openDestekOnStart: _pendingOpenDestek,
+                          onDestekOpened: () {
+                            if (_pendingOpenDestek) {
+                              setState(() => _pendingOpenDestek = false);
+                            }
+                          },
                           onRequireLogin: () => setState(() {
                             _user = null;
                             _authOpenOnSignup = false;
@@ -750,6 +806,12 @@ class _MetoCareAppState extends State<MetoCareApp> {
                           onRequireSignup: () => setState(() {
                             _user = null;
                             _authOpenOnSignup = true;
+                            _guestQuotaExhausted = true;
+                          }),
+                          onSignupFromGuestBanner: () => setState(() {
+                            _user = null;
+                            _authOpenOnSignup = true;
+                            // Kota dolmadan üye ol’a gidildi — kalan süreyle dönüş mümkün.
                           }),
                         ),
             );
@@ -2119,7 +2181,11 @@ class _SplashStep extends StatelessWidget {
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    child: const L10nText('Üye olmadan keşfet'),
+                    child: L10nText(
+                      kIsWeb
+                          ? 'Üye olmadan göz at (5 dakika)'
+                          : 'Üye olmadan keşfet',
+                    ),
                   ),
                 ),
               ],
@@ -2473,6 +2539,7 @@ class _SignInStep extends StatelessWidget {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 16),
+          // Web: 5 dk misafir CTA. Native: mevcut “Üye olmadan keşfet”.
           if (showGuest)
             SizedBox(
               width: double.infinity,
@@ -2489,7 +2556,9 @@ class _SignInStep extends StatelessWidget {
                   ),
                 ),
                 child: L10nText(
-                  'Üye olmadan keşfet',
+                  kIsWeb
+                      ? 'Üye olmadan göz at (5 dakika)'
+                      : 'Üye olmadan keşfet',
                   style: TextStyle(
                     color: MetoColors.primary,
                     fontWeight: FontWeight.w800,
