@@ -1,6 +1,6 @@
 {
   "source": "engelsiz-club-global-news",
-  "fetchedAt": "2026-12-09T06:15:37Z",
+  "fetchedAt": "2026-12-10T09:58:43Z",
   "ok": true,
   "count": 180,
   "items": [
@@ -351,6 +351,20 @@
       "source_url": "https://www.disabled-world.com/disability/blogs/ocd-story.php",
       "image_url": "",
       "published_at": "Wed, 09 Sep 2026 15:43:00 GMT",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
+      "id": "afe942d8f25298ec3c195ea1",
+      "title": "Görme engelli taraftar, anlatım endişeleri nedeniyle Fury - Joshua maçını kaçırabilir",
+      "title_original": "Blind fan may miss Fury v Joshua over commentary concerns",
+      "summary": "Rainbow Mbuangi, sesli anlatım konusundaki belirsizlik nedeniyle kendini dışlanmış hissettiğini belirtiyor.",
+      "summary_original": "Rainbow Mbuangi says he feels \"pushed to the side\" by uncertainty over audio commentary.",
+      "category": "erisilebilirlik",
+      "source_name": "BBC Disability",
+      "source_url": "https://www.bbc.co.uk/news/articles/c6n0lpqvvzppo?at_medium=RSS&at_campaign=rss",
+      "image_url": "",
+      "published_at": "Wed, 09 Dec 2026 06:54:25 GMT",
       "status": "pending_review",
       "lang": "tr"
     },
@@ -2507,20 +2521,6 @@
       "source_url": "https://www.disabled-world.com/disability/discrimination/second-look.php",
       "image_url": "",
       "published_at": "Mon, 21 Sep 2026 20:50:00 GMT",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "8d94fab2581e5b472b1a516e",
-      "title": "Yeni Otizm Araştırma Girişimi Tanıyı Hızlandırmayı ve Kişiselleştirilmiş Bakımı Hedefliyor",
-      "title_original": "New Autism Research Initiative Aims To Speed Diagnosis, Personalize Care",
-      "summary": "Federal yetkililer, otizm tanısı ve bakımını dönüştürmeyi amaçlayan büyük çaplı yeni bir araştırma çabasını hayata geçiriyor. Bu girişim, süreçleri hızlandırmayı ve bireylere özel yaklaşımlar sunmayı hedefliyor.",
-      "summary_original": "Federal officials are rolling out a major new research effort to \"transform\" autism diagnosis and care. The post New Autism Research Initiative Aims To Speed Diagnosis, Personalize Care appeared first on Disability Scoop .",
-      "category": "klinik",
-      "source_name": "Disability Scoop",
-      "source_url": "https://www.disabilityscoop.com/2026/09/21/new-autism-research-initiative-aims-to-speed-diagnosis-personalize-care/32180/",
-      "image_url": "",
-      "published_at": "Mon, 21 Sep 2026 02:01:41 +0000",
       "status": "pending_review",
       "lang": "tr"
     }
