@@ -268,8 +268,8 @@ class MetoCareApp extends StatefulWidget {
 }
 
 class _MetoCareAppState extends State<MetoCareApp> {
-  /// Web: giriş ekranından misafir başlatılır. Native: mevcut cold-start guest.
-  AuthUser? _user = kIsWeb ? null : AuthUser.guest;
+  /// Cold start: misafir ana sayfa (web + native). Kota dolunca auth.
+  AuthUser? _user = AuthUser.guest;
   bool _booting = false;
   bool _bootTimedOut = false;
   bool _needsPasswordReset = false;
@@ -533,17 +533,14 @@ class _MetoCareAppState extends State<MetoCareApp> {
     if (session == null) {
       if (mounted) {
         final wantDestek = _urlRequestsMisafirDestek();
-        final started = await GuestLimitStore.sessionStarted();
         final allowed = await GuestLimitStore.sessionAllowed();
         var stayGuest = false;
         if (kIsWeb) {
-          // Web: yalnızca başlamış ve dolmamış misafir penceresini sürdür.
-          // `?misafir=destek` → izin varsa yeni/devam misafir + Destek.
-          if (wantDestek && allowed) {
+          // Web: oturum yok + kota OK → otomatik misafir → home.
+          // Kota tükenmişse auth (Üye Ol). `?misafir=destek` aynı kurallar.
+          if (allowed) {
             stayGuest = true;
             await GuestLimitStore.markSessionStarted();
-          } else if (started && allowed) {
-            stayGuest = true;
           }
         } else {
           stayGuest = _user?.isGuest == true;
@@ -554,17 +551,15 @@ class _MetoCareAppState extends State<MetoCareApp> {
         setState(() {
           _booting = false;
           _bootTimedOut = false;
-          _pendingOpenDestek = wantDestek;
+          _pendingOpenDestek = wantDestek && stayGuest;
           if (stayGuest) {
             _user = AuthUser.guest;
             _authOpenOnSignup = false;
             _guestQuotaExhausted = false;
           } else if (_user == null || _user!.isGuest) {
             _user = null;
-            // Süre dolmuşsa Üye Ol; aksi halde giriş (web ilk ziyaret).
-            final exhausted = started && !allowed;
-            _authOpenOnSignup = exhausted;
-            _guestQuotaExhausted = exhausted;
+            _authOpenOnSignup = true;
+            _guestQuotaExhausted = true;
           }
         });
       }
