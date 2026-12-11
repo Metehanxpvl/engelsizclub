@@ -1,6 +1,6 @@
 {
   "source": "engelsiz-club-global-news",
-  "fetchedAt": "2026-12-10T09:58:43Z",
+  "fetchedAt": "2026-12-11T11:08:53Z",
   "ok": true,
   "count": 180,
   "items": [
@@ -1727,6 +1727,34 @@
       "lang": "tr"
     },
     {
+      "id": "4009eaf6ff34cf6ddd91e105",
+      "title": "Manuel Tekerlekli Sandalyeler İçin Elektrikli Güç Desteği: Artıları ve Eksileri",
+      "title_original": "Electric Power Assist for Manual Wheelchairs: Pros and Cons",
+      "summary": "İtme çemberi etkinleştirilen tekerleklerden arka tahriklere kadar manuel tekerlekli sandalyeler için elektrikli güç desteği seçenekleri karşılaştırılmış; faydaları, dezavantajları ve sigorta kapsamına ilişkin araştırmalar ele alınmıştır.",
+      "summary_original": "Electric power assist options for manual wheelchairs compared, from pushrim-activated wheels to rear drives, with research on benefits, drawbacks and coverage",
+      "category": "erisilebilirlik",
+      "source_name": "Disabled World",
+      "source_url": "https://www.disabled-world.com/assistivedevices/mobility/wheelchairs/accessories/power-assist.php",
+      "image_url": "",
+      "published_at": "Thu, 10 Dec 2026 15:33:00 GMT",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
+      "id": "19a04f88248af04664fa00ad",
+      "title": "Kullanılmış Protez Bacak Nasıl Bağışlanır ve Kimler Kullanabilir?",
+      "title_original": "How to Donate a Used Prosthetic Leg and Who Can Use It",
+      "summary": "Kullanılmış protez bacak veya kolun nasıl bağışlanacağı, Penta, Limbs for Life ve STAND gibi kuruluşların hangi parçaları yeniden kullanabileceği ve soketler ile kullanılmış liner'ların neden genellikle kabul edilmediği açıklanmaktadır.",
+      "summary_original": "How to donate a used prosthetic leg or arm, which parts groups like Penta, Limbs for Life and STAND can reuse, and why sockets and used liners are often refused",
+      "category": "erisilebilirlik",
+      "source_name": "Disabled World",
+      "source_url": "https://www.disabled-world.com/assistivedevices/prostheses/donating-prosthetics.php",
+      "image_url": "",
+      "published_at": "Thu, 10 Dec 2026 12:57:00 GMT",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
       "id": "1f55df80626afbb94bcd840f",
       "title": "Beethoven'in İşitme Kaybı ve Geri Bildirim Mimarisi",
       "title_original": "Beethoven's Hearing Loss and the Architecture of Feedback",
@@ -2493,34 +2521,6 @@
       "source_url": "https://www.disabilityscoop.com/2026/10/26/ssi-increase-prompts-fresh-worries-about-asset-limits/32235/",
       "image_url": "",
       "published_at": "Mon, 26 Oct 2026 02:01:55 +0000",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "eef4cbb0a180b78d64d9312d",
-      "title": "Çocuk Çizgi Filmleri ve Engellilik: Otistik Bir Yaratıcının Gözünden",
-      "title_original": "Kids' Cartoons and Disability: An Autistic Creator's View",
-      "summary": "Otistik bir öğretmen, çocuk çizgi filmlerinin engellilik konusunda nerede yanlış yaptığını, yeni çocuk televizyonu karakterlerinin sadece yüzde 1'inin neden engelli olduğunu ve Dr. Apple'ın nasıl farklılaştığını açıklıyor.",
-      "summary_original": "An autistic teacher explains what kids' cartoons get wrong about disability, why only 1% of new children's TV characters are disabled, and how DR. APPLE differs",
-      "category": "erisilebilirlik",
-      "source_name": "Disabled World",
-      "source_url": "https://www.disabled-world.com/communication/broadcasts/dr-apple.php",
-      "image_url": "",
-      "published_at": "Mon, 23 Nov 2026 20:44:00 GMT",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "de976efb9bef0d34e5f060b7",
-      "title": "İkinci Bakış Yasaları ve Engelli Dostu Ceza İncelemesi",
-      "title_original": "Second Look Laws and Disability-Inclusive Sentence Review",
-      "summary": "The Sentencing Project, engellilik durumlarının davalarını etkilediği mahkumların aşırı cezalarının mahkemelerce yeniden incelenmesi için engelli kapsayıcı ikinci bakış yasalarının çıkarılmasını talep ediyor.",
-      "summary_original": "The Sentencing Project urges disability-inclusive second look laws so courts can review extreme sentences of people whose disabilities shaped their case",
-      "category": "haklar",
-      "source_name": "Disabled World",
-      "source_url": "https://www.disabled-world.com/disability/discrimination/second-look.php",
-      "image_url": "",
-      "published_at": "Mon, 21 Sep 2026 20:50:00 GMT",
       "status": "pending_review",
       "lang": "tr"
     }
