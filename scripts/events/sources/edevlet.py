@@ -169,7 +169,9 @@ class EdevletBelediyeSource:
             html,
             city=self.city,
             venue=self.venue,
-            source_id=self.id,
+            # Aynı belediyenin web sitesi kaynağıyla aynı anahtar: iki kaynakta
+            # da çıkan etkinlik uygulamada tek kart olur.
+            source_id=f"belediye:{self.city}:{self.venue}",
             page_url=url,
             today=today,
         )
