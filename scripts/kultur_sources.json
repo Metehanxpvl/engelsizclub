@@ -17,5 +17,19 @@
   {"city": "İstanbul", "avm_name": "Sakıp Sabancı Müzesi", "events_url": "https://www.sakipsabancimuzesi.org/", "source_type": "muze"},
   {"city": "İzmir", "avm_name": "İzmir Kültürsanat", "events_url": "https://kultursanat.izmir.bel.tr/", "source_type": "belediye", "force_js": true},
   {"city": "İzmir", "avm_name": "Bornova Belediyesi", "events_url": "https://www.bornova.bel.tr/etkinlikler", "source_type": "belediye", "force_js": true},
-  {"city": "İzmir", "avm_name": "Karşıyaka Belediyesi", "events_url": "https://www.karsiyaka.bel.tr/etkinlikler", "source_type": "belediye"}
+  {"city": "İzmir", "avm_name": "Karşıyaka Belediyesi", "events_url": "https://www.karsiyaka.bel.tr/etkinlikler", "source_type": "belediye"},
+  {"city": "Bursa", "avm_name": "Bursa Büyükşehir Belediyesi", "events_url": "https://www.bursa.bel.tr/etkinlik", "source_type": "belediye"},
+  {"city": "Tekirdağ", "avm_name": "Tekirdağ Büyükşehir Belediyesi", "events_url": "https://www.tekirdag.bel.tr/etkinlikler", "source_type": "belediye"},
+  {"city": "Ordu", "avm_name": "Ordu Büyükşehir Belediyesi", "events_url": "https://www.ordu.bel.tr/etkinlikler", "source_type": "belediye"},
+  {"city": "Diyarbakır", "avm_name": "Diyarbakır Büyükşehir Belediyesi", "events_url": "https://www.diyarbakir.bel.tr/etkinlikler", "source_type": "belediye"},
+  {"city": "Gaziantep", "avm_name": "Gaziantep Büyükşehir Belediyesi", "events_url": "https://www.gaziantep.bel.tr/tr/basin/etkinlikler", "source_type": "belediye"},
+  {"city": "Manisa", "avm_name": "Manisa Büyükşehir Kültür", "events_url": "https://kultur.manisa.bel.tr/etkinlikler", "source_type": "belediye"},
+  {"city": "Samsun", "avm_name": "Samsun Büyükşehir Belediyesi", "events_url": "https://samsun.bel.tr/guncel/etkinlikler", "source_type": "belediye"},
+  {"city": "Kayseri", "avm_name": "Kayseri Büyükşehir Belediyesi", "events_url": "https://www.kayseri.bel.tr/etkinlikler", "source_type": "belediye"},
+  {"city": "Mersin", "avm_name": "Mersin Büyükşehir Belediyesi", "events_url": "https://www.mersin.bel.tr/etkinlikler", "source_type": "belediye", "force_js": true},
+  {"city": "Trabzon", "avm_name": "Trabzon Büyükşehir Belediyesi", "events_url": "https://kurumsal.trabzon.bel.tr/Etkinlikler", "source_type": "belediye"},
+  {"city": "Denizli", "avm_name": "Denizli Büyükşehir Belediyesi", "events_url": "https://www.denizli.bel.tr/etkinlikler", "source_type": "belediye", "force_js": true},
+  {"city": "Hatay", "avm_name": "Hatay Büyükşehir Belediyesi", "events_url": "https://www.hatay.bel.tr/etkinlikler", "source_type": "belediye", "force_js": true},
+  {"city": "Balıkesir", "avm_name": "Balıkesir Büyükşehir Belediyesi", "events_url": "https://balikesir.bel.tr/kultur-sanat-spor", "source_type": "belediye"},
+  {"city": "Erzurum", "avm_name": "Erzurum Büyükşehir Belediyesi", "events_url": "https://www.erzurum.bel.tr/kulturel-hizmetler", "source_type": "belediye"}
 ]
