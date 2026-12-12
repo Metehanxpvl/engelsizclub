@@ -24,7 +24,17 @@ jobs:
       - name: Ek kaynaklar (e-Devlet dahil) dry-run
         env:
           PYTHONUNBUFFERED: '1'
-        run: python scripts/events/run.py --dry-run > extra.json; cat "$GITHUB_STEP_SUMMARY" 2>/dev/null | head -40; python -c "import json;r=json.load(open('extra.json'));print('EXTRA_TOPLAM',len(r));[print('EXTRA',x['city'],'|',x['event_name'],'|',x['event_date']) for x in r if x['source_type']=='belediye']"
+        run: |
+          python scripts/events/run.py --dry-run > extra.txt || true
+          python - <<'PY'
+          import json
+          t = open('extra.txt', encoding='utf-8').read()
+          i = t.find('\n[')
+          r = json.loads(t[i + 1 if i >= 0 else 0:]) if '[' in t else []
+          print('EXTRA_TOPLAM', len(r))
+          for x in r:
+              print('EXTRA', x['city'], '|', x['event_name'], '|', x['event_date'], '|', x['date_status'])
+          PY
       - name: Yeni belediye kaynakları dry-run
         env:
           PYTHONUNBUFFERED: '1'
