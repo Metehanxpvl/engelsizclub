@@ -1,6 +1,6 @@
 {
   "source": "engelsiz-club-global-news",
-  "fetchedAt": "2026-12-11T11:08:53Z",
+  "fetchedAt": "2026-12-12T11:29:43Z",
   "ok": true,
   "count": 180,
   "items": [
@@ -1755,6 +1755,20 @@
       "lang": "tr"
     },
     {
+      "id": "7314200e3d13e8bdc7512b77",
+      "title": "Özel Eğitim Sınıfında Araba Kullanması Öğretilen Ghost İsimli Sıçanla Tanışın",
+      "title_original": "Meet Ghost, A Rat Taught To Drive By A Special Education Classroom",
+      "summary": "Özel eğitim öğrencilerinin sebat etmeyi, iş birliği yapmayı ve yeni çözümler üretmeyi öğrenmesi amacıyla bir sıfata araba kullanma eğitimi verildi.",
+      "summary_original": "How do you teach a special education class to persist, cooperate and come up with new solutions when things don't work? By having the students train a rat, of course. The post Meet Ghost, A Rat Taught To Drive By A Special Education Classroom appeared first on Disability Scoop .",
+      "category": "erisilebilirlik",
+      "source_name": "Disability Scoop",
+      "source_url": "https://www.disabilityscoop.com/2026/12/10/meet-ghost-a-rat-taught-to-drive-by-a-special-education-classroom/32300/",
+      "image_url": "",
+      "published_at": "Thu, 10 Dec 2026 02:01:03 +0000",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
       "id": "1f55df80626afbb94bcd840f",
       "title": "Beethoven'in İşitme Kaybı ve Geri Bildirim Mimarisi",
       "title_original": "Beethoven's Hearing Loss and the Architecture of Feedback",
@@ -2507,20 +2521,6 @@
       "source_url": "https://www.disabilityscoop.com/2026/09/28/trump-administration-gets-ok-to-scale-back-disability-protections/32194/",
       "image_url": "",
       "published_at": "Mon, 28 Sep 2026 02:01:31 +0000",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "27956918433e8e04ddaf55ae",
-      "title": "SSI Artışı, Varlık Sınırları Konusunda Yeni Endişeleri Beraberinde Getiriyor",
-      "title_original": "SSI Increase Prompts Fresh Worries About Asset Limits",
-      "summary": "Önümüzlü yıl engelli bireyler için SSI yardımlarının aylık 1.000 doları aşacak olması, yararlanıcıların programın varlık sınırlarını aşmadan tasarruf etmesini daha da zorlaştıracak.",
-      "summary_original": "SSI benefits for many people with disabilities will surpass $1,000 per month for the first time next year making it even harder for beneficiaries to save without exceeding the program's asset limits. The post SSI Increase Prompts Fresh Worries About Asset Limits appeared first on Disability Scoop .",
-      "category": "haklar",
-      "source_name": "Disability Scoop",
-      "source_url": "https://www.disabilityscoop.com/2026/10/26/ssi-increase-prompts-fresh-worries-about-asset-limits/32235/",
-      "image_url": "",
-      "published_at": "Mon, 26 Oct 2026 02:01:55 +0000",
       "status": "pending_review",
       "lang": "tr"
     }
