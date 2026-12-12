@@ -1,5 +1,5 @@
-# GEÇİCİ: sadece etkinlik-edevlet-kaynaklari dalında deneme. Veritabanına yazmaz.
-# Dal main'e alınmadan önce bu dosya silinecek.
+# GEÇİCİ: sadece etkinlik-edevlet-kaynaklari dalında deneme. Veritabanına YAZMAZ (--dry-run).
+# Dal main'e alınmadan önce bu dosya ve scripts/events/probe_edevlet.py silinecek.
 name: Etkinlik kaynak deneme
 
 on:
@@ -7,19 +7,27 @@ on:
     branches: [etkinlik-edevlet-kaynaklari]
 
 jobs:
-  probe:
+  dry-run:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
-      - run: pip install -r scripts/requirements-avm.txt
-      - name: Probe
-        run: python scripts/events/probe_edevlet.py
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: probe-html
-          path: probe_out/
+      - name: Install
+        run: |
+          pip install -r scripts/requirements-avm.txt
+          python -m playwright install --with-deps chromium
+      - name: Unit tests
+        run: python scripts/events/test_events.py
+      - name: Ek kaynaklar (e-Devlet dahil) dry-run
+        env:
+          PYTHONUNBUFFERED: '1'
+        run: python scripts/events/run.py --dry-run > extra.json; cat "$GITHUB_STEP_SUMMARY" 2>/dev/null | head -40; python -c "import json;r=json.load(open('extra.json'));print('EXTRA_TOPLAM',len(r));[print('EXTRA',x['city'],'|',x['event_name'],'|',x['event_date']) for x in r if x['source_type']=='belediye']"
+      - name: Yeni belediye kaynakları dry-run
+        env:
+          PYTHONUNBUFFERED: '1'
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          AVM_ONLY_NAMES: Bursa Büyükşehir Belediyesi,Tekirdağ Büyükşehir Belediyesi,Ordu Büyükşehir Belediyesi,Diyarbakır Büyükşehir Belediyesi,Gaziantep Büyükşehir Etkinlikler,Konya Kültür Sanat,Manisa Büyükşehir Kültür,Samsun Büyükşehir Belediyesi,Kayseri Büyükşehir Belediyesi,Mersin Büyükşehir Belediyesi,Trabzon Büyükşehir Belediyesi,Denizli Büyükşehir Belediyesi,Hatay Büyükşehir Belediyesi,Balıkesir Büyükşehir Belediyesi,Erzurum Büyükşehir Belediyesi
+        run: python scripts/avm_scraper.py --dry-run 2>&1 | tail -400

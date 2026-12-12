@@ -112,6 +112,48 @@ class EventsUpsertRowTest(unittest.TestCase):
         )
 
 
+EDEVLET_HTML = """
+<table><thead><tr><th>Etkinlik Adı</th><th>Etkinlik Türü</th>
+<th>Etkinlik Başlangıç Zamanı</th><th>Etkinlik Bitiş Zamanı / Tahmini Süre</th>
+<th>Etkinlik Adresi</th><th>Etkinlik Katılım Şartı</th><th>İşlem</th></tr></thead>
+<tbody>
+<tr><td>AMAK-I HAYAL</td><td>Tiyatro</td><td>10/09/2022</td><td>31/12/2026</td>
+<td>Konya Şehir Tiyatrosu, Karatay/Konya</td><td>-</td><td><a href="/x?id=1">Detay</a></td></tr>
+<tr><td>Bando ve Mehteran Takımı</td><td>Konser</td><td>14/11/2026 - 14:30</td><td>14/11/2026</td>
+<td>-</td><td>-</td><td><a href="/x?id=2">Detay</a></td></tr>
+<tr><td>Konya Okulu - Rıfat Oral</td><td>Konferans/Söyleşi</td><td>15/11/2026 - 20:00:00</td>
+<td>2 saat</td><td>Taş Bina, Meram/Konya</td><td>-</td><td><a href="/x?id=3">Detay</a></td></tr>
+<tr><td>Eski Konser</td><td>Konser</td><td>01/10/2026</td><td>01/10/2026</td><td>-</td><td>-</td><td></td></tr>
+</tbody></table>
+"""
+
+
+class EdevletTableTest(unittest.TestCase):
+    def test_parses_rows_and_skips_repertoire_and_past(self):
+        from events.sources.edevlet import parse_edevlet_table
+
+        drafts, long_rows = parse_edevlet_table(
+            EDEVLET_HTML,
+            city="Konya",
+            venue="Konya Büyükşehir Belediyesi",
+            source_id="edevlet-konya",
+            page_url="https://www.turkiye.gov.tr/konya-buyuksehir-belediyesi-etkinlik-sorgulama",
+            today=TODAY,
+        )
+        self.assertEqual(long_rows, 1)
+        self.assertEqual([d.title for d in drafts], ["Bando ve Mehteran Takımı", "Konya Okulu - Rıfat Oral"])
+        first, second = drafts
+        self.assertEqual(first.venue_name, "Konya Büyükşehir Belediyesi")
+        self.assertEqual(first.start_time, "14:30")
+        self.assertEqual(second.venue_name, "Taş Bina")
+        self.assertEqual(second.start_time, "20:00")
+        row = second.enriched(TODAY)
+        self.assertEqual(row["start_date"], "2026-11-15")
+        self.assertEqual(row["end_date"], "2026-11-15")
+        self.assertEqual(row["date_status"], "upcoming")
+        self.assertTrue(first.source_url.endswith("/x?id=2"))
+
+
 class RegistryImportTest(unittest.TestCase):
     def test_registry_loads(self):
         from events.registry import SKIPPED_SOURCES, SOURCES

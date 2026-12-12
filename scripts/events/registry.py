@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from events.sources.edevlet import EdevletBelediyeSource
 from events.sources.generic import GenericHtmlSource
 
 # robots/ToS/sosyal medya nedeniyle atlananlar (scrape yok).
@@ -59,4 +60,11 @@ SOURCES = [
         city="Türkiye",
         venue="TOÇEV",
     ),
+    # e-Devlet "Belediye Etkinlik Sorgulama" (hazır tablo, Gemini gerekmez).
+    # Aralık 2026 yoklamasında sayfası açık olan belediyeler bunlar; tablo
+    # boşken 0 etkinlik döner, hata sayılmaz.
+    EdevletBelediyeSource(slug="konya-buyuksehir-belediyesi", city="Konya", name="Konya Büyükşehir Belediyesi"),
+    EdevletBelediyeSource(slug="trabzon-buyuksehir-belediyesi", city="Trabzon", name="Trabzon Büyükşehir Belediyesi"),
+    EdevletBelediyeSource(slug="tekirdag-buyuksehir-belediyesi", city="Tekirdağ", name="Tekirdağ Büyükşehir Belediyesi"),
+    EdevletBelediyeSource(slug="edirne-belediyesi", city="Edirne", name="Edirne Belediyesi"),
 ]
