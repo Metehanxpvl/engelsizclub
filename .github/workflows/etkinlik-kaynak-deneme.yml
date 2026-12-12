@@ -46,9 +46,9 @@ jobs:
           python - <<'PY'
           import json, collections
           t = open('avm.txt', encoding='utf-8').read()
-          i = t.find('[')
-          j = t.rfind(']')
-          r = json.loads(t[i:j + 1]) if i >= 0 else []
+          i = t.find('\n[\n')
+          j = t.find('\n]\n', i)
+          r = json.loads(t[i + 1:j + 2]) if i >= 0 and j > i else []
           print('AVM_TOPLAM', len(r))
           for k, v in collections.Counter(x['avm_name'] for x in r).most_common():
               print('KAYNAK', v, k)
