@@ -101,6 +101,25 @@
       margin: 0;
     }
     footer { font-size: .82rem; color: var(--muted); margin-top: 8px; }
+    .pick-card { border: 2px solid var(--accent); }
+    .pick-head { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; }
+    .pick-num { flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 800; display: grid; place-items: center; }
+    .pick-head h2 { margin: 0; font-size: 1.2rem; color: var(--accent); }
+    .pick-sub { margin: 0 0 12px; font-size: .9rem; }
+    .pick-search { margin-bottom: 12px; }
+    .cats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+    @media (min-width: 560px) { .cats { grid-template-columns: repeat(4, 1fr); } }
+    .cat { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--fg); font: inherit; font-weight: 700; font-size: .9rem; text-align: left; cursor: pointer; }
+    .cat .ico { font-size: 1.4rem; line-height: 1; }
+    .cat small { display: block; font-weight: 400; color: var(--muted); font-size: .75rem; }
+    .cat[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .cat[aria-pressed="true"] small { color: #e7f4ee; }
+    .plist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    .pitem { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 56px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--fg); font: inherit; font-size: .88rem; text-align: left; cursor: pointer; }
+    .pitem b { flex: none; color: var(--accent); font-size: .9rem; }
+    .pitem[aria-current="true"] { border: 2px solid var(--accent); background: var(--accent-soft); font-weight: 700; }
+    .pick-empty { font-size: .9rem; margin: 4px 0 0; }
+    .picked { margin: 0 0 4px; font-size: .8rem; color: var(--muted); }
     .guide-rapor { background: var(--accent-soft); border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; color: var(--fg); font-size: .95rem; }
     .guide-rapor b { display: block; font-size: .8rem; color: var(--accent); margin-bottom: 2px; }
     .guide-steps { margin: 0 0 14px; padding-left: 22px; color: var(--fg); }
@@ -137,11 +156,20 @@
       </p>
     </div>
 
-    <div class="card">
-      <div class="field">
+    <div class="card pick-card">
+      <div class="pick-head"><span class="pick-num">1</span><h2>Ürününüzü seçin</h2></div>
+      <p class="pick-sub">Önce bir kategori seçin, sonra listeden ürüne dokunun. Fiyat, yenileme süresi ve nasıl alınacağı hemen aşağıda çıkar.</p>
+      <input class="pick-search" id="pickSearch" type="text" autocomplete="off" placeholder="Ara: tekerlekli, ortez, işitme, OP1342…" aria-label="Ürün ara" />
+      <div class="cats" id="pickCats"></div>
+      <ul class="plist" id="pickList"></ul>
+    </div>
+
+    <div class="card" id="resultCard">
+      <div class="field" hidden>
         <label for="item">Malzeme / cihaz</label>
         <select id="item"></select>
       </div>
+      <p class="picked" id="pickedName"></p>
 
       <div class="renew" id="renewBox" role="status" aria-live="polite">
         <span>Yenileme süresi</span>
@@ -361,6 +389,75 @@
       return new Date(p[0], p[1] - 1, p[2]);
     }
 
+    const CAT_ICONS = [
+      ["Tekerlekli", "♿", "Tekerlekli sandalye"],
+      ["Özel hallerde", "⭐", "Özel haller"],
+      ["Bakım", "🛏️", "Bakım ve ayakta durma"],
+      ["Sarf", "🧴", "Sarf malzeme"],
+      ["Ortez", "🦵", "Ortez"],
+      ["Protez", "🦿", "Protez"],
+      ["Solunum", "🫁", "Solunum cihazı"],
+      ["İşitme", "👂", "İşitme"]
+    ];
+    let pickCat = null;
+
+    function catInfo(cat) {
+      const hit = CAT_ICONS.find((c) => cat.startsWith(c[0]));
+      return hit ? { ico: hit[1], label: hit[2] } : { ico: "•", label: cat.replace(/\s*\(.*\)\s*$/, "") };
+    }
+
+    function norm(t) {
+      return String(t).toLocaleLowerCase("tr-TR").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i");
+    }
+
+    function shortName(item) {
+      const parts = item.name.split(" — ");
+      const nm = (parts[1] || parts[0]).toLocaleLowerCase("tr-TR");
+      return nm.charAt(0).toLocaleUpperCase("tr-TR") + nm.slice(1);
+    }
+
+    function renderPicker() {
+      const cats = [];
+      for (const it of items) if (!cats.includes(it.cat)) cats.push(it.cat);
+      const cur = currentItem();
+      if (!pickCat || !cats.includes(pickCat)) pickCat = cur ? cur.cat : cats[0];
+      const q = norm(document.getElementById("pickSearch").value.trim());
+      document.getElementById("pickCats").innerHTML = cats.map((c) => {
+        const ci = catInfo(c);
+        const n = items.filter((x) => x.cat === c).length;
+        return '<button type="button" class="cat" data-cat="' + esc(c) + '" aria-pressed="' + (!q && c === pickCat) + '">' +
+          '<span class="ico" aria-hidden="true">' + ci.ico + "</span><span>" + esc(ci.label) + "<small>" + n + " ürün</small></span></button>";
+      }).join("");
+      const rows = q
+        ? items.filter((x) => norm(x.name + " " + x.cat).includes(q))
+        : items.filter((x) => x.cat === pickCat);
+      document.getElementById("pickList").innerHTML = rows.length
+        ? rows.map((x) => '<li><button type="button" class="pitem" data-id="' + esc(x.id) + '" aria-current="' + (cur && x.id === cur.id) + '">' +
+            "<span>" + esc(shortName(x)) + "</span><b>" + money.format(x.sut) + "</b></button></li>").join("")
+        : '<li><p class="pick-empty">Sonuç yok. Başka bir kelime deneyin.</p></li>';
+      document.getElementById("pickedName").textContent = cur ? "Seçili ürün: " + cur.name : "";
+    }
+
+    document.getElementById("pickCats").addEventListener("click", (ev) => {
+      const b = ev.target.closest(".cat");
+      if (!b) return;
+      pickCat = b.dataset.cat;
+      document.getElementById("pickSearch").value = "";
+      renderPicker();
+    });
+    document.getElementById("pickList").addEventListener("click", (ev) => {
+      const b = ev.target.closest(".pitem");
+      if (!b) return;
+      itemEl.value = b.dataset.id;
+      itemEl.dispatchEvent(new Event("change"));
+      const it = currentItem();
+      if (it) pickCat = it.cat;
+      document.getElementById("pickSearch").value = "";
+      renderPicker();
+      document.getElementById("resultCard").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    document.getElementById("pickSearch").addEventListener("input", renderPicker);
+
     function fillSelect() {
       const groups = [];
       for (const item of items) {
@@ -376,11 +473,13 @@
         g.rows.map((item) => '<option value="' + item.id + '">' + item.name + "</option>").join("") +
         "</optgroup>"
       ).join("");
+      if (typeof renderPicker === "function") renderPicker();
     }
 
     function calc() {
       const item = currentItem();
       renderGuide(item);
+      renderPicker();
       document.getElementById("renewLabel").textContent = renewLabel(item);
       document.getElementById("renewHint").textContent =
         item.name + " için yenileme süresi " + renewLabel(item) +
