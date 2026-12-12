@@ -23,7 +23,6 @@
   {"city": "Ordu", "avm_name": "Ordu Büyükşehir Belediyesi", "events_url": "https://www.ordu.bel.tr/etkinlikler", "source_type": "belediye"},
   {"city": "Diyarbakır", "avm_name": "Diyarbakır Büyükşehir Belediyesi", "events_url": "https://www.diyarbakir.bel.tr/etkinlikler", "source_type": "belediye"},
   {"city": "Gaziantep", "avm_name": "Gaziantep Büyükşehir Etkinlikler", "events_url": "https://www.gaziantep.bel.tr/tr/basin/etkinlikler", "source_type": "belediye"},
-  {"city": "Konya", "avm_name": "Konya Kültür Sanat", "events_url": "https://kultursanatkonya.com/etkinlikler", "source_type": "belediye"},
   {"city": "Manisa", "avm_name": "Manisa Büyükşehir Kültür", "events_url": "https://kultur.manisa.bel.tr/etkinlikler", "source_type": "belediye"},
   {"city": "Samsun", "avm_name": "Samsun Büyükşehir Belediyesi", "events_url": "https://samsun.bel.tr/guncel/etkinlikler", "source_type": "belediye"},
   {"city": "Kayseri", "avm_name": "Kayseri Büyükşehir Belediyesi", "events_url": "https://www.kayseri.bel.tr/etkinlikler", "source_type": "belediye"},

@@ -46,6 +46,19 @@ def _parse_dt(text: str) -> tuple[date | None, str]:
     return day, time
 
 
+def _tr_title(text: str) -> str:
+    """BÜYÜK HARF başlığı Türkçe kurallarla "Baş Harfi Büyük" yapar."""
+    low = text.replace("I", "ı").replace("İ", "i").lower()
+    words = []
+    for w in low.split(" "):
+        if not w:
+            continue
+        first = w[0]
+        first = "İ" if first == "i" else ("I" if first == "ı" else first.upper())
+        words.append(first + w[1:])
+    return " ".join(words)
+
+
 def _col_index(headers: list[str], *needles: str) -> int:
     for i, h in enumerate(headers):
         low = h.lower()
@@ -116,7 +129,7 @@ def parse_edevlet_table(
             desc_bits = [b for b in (category, addr) if b]
             drafts.append(
                 EventDraft(
-                    title=title.title() if title.isupper() else title,
+                    title=_tr_title(title) if title.isupper() else title,
                     city=city,
                     venue_name=place or venue,
                     event_date=when,

@@ -153,6 +153,13 @@ class EdevletTableTest(unittest.TestCase):
         self.assertEqual(row["date_status"], "upcoming")
         self.assertTrue(first.source_url.endswith("/x?id=2"))
 
+    def test_turkish_title_case(self):
+        from events.sources.edevlet import _tr_title
+
+        self.assertEqual(_tr_title("FOTOĞRAF SÖYLEŞİLERİ"), "Fotoğraf Söyleşileri")
+        self.assertEqual(_tr_title("HİÇU'DA YOLCULUK"), "Hiçu'da Yolculuk")
+        self.assertEqual(_tr_title("IŞIK OYUNU"), "Işık Oyunu")
+
 
 class RegistryImportTest(unittest.TestCase):
     def test_registry_loads(self):
