@@ -3,7 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../admin_config.dart';
 import '../data/location_models.dart';
+import '../data/turkish_cities_data.dart';
+import '../ilan_gorsel_okuma/ilan_gorsel_okuma_button.dart';
+import '../ilan_gorsel_okuma/ilan_gorsel_okuma_flag.dart';
+import '../ilan_gorsel_okuma/ilan_gorsel_okuma_match.dart';
+import '../ilan_gorsel_okuma/ilan_gorsel_okuma_models.dart';
 import '../l10n/l10n_text.dart';
 import '../meto_theme.dart';
 import '../services/image_optimize_service.dart';
@@ -19,21 +25,25 @@ class UzmanKosesKurumIlanFormPage extends StatefulWidget {
     super.key,
     required this.userEmail,
     this.existing,
+    this.autoGorselOkuma = false,
   });
 
   final String userEmail;
   final KurumIsIlani? existing;
+  final bool autoGorselOkuma;
 
   static Future<bool> open(
     BuildContext context, {
     required String userEmail,
     KurumIsIlani? existing,
+    bool autoGorselOkuma = false,
   }) async {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => UzmanKosesKurumIlanFormPage(
           userEmail: userEmail,
           existing: existing,
+          autoGorselOkuma: autoGorselOkuma,
         ),
       ),
     );
@@ -58,8 +68,11 @@ class _UzmanKosesKurumIlanFormPageState
   bool _kvkk = false;
   bool _saving = false;
   bool _picking = false;
+  bool _gorselKaynakli = false;
+  String _gorselHash = '';
 
   List<String> get _meslekler => uzmanKosesMeslekSecenekleri(extra: _meslek);
+  bool get _isAdmin => isAppAdmin(widget.userEmail);
 
   @override
   void initState() {
@@ -73,12 +86,67 @@ class _UzmanKosesKurumIlanFormPageState
     _photoUrl = e.photoUrl;
     _meslek = e.arananMeslek;
     _calisma = List<String>.from(e.calismaSekli);
+    _gorselKaynakli = e.gorselKaynakli;
+    _gorselHash = e.gorselHash;
     _loc = LocationData(
       countryCode: 'TR',
       state: e.il,
       city: e.ilce,
     );
     _kvkk = true;
+  }
+
+  void _applyGorselOkuma(IlanGorselOkumaSonuc ham) {
+    final s = ilanGorselEsleListeler(ham);
+    setState(() {
+      final kurum = s.kurum.trim().isNotEmpty ? s.kurum.trim() : s.baslik.trim();
+      if (kurum.isNotEmpty) _kurum.text = kurum;
+      if (s.telefon.trim().isNotEmpty) _telefon.text = s.telefon.trim();
+      final parts = <String>[
+        if (s.aciklama.trim().isNotEmpty) s.aciklama.trim(),
+        if (s.aciklamaIcinEkSatirlar().isNotEmpty) s.aciklamaIcinEkSatirlar(),
+      ];
+      if (parts.isNotEmpty) {
+        final mevcut = _aciklama.text.trim();
+        _aciklama.text =
+            mevcut.isEmpty ? parts.join('\n\n') : '$mevcut\n\n${parts.join('\n\n')}';
+      }
+      final meslekHam = s.meslek.trim();
+      if (meslekHam.isNotEmpty) {
+        final opts = uzmanKosesMeslekSecenekleri(extra: meslekHam);
+        final matched = ilanGorselEnYakin(meslekHam, opts);
+        if (matched != null && opts.contains(matched)) _meslek = matched;
+      }
+      var il = s.il.trim();
+      var ilce = s.ilce.trim();
+      if (il.isNotEmpty) {
+        final matchedIl = kCityNames.contains(il) ? il : ilanGorselIlEsle(il);
+        if (matchedIl != null && matchedIl.isNotEmpty) {
+          il = matchedIl;
+          final ilceler = kTurkishCities[matchedIl]?.ilceler ?? const <String>[];
+          if (ilce.isNotEmpty && ilceler.isNotEmpty) {
+            ilce = ilanGorselEnYakin(ilce, ilceler) ?? ilce;
+          }
+          _loc = LocationData.fromLegacy(
+            city: il,
+            district: ilce,
+            countryCode: 'TR',
+          );
+        }
+      }
+      final calismaHam = s.calismaSekli.trim();
+      if (calismaHam.isNotEmpty) {
+        final matchedCalisma =
+            ilanGorselEnYakin(calismaHam, kKurumIsCalismaSekliSecenekleri);
+        if (matchedCalisma != null &&
+            kKurumIsCalismaSekliSecenekleri.contains(matchedCalisma) &&
+            !_calisma.contains(matchedCalisma)) {
+          _calisma = [..._calisma, matchedCalisma];
+        }
+      }
+      if (s.gorselUrl.trim().isNotEmpty) _photoUrl = s.gorselUrl.trim();
+      _gorselKaynakli = true;
+    });
   }
 
   @override
@@ -174,6 +242,10 @@ class _UzmanKosesKurumIlanFormPageState
         calismaSekli: _calisma,
         telefon: _telefon.text,
         kvkk: _kvkk,
+        gorselKaynakli: _gorselKaynakli || widget.existing?.gorselKaynakli == true,
+        gorselHash: _gorselHash.isNotEmpty
+            ? _gorselHash
+            : (widget.existing?.gorselHash ?? ''),
       );
       if (!mounted) return;
       Navigator.of(context).pop(true);
@@ -205,6 +277,15 @@ class _UzmanKosesKurumIlanFormPageState
             'Klinik, merkez veya kurumunuzun aradığı uzmanı buradan yayınlayın.',
             style: TextStyle(color: MetoColors.mutedFg, height: 1.35),
           ),
+          if (kIlanGorselOkumaAktif && _isAdmin) ...[
+            const SizedBox(height: 12),
+            IlanGorselOkumaButton(
+              adminEmail: widget.userEmail,
+              autoStart: widget.autoGorselOkuma && widget.existing == null,
+              onFilled: _applyGorselOkuma,
+              onPhotoUrl: (url) => setState(() => _photoUrl = url),
+            ),
+          ],
           const SizedBox(height: 16),
           L10nText(
             'Kurum adı',
@@ -223,6 +304,7 @@ class _UzmanKosesKurumIlanFormPageState
           ),
           const SizedBox(height: 6),
           DropdownButtonFormField<String>(
+            key: ValueKey('kurum-meslek-$_meslek'),
             initialValue: _meslekler.contains(_meslek) ? _meslek : null,
             decoration: _dec('Meslek seçin'),
             items: [

@@ -55,7 +55,10 @@ class _OpportunitiesScreenState extends State<OpportunitiesScreen> {
   List<UsefulContentItem> _items = const [];
   var _loading = true;
   String? _error;
-  var _category = 'tumu';
+  var _category = '';
+  List<UsefulContentItem> get _visibleItems => _category.isEmpty
+      ? const []
+      : usefulContentInCategory(_items, _category);
 
   bool get _isAdmin => isAppAdmin(widget.adminEmail);
 
@@ -71,6 +74,13 @@ class _OpportunitiesScreenState extends State<OpportunitiesScreen> {
     super.dispose();
   }
 
+  Future<void> _searchAndReload() {
+    if (_category.isEmpty) {
+      setState(() => _category = 'tumu');
+    }
+    return _reload();
+  }
+
   Future<void> _reload() async {
     setState(() {
       _loading = true;
@@ -78,7 +88,6 @@ class _OpportunitiesScreenState extends State<OpportunitiesScreen> {
     });
     try {
       final items = await _repo.loadPublished(
-        category: _category,
         query: _search.text,
       );
       if (!mounted) return;
@@ -144,16 +153,17 @@ class _OpportunitiesScreenState extends State<OpportunitiesScreen> {
       ),
       body: Column(
         children: [
+          _kategoriIzgarasi(),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
             child: TextField(
               controller: _search,
-              onSubmitted: (_) => _reload(),
+              onSubmitted: (_) => _searchAndReload(),
               decoration: InputDecoration(
                 hintText: 'Ara: burs, hak, haber, şehir…',
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: IconButton(
-                  onPressed: _reload,
+                  onPressed: _searchAndReload,
                   icon: const Icon(Icons.arrow_forward),
                 ),
                 filled: true,
@@ -173,27 +183,6 @@ class _OpportunitiesScreenState extends State<OpportunitiesScreen> {
                   'Bu kayıtlar resmi kaynak özetidir; tıbbi teşhis veya hukuki '
                   'danışmanlık değildir. Başvuru öncesi kaynağı kendiniz doğrulayın.',
               icon: Icons.info_outline,
-            ),
-          ),
-          SizedBox(
-            height: 48,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-              children: [
-                for (final e in kUsefulContentCategories.entries)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(e.value),
-                      selected: _category == e.key,
-                      onSelected: (_) {
-                        setState(() => _category = e.key);
-                        _reload();
-                      },
-                    ),
-                  ),
-              ],
             ),
           ),
           Expanded(
@@ -222,7 +211,7 @@ class _OpportunitiesScreenState extends State<OpportunitiesScreen> {
                           ),
                         ),
                       )
-                    : _items.isEmpty
+                    : _visibleItems.isEmpty
                         ? Center(
                             child: Padding(
                               padding: const EdgeInsets.all(32),
@@ -230,15 +219,19 @@ class _OpportunitiesScreenState extends State<OpportunitiesScreen> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   L10nText(
-                                    _isAdmin
-                                        ? 'Kullanıcı listesi boş. Toplanan kayıtlar sağ üstteki İnceleme ikonunda onay bekliyor.'
-                                        : 'Henüz yayınlanmış fırsat yok. Admin onayından sonra burada görünür.',
+                                    _category.isEmpty
+                                        ? 'Aradığınız kaydı görmek için üstten bir kategori seçin.'
+                                        : _items.isEmpty
+                                            ? (_isAdmin
+                                                ? 'Kullanıcı listesi boş. Toplanan kayıtlar sağ üstteki İnceleme ikonunda onay bekliyor.'
+                                                : 'Henüz yayınlanmış fırsat yok. Admin onayından sonra burada görünür.')
+                                            : 'Bu kategoride henüz kayıt yok. Başka bir kategori seçin.',
                                     textAlign: TextAlign.center,
                                     style: GoogleFonts.nunito(
                                       color: MetoColors.mutedFg,
                                     ),
                                   ),
-                                  if (_isAdmin) ...[
+                                  if (_isAdmin && _items.isEmpty) ...[
                                     const SizedBox(height: 16),
                                     FilledButton.icon(
                                       onPressed: _openAdmin,
@@ -255,11 +248,12 @@ class _OpportunitiesScreenState extends State<OpportunitiesScreen> {
                             onRefresh: _reload,
                             child: ListView.separated(
                               padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-                              itemCount: _items.length,
+                              itemCount: _visibleItems.length,
                               separatorBuilder: (_, __) =>
                                   const SizedBox(height: 8),
                               itemBuilder: (context, i) {
-                                final item = _items[i];
+                                final item = _visibleItems[i];
+                                final showCatChip = _category == 'tumu';
                                 return Material(
                                   color: MetoColors.card,
                                   borderRadius: BorderRadius.circular(14),
@@ -272,26 +266,34 @@ class _OpportunitiesScreenState extends State<OpportunitiesScreen> {
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          Row(
-                                            children: [
-                                              Chip(
-                                                label: Text(item.categoryLabel),
-                                                visualDensity:
-                                                    VisualDensity.compact,
-                                              ),
-                                              if (item.city.isNotEmpty) ...[
-                                                const SizedBox(width: 8),
-                                                Text(
-                                                  item.city,
-                                                  style: GoogleFonts.nunito(
-                                                    color: MetoColors.mutedFg,
-                                                    fontWeight: FontWeight.w700,
+                                          if (showCatChip ||
+                                              item.city.isNotEmpty) ...[
+                                            Row(
+                                              children: [
+                                                if (showCatChip)
+                                                  Chip(
+                                                    label: Text(
+                                                      item.categoryLabel,
+                                                    ),
+                                                    visualDensity:
+                                                        VisualDensity.compact,
                                                   ),
-                                                ),
+                                                if (item.city.isNotEmpty) ...[
+                                                  if (showCatChip)
+                                                    const SizedBox(width: 8),
+                                                  Text(
+                                                    item.city,
+                                                    style: GoogleFonts.nunito(
+                                                      color: MetoColors.mutedFg,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                    ),
+                                                  ),
+                                                ],
                                               ],
-                                            ],
-                                          ),
-                                          const SizedBox(height: 6),
+                                            ),
+                                            const SizedBox(height: 6),
+                                          ],
                                           Text(
                                             item.title,
                                             style: GoogleFonts.nunito(
@@ -366,6 +368,112 @@ class _OpportunitiesScreenState extends State<OpportunitiesScreen> {
         ],
       ),
     );
+  }
+
+  Widget _kategoriIzgarasi() {
+    final entries = kUsefulContentCategories.entries.toList();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Kategoriler',
+            style: GoogleFonts.nunito(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: MetoColors.foreground,
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (var r = 0; r < entries.length; r += 3) ...[
+            if (r > 0) const SizedBox(height: 8),
+            Row(
+              children: [
+                for (var c = 0; c < 3; c++) ...[
+                  if (c > 0) const SizedBox(width: 8),
+                  Expanded(
+                    child: r + c < entries.length
+                        ? _kategoriKutusu(entries[r + c])
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _kategoriKutusu(MapEntry<String, String> entry) {
+    final on = _category == entry.key;
+    return Material(
+      color: on ? MetoColors.selectedBg : MetoColors.card,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: () => setState(() => _category = entry.key),
+        borderRadius: BorderRadius.circular(12),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: on ? MetoColors.primary : MetoColors.border,
+              width: on ? 1.5 : 1,
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  _kategoriIkon(entry.key),
+                  size: 20,
+                  color: on ? MetoColors.primary : MetoColors.mutedFg,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  entry.value,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.nunito(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    height: 1.2,
+                    color: on ? MetoColors.primary : MetoColors.foreground,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  IconData _kategoriIkon(String key) {
+    switch (key) {
+      case 'tumu':
+        return Icons.apps_rounded;
+      case 'firsat':
+        return Icons.star_outline_rounded;
+      case 'destek':
+        return Icons.volunteer_activism_outlined;
+      case 'hak':
+        return Icons.balance_outlined;
+      case 'burs':
+        return Icons.school_outlined;
+      case 'egitim':
+        return Icons.menu_book_outlined;
+      case 'istihdam':
+        return Icons.work_outline_rounded;
+      case 'haber':
+        return Icons.newspaper_outlined;
+      default:
+        return Icons.category_outlined;
+    }
   }
 
   Future<void> _showDetail(

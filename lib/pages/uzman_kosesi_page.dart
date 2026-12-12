@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../admin_config.dart';
 import '../app_sections_store.dart';
+import '../section_broadcast_notify.dart';
 import '../data/centers_data.dart';
 import '../data/turkish_cities_data.dart';
 import '../kredi_store.dart';
@@ -30,17 +31,20 @@ class UzmanKosesPage extends StatefulWidget {
     required this.userEmail,
     this.isGuest = false,
     this.onRequireLogin,
+    this.initialBolum,
   });
 
   final String userEmail;
   final bool isGuest;
   final VoidCallback? onRequireLogin;
+  final String? initialBolum;
 
   static Future<void> open(
     BuildContext context, {
     required String userEmail,
     bool isGuest = false,
     VoidCallback? onRequireLogin,
+    String? initialBolum,
   }) {
     return Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -48,6 +52,7 @@ class UzmanKosesPage extends StatefulWidget {
           userEmail: userEmail,
           isGuest: isGuest,
           onRequireLogin: onRequireLogin,
+          initialBolum: initialBolum,
         ),
       ),
     );
@@ -68,12 +73,17 @@ class _UzmanKosesPageState extends State<UzmanKosesPage> {
   String _ilFilter = '';
   String _ilceFilter = '';
   int? _notifyBusyId;
+  bool _notifyKurumBusy = false;
   bool _bakiyeUyardi = false;
   bool _deletingMine = false;
 
   @override
   void initState() {
     super.initState();
+    final initial = (widget.initialBolum ?? '').trim();
+    if (kUzmanKoseBolumSirasi.contains(initial)) {
+      _bolumFilter = initial;
+    }
     final cached = cachedUzmanKoses;
     if (cached != null) _section = cached;
     final cachedProfiles = cachedUzmanKosesProfiles;
@@ -124,6 +134,15 @@ class _UzmanKosesPageState extends State<UzmanKosesPage> {
       userEmail: widget.userEmail,
       userType: type,
     );
+  }
+
+  bool get _isDestekArayan {
+    if (widget.isGuest || widget.userEmail.trim().isEmpty) return false;
+    String? type;
+    try {
+      type = currentAuthUserType();
+    } catch (_) {}
+    return isAileUserType(type);
   }
 
   UzmanKosesProfil? get _mine =>
@@ -330,8 +349,56 @@ class _UzmanKosesPageState extends State<UzmanKosesPage> {
     }
   }
 
+  Future<void> _notifyKurumIlanlari() async {
+    if (!_isAdmin || _notifyBusyId != null || _notifyKurumBusy) return;
+    final nJobs = _jobs.length;
+    if (nJobs == 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: L10nText('Bildirilecek kurum iş ilanı yok.')),
+      );
+      return;
+    }
+    final title = kurumIsBulkNotifyTitle(nJobs);
+    final body = kurumIsBulkNotifyBody(nJobs);
+    final ok = await confirmKullanicilaraBildir(
+      context,
+      title: title,
+      body: body,
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _notifyKurumBusy = true);
+    try {
+      final n = await notifySectionItemToMembers(
+        type: kKurumIsBroadcastType,
+        title: title,
+        body: body,
+        sohbetKey: sectionBroadcastRef(
+          kKurumIsBroadcastType,
+          kKurumIsBroadcastRef,
+        ),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            n > 0
+                ? 'Bildirim gönderildi ($n kullanıcı).'
+                : 'Push bildirimi gönderildi.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Bildirim gönderilemedi: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _notifyKurumBusy = false);
+    }
+  }
+
   Future<void> _notifyProfile(UzmanKosesProfil p) async {
-    if (!_isAdmin || _notifyBusyId != null) return;
+    if (!_isAdmin || _notifyBusyId != null || _notifyKurumBusy) return;
     final title = uzmanProfilYayinBildirimBaslik(p);
     final body = uzmanProfilYayinBildirimMetni(p);
     final ok = await showDialog<bool>(
@@ -386,37 +453,72 @@ class _UzmanKosesPageState extends State<UzmanKosesPage> {
   Widget _bolumKutusu(String bolum) {
     final on = _bolumFilter == bolum;
     final label = kUzmanKoseBolumBasliklari[bolum] ?? bolum;
-    return Material(
-      color: on ? MetoColors.selectedBg : MetoColors.card,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: () => setState(() => _bolumFilter = bolum),
-        borderRadius: BorderRadius.circular(12),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
+    final showNotify = bolum == kUzmanKoseBolumKurum && _isAdmin;
+    return Stack(
+      children: [
+        Material(
+          color: on ? MetoColors.selectedBg : MetoColors.card,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            onTap: () => setState(() => _bolumFilter = bolum),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: on ? MetoColors.primary : MetoColors.border,
-              width: on ? 1.5 : 1,
-            ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.nunito(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                height: 1.2,
-                color: on ? MetoColors.primary : MetoColors.foreground,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: on ? MetoColors.primary : MetoColors.border,
+                  width: on ? 1.5 : 1,
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.nunito(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    height: 1.2,
+                    color: on ? MetoColors.primary : MetoColors.foreground,
+                  ),
+                ),
               ),
             ),
           ),
         ),
-      ),
+        if (showNotify)
+          Positioned(
+            top: 4,
+            right: 4,
+            child: Material(
+              color: MetoColors.primary,
+              shape: const CircleBorder(),
+              child: IconButton(
+                tooltip: 'Kullanıcılara bildir',
+                onPressed: (_notifyKurumBusy || _notifyBusyId != null)
+                    ? null
+                    : _notifyKurumIlanlari,
+                visualDensity: VisualDensity.compact,
+                icon: _notifyKurumBusy
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(
+                        Icons.campaign_outlined,
+                        color: Colors.white,
+                        size: 18,
+                      ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -589,8 +691,10 @@ class _UzmanKosesPageState extends State<UzmanKosesPage> {
               child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
             )
           else ...[
-            _ustYayinlaButonlari(),
-            const SizedBox(height: 14),
+            if (!_isDestekArayan) ...[
+              _ustYayinlaButonlari(),
+              const SizedBox(height: 14),
+            ],
             _bolumFiltreleri(),
             const SizedBox(height: 12),
             _YerDropdown(
@@ -1030,6 +1134,7 @@ class _JobTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const photoSize = _height - _inset * 2;
+    final tarih = ilan.paylasimTarihLabel;
     return Material(
       color: MetoColors.card,
       borderRadius: BorderRadius.circular(16),
@@ -1045,7 +1150,10 @@ class _JobTile extends StatelessWidget {
           child: SizedBox(
             height: _height,
             width: double.infinity,
-            child: Row(
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: Row(
               children: [
                 Padding(
                   padding: const EdgeInsets.all(_inset),
@@ -1110,6 +1218,22 @@ class _JobTile extends StatelessWidget {
                     ),
                   ),
                 ),
+              ],
+                  ),
+                ),
+                if (tarih.isNotEmpty)
+                  Positioned(
+                    top: 8,
+                    right: 10,
+                    child: Text(
+                      tarih,
+                      style: GoogleFonts.nunito(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: MetoColors.mutedFg,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

@@ -78,6 +78,14 @@ class _UzmanKosesKurumIlanDetailPageState
     return mail.isNotEmpty && mail == _ilan.ownerEmail;
   }
 
+  /// Görsel kaynaklı ilanda yer tutucu metin gösterilmez; okunan açıklama kalır.
+  String _ilanDetayAciklama(String raw) {
+    final t = raw.trim();
+    final fold = t.toLowerCase().replaceAll('ı', 'i').replaceAll('İ', 'i');
+    if (fold == 'ilan detaylari gorselde') return '';
+    return t;
+  }
+
   bool get _isAdmin => isAppAdmin(_myEmail) || isAppAdmin(widget.userEmail);
 
   @override
@@ -232,6 +240,20 @@ class _UzmanKosesKurumIlanDetailPageState
           style: GoogleFonts.nunito(fontWeight: FontWeight.w800),
         ),
         actions: [
+          if (_ilan.paylasimTarihLabel.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Center(
+                child: Text(
+                  _ilan.paylasimTarihLabel,
+                  style: GoogleFonts.nunito(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: MetoColors.mutedFg,
+                  ),
+                ),
+              ),
+            ),
           if (_isOwner)
             TextButton(
               onPressed: _busy ? null : _edit,
@@ -327,7 +349,13 @@ class _UzmanKosesKurumIlanDetailPageState
             ),
           ],
           const SizedBox(height: 16),
-          Text(_ilan.aciklama, style: const TextStyle(height: 1.45)),
+          Builder(
+            builder: (context) {
+              final aciklama = _ilanDetayAciklama(_ilan.aciklama);
+              if (aciklama.isEmpty) return const SizedBox.shrink();
+              return Text(aciklama, style: const TextStyle(height: 1.45));
+            },
+          ),
           const SizedBox(height: 24),
           if (_isAdmin && !_isOwner) ...[
             FilledButton.icon(
@@ -345,8 +373,28 @@ class _UzmanKosesKurumIlanDetailPageState
                 side: const BorderSide(color: Color(0xFFB42318)),
               ),
             ),
-          ] else if (!_isOwner) ...[
-            Row(
+          ],
+        ],
+      ),
+      bottomNavigationBar: _visitorActions(),
+    );
+  }
+
+  Widget _visitorActions() {
+    final btnShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(14),
+    );
+    return Material(
+      color: MetoColors.card,
+      child: Container(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: MetoColors.border)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            child: Row(
               children: [
                 Expanded(
                   flex: 5,
@@ -360,9 +408,7 @@ class _UzmanKosesKurumIlanDetailPageState
                           color: MetoColors.primary,
                           width: 1.5,
                         ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
+                        shape: btnShape,
                       ),
                       child: const L10nText('Mesaj gönder'),
                     ),
@@ -378,9 +424,7 @@ class _UzmanKosesKurumIlanDetailPageState
                       style: FilledButton.styleFrom(
                         backgroundColor: MetoColors.primary,
                         foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
+                        shape: btnShape,
                       ),
                       child: const L10nText('Randevu talep et'),
                     ),
@@ -388,8 +432,8 @@ class _UzmanKosesKurumIlanDetailPageState
                 ),
               ],
             ),
-          ],
-        ],
+          ),
+        ),
       ),
     );
   }

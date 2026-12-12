@@ -2,6 +2,7 @@ import 'package:engelsizclub/admin_config.dart';
 import 'package:engelsizclub/app_sections_store.dart';
 import 'package:engelsizclub/pages/uzman_kosesi_cv_detail_page.dart';
 import 'package:engelsizclub/pages/uzman_kosesi_kurum_ilan_detail_page.dart';
+import 'package:engelsizclub/pages/uzman_kosesi_kurum_ilan_form_page.dart';
 import 'package:engelsizclub/pages/uzman_kosesi_page.dart';
 import 'package:engelsizclub/uzman_kosesi/expert_cv_models.dart';
 import 'package:engelsizclub/uzman_kosesi/expert_reviews_store.dart';
@@ -148,11 +149,62 @@ void main() {
     expect(find.text('Onaylı'), findsNothing);
     expect(find.text('İş ilanı yayınla'), findsNothing);
     expect(find.text('Kurum iş ilanı yayınla'), findsOneWidget);
+    expect(find.byIcon(Icons.campaign_outlined), findsNothing);
 
     await tester.tap(find.text('Kurum İş İlanları'));
     await tester.pump();
     expect(find.text('İş ilanı yayınla'), findsNothing);
     expect(find.text('Kurum iş ilanı yayınla'), findsOneWidget);
+  });
+
+  testWidgets('admin sees megaphone on kurum job box', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: UzmanKosesPage(userEmail: kAppAdminEmails.first),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.byIcon(Icons.campaign_outlined), findsOneWidget);
+  });
+
+  test('kurum job bulk notify copy includes the listing count', () {
+    expect(
+      kurumIsBulkNotifyTitle(1),
+      'Özel Eğitim ve Rehabilitasyon Merkezi Kurumlarının iş ilanı sayısı 1\'dir.',
+    );
+    expect(
+      kurumIsBulkNotifyBody(5),
+      'Özel Eğitim ve Rehabilitasyon Merkezi Kurumlarının iş ilanı sayısı 5\'tir.',
+    );
+    expect(
+      kurumIsIlanDuyuruMetni(6),
+      'Özel Eğitim ve Rehabilitasyon Merkezi Kurumlarının iş ilanı sayısı 6\'dır.',
+    );
+  });
+
+  testWidgets('admin kurum job form shows gorsel doldur', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: UzmanKosesKurumIlanFormPage(
+          userEmail: kAppAdminEmails.first,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Görselden Doldur'), findsOneWidget);
+  });
+
+  testWidgets('member kurum job form hides gorsel doldur', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: UzmanKosesKurumIlanFormPage(
+          userEmail: 'uye@example.com',
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Görselden Doldur'), findsNothing);
   });
 
   test('admin gets approval notice copy when a profile is submitted', () {
@@ -731,6 +783,21 @@ void main() {
     expect(find.byType(CatalogImage), findsOneWidget);
     expect(find.text('Mesaj gönder'), findsOneWidget);
     expect(find.text('Randevu talep et'), findsOneWidget);
+  });
+
+  testWidgets('kurum job detail shows shared date', (tester) async {
+    final ilan = KurumIsIlani(
+      kurumAdi: 'Yeşilova Klinik',
+      arananMeslek: 'Fizyoterapist',
+      createdAt: DateTime(2026, 1, 5),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: UzmanKosesKurumIlanDetailPage(ilan: ilan),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('05.01.2026'), findsOneWidget);
   });
 
   testWidgets('admin can remove kurum job or message the owner', (tester) async {

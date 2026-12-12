@@ -85,6 +85,35 @@ Future<void> notifyAdminUzmanOnay(ExpertCvProfile profile) async {
   }
 }
 
+const kKurumIsBroadcastType = 'kurum_is';
+const kKurumIsBroadcastRef = 'all';
+
+String kurumIsBulkNotifyTitle(int count) => kurumIsIlanDuyuruMetni(count);
+
+String kurumIsBulkNotifyBody(int count) => kurumIsIlanDuyuruMetni(count);
+
+String kurumIsIlanDuyuruMetni(int count) {
+  final n = count < 1 ? 1 : count;
+  return 'Özel Eğitim ve Rehabilitasyon Merkezi Kurumlarının iş ilanı sayısı '
+      '$n\'${_ilanSayisiCopula(n)}.';
+}
+
+String _ilanSayisiCopula(int n) {
+  switch (n.abs() % 10) {
+    case 3:
+    case 4:
+      return 'tür';
+    case 5:
+      return 'tir';
+    case 6:
+      return 'dır';
+    case 9:
+      return 'dur';
+    default:
+      return 'dir';
+  }
+}
+
 String uzmanProfilYayinBildirimBaslik(UzmanKosesProfil p) {
   final meslek = p.meslek.trim().isEmpty ? 'uzman' : p.meslek.trim();
   final ad = p.fullName.trim();

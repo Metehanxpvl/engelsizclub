@@ -104,7 +104,7 @@ class _UzmanKosesHomeSectionState extends State<UzmanKosesHomeSection> {
             child: L10nText(
               _section.title,
               style: GoogleFonts.nunito(
-                fontSize: 16,
+                fontSize: 18,
                 fontWeight: FontWeight.w800,
                 color: MetoColors.foreground,
               ),
@@ -167,7 +167,7 @@ class _UzmanKosesHomeSectionState extends State<UzmanKosesHomeSection> {
           L10nText(
             kDefaultUzmanKosesTitle,
             style: GoogleFonts.nunito(
-              fontSize: 16,
+              fontSize: 18,
               fontWeight: FontWeight.w800,
               color: MetoColors.foreground,
             ),

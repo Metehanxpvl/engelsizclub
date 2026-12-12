@@ -23,6 +23,15 @@ const kUsefulContentCategories = <String, String>{
   'diger': 'Diğer',
 };
 
+List<UsefulContentItem> usefulContentInCategory(
+  Iterable<UsefulContentItem> items,
+  String category,
+) {
+  final cat = category.trim().toLowerCase();
+  if (cat.isEmpty || cat == 'tumu') return List<UsefulContentItem>.of(items);
+  return [for (final e in items) if (e.category == cat) e];
+}
+
 const kGlobalNewsUsefulPrefix = 'gn:';
 
 bool isGlobalNewsUsefulItem(UsefulContentItem item) {

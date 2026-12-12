@@ -7,7 +7,13 @@ import 'admin_config.dart';
 import 'l10n/l10n_text.dart';
 import 'services/broadcast_push_service.dart';
 
-const kSectionBroadcastTypes = {'gezi', 'kampanya', 'etkinlik', 'kariyer'};
+const kSectionBroadcastTypes = {
+  'gezi',
+  'kampanya',
+  'etkinlik',
+  'kariyer',
+  'kurum_is',
+};
 
 String sectionBroadcastTitle({
   required String type,
@@ -23,6 +29,10 @@ String sectionBroadcastTitle({
       return t.isEmpty ? 'Yeni etkinlik yayınlandı' : 'Etkinlik: $t';
     case 'kariyer':
       return t.isEmpty ? 'Yeni iş ilanı yayınlandı' : 'Engelsiz Kariyer: $t';
+    case 'kurum_is':
+      return t.isEmpty
+          ? 'Yeni kurum iş ilanı yayınlandı'
+          : 'Kurum İş İlanları: $t';
     default:
       return t.isEmpty ? 'Yeni içerik yayınlandı' : t;
   }
@@ -53,6 +63,10 @@ String sectionBroadcastBody({
       return desc.isEmpty
           ? 'Engelsiz Kariyer’de yeni bir ilan$where yayınlandı. İncelemek için tıklayın.'
           : desc;
+    case 'kurum_is':
+      return desc.isEmpty
+          ? 'Uzman Köşesi’nde yeni bir kurum iş ilanı$where yayınlandı. İncelemek için tıklayın.'
+          : desc;
     default:
       return desc.isEmpty ? 'İncelemek için tıklayın.' : desc;
   }
@@ -69,6 +83,8 @@ String sectionBroadcastRef(String type, String id) {
       return 'et:$key';
     case 'kariyer':
       return 'kr:$key';
+    case 'kurum_is':
+      return 'ki:$key';
     default:
       return key;
   }

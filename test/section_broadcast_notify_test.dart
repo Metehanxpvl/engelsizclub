@@ -12,6 +12,10 @@ void main() {
       sectionBroadcastTitle(type: 'kariyer', title: 'Öğretmen'),
       'Engelsiz Kariyer: Öğretmen',
     );
+    expect(
+      sectionBroadcastTitle(type: 'kurum_is', title: '5 ilan'),
+      'Kurum İş İlanları: 5 ilan',
+    );
   });
 
   test('broadcast refs are namespaced', () {
@@ -19,6 +23,7 @@ void main() {
     expect(sectionBroadcastRef('etkinlik', '9'), 'et:9');
     expect(sectionBroadcastRef('gezi', '3'), 'gz:3');
     expect(sectionBroadcastRef('kariyer', 'abc'), 'kr:abc');
+    expect(sectionBroadcastRef('kurum_is', 'all'), 'ki:all');
   });
 
   testWidgets('feed card shows notify megaphone for admin', (tester) async {

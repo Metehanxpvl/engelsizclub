@@ -2140,9 +2140,10 @@ class IlanlarPageState extends State<IlanlarPage> {
                     ),
                   ),
                 ),
-              if (_showCategoryHub)
-                _buildCategoryHub()
-              else ...[
+              if (_showCategoryHub) ...[
+                _buildCategoryHub(),
+                _buildHubAllListings(),
+              ] else ...[
                 if (_normalizedRole == 'uzman' || _normalizedRole == 'bakici')
                   _buildCreditBar(),
                 if (_seekListingsOwnerOnly &&
@@ -2646,7 +2647,7 @@ class IlanlarPageState extends State<IlanlarPage> {
             if (!isIlanHubHidden(s.hubId)) s,
         ];
         return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -2761,6 +2762,76 @@ class IlanlarPageState extends State<IlanlarPage> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildHubAllListings() {
+    final items = <Widget>[
+      ..._filteredUzman.map(_buildUzmanCard),
+      ..._filteredBakici.map(_buildBakiciCard),
+      ..._allIkinciel.map(_buildIkincielCard),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const L10nText(
+            'Tüm ilanlar',
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: MetoColors.foreground,
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (_loadingFeed && !_feedHasRuntimeIlanlar)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 48),
+              child: LoadingErrorView(
+                loading: true,
+                loadingMessage: _feedRetrying
+                    ? 'Yeniden deneniyor…'
+                    : 'İlanlar yükleniyor…',
+              ),
+            )
+          else if (_feedError != null && !_feedHasRuntimeIlanlar)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: LoadingErrorView(
+                error: _feedError,
+                onRetry: _refreshFeed,
+              ),
+            )
+          else if (items.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: L10nText(
+                'Henüz ilan yok',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: MetoColors.mutedFg),
+              ),
+            )
+          else ...[
+            ..._pageSlice(items),
+            const SizedBox(height: 8),
+            _buildListPager(items.length),
+            if (ilanlarHasMore)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: (_loadingFeed || _loadingMore)
+                    ? const L10nText(
+                        'Kalan ilanlar yükleniyor…',
+                        textAlign: TextAlign.center,
+                      )
+                    : TextButton(
+                        onPressed: _loadMoreFeed,
+                        child: const L10nText('Daha fazla ilan'),
+                      ),
+              ),
+          ],
+        ],
+      ),
     );
   }
 

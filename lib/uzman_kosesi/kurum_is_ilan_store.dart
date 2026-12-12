@@ -102,6 +102,8 @@ Future<KurumIsIlani> saveKurumIsIlani({
   List<String> calismaSekli = const [],
   String telefon = '',
   required bool kvkk,
+  bool gorselKaynakli = false,
+  String gorselHash = '',
 }) async {
   if (!_ready()) {
     throw StateError('Bağlantı yok. Lütfen tekrar deneyin.');
@@ -137,6 +139,8 @@ Future<KurumIsIlani> saveKurumIsIlani({
     'calisma_sekli': calismaSekli,
     'telefon': telefon.trim(),
     'status': 'published',
+    if (gorselKaynakli) 'gorsel_kaynakli': true,
+    if (gorselHash.trim().isNotEmpty) 'gorsel_hash': gorselHash.trim(),
   };
   try {
     final rows = await withNetworkTimeout(
@@ -157,6 +161,19 @@ Future<KurumIsIlani> saveKurumIsIlani({
       );
     }
     final msg = e.toString().toLowerCase();
+    if (msg.contains('gorsel_kaynakli') || msg.contains('gorsel_hash')) {
+      payload.remove('gorsel_kaynakli');
+      payload.remove('gorsel_hash');
+      try {
+        final retry = await withNetworkTimeout(
+          Supabase.instance.client.from(_table).upsert(payload).select(),
+        );
+        final list = _parse(retry);
+        if (list.isEmpty) throw StateError('İlan kaydedilemedi.');
+        invalidateKurumIsIlanlariCache();
+        return list.first;
+      } catch (_) {}
+    }
     if (msg.contains('photo_url') || msg.contains('adres')) {
       throw StateError(
         'Kurum görseli / adres kolonları henüz yok. '

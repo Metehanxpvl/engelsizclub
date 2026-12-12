@@ -99,7 +99,7 @@ class _GeziKampanyaHomeSectionState extends State<GeziKampanyaHomeSection> {
                   ? 'Engelsiz Kariyer & Gezi Rehberi & Kampanyalar & Etkinlikler'
                   : 'Gezi Rehberi & Kampanyalar & Etkinlikler',
               style: GoogleFonts.nunito(
-                fontSize: 16,
+                fontSize: 18,
                 fontWeight: FontWeight.w800,
                 color: MetoColors.foreground,
               ),

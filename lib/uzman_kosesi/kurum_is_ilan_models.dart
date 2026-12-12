@@ -28,6 +28,8 @@ class KurumIsIlani {
     this.telefon = '',
     this.status = 'published',
     this.createdAt,
+    this.gorselKaynakli = false,
+    this.gorselHash = '',
   });
 
   final int id;
@@ -44,6 +46,8 @@ class KurumIsIlani {
   final String telefon;
   final String status;
   final DateTime? createdAt;
+  final bool gorselKaynakli;
+  final String gorselHash;
 
   bool get isPublished => status == 'published';
 
@@ -53,6 +57,15 @@ class KurumIsIlani {
       if (ilce.trim().isNotEmpty) ilce.trim(),
     ];
     return parts.join(' / ');
+  }
+
+  /// Paylaşım tarihi: gün.ay.yıl (ör. 14.11.2026).
+  String get paylasimTarihLabel {
+    final d = createdAt?.toLocal();
+    if (d == null) return '';
+    final dd = d.day.toString().padLeft(2, '0');
+    final mm = d.month.toString().padLeft(2, '0');
+    return '$dd.$mm.${d.year}';
   }
 
   factory KurumIsIlani.fromJson(Map<String, dynamic> json) {
@@ -81,6 +94,8 @@ class KurumIsIlani {
       telefon: json['telefon']?.toString().trim() ?? '',
       status: json['status']?.toString() ?? 'published',
       createdAt: DateTime.tryParse(json['created_at']?.toString() ?? ''),
+      gorselKaynakli: json['gorsel_kaynakli'] == true,
+      gorselHash: json['gorsel_hash']?.toString().trim() ?? '',
     );
   }
 }

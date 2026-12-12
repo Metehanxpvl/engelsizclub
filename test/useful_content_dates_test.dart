@@ -27,4 +27,37 @@ void main() {
     expect(usefulContentDateTimeLabel(DateTime.utc(2026, 11, 7, 7, 30)),
         matches(RegExp(r'\d{2}\.\d{2}\.2026 \d{2}:\d{2}')));
   });
+
+  test('category filter keeps only the selected bucket', () {
+    const destek = UsefulContentItem(
+      id: 'd1',
+      title: 'NAKİT destek',
+      summary: '',
+      body: '',
+      category: 'destek',
+      city: '',
+      sourceName: 'Kaynak',
+      sourceUrl: 'https://example.com/d',
+      externalId: 'd1',
+      contentHash: 'd1',
+      status: 'published',
+    );
+    const istihdam = UsefulContentItem(
+      id: 'i1',
+      title: 'İş ilanı',
+      summary: '',
+      body: '',
+      category: 'istihdam',
+      city: '',
+      sourceName: 'Kaynak',
+      sourceUrl: 'https://example.com/i',
+      externalId: 'i1',
+      contentHash: 'i1',
+      status: 'published',
+    );
+    final all = usefulContentInCategory([destek, istihdam], 'tumu');
+    expect(all, hasLength(2));
+    expect(usefulContentInCategory(all, 'destek'), [destek]);
+    expect(usefulContentInCategory(all, 'istihdam'), [istihdam]);
+  });
 }

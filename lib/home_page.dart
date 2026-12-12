@@ -41,11 +41,19 @@ class HomePage extends StatefulWidget {
     this.userEmail = '',
     this.isGuest = false,
     this.onRequireLogin,
+    this.onOpenTarama,
+    this.onOpenDestekSorgu,
+    this.onOpenHaklar,
+    this.onOpenHarita,
   });
 
   final String userEmail;
   final bool isGuest;
   final VoidCallback? onRequireLogin;
+  final VoidCallback? onOpenTarama;
+  final VoidCallback? onOpenDestekSorgu;
+  final VoidCallback? onOpenHaklar;
+  final VoidCallback? onOpenHarita;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -393,6 +401,13 @@ class _HomePageState extends State<HomePage> {
               isGuest: widget.isGuest,
               onRequireLogin: widget.onRequireLogin,
             ),
+          ),
+
+          _HizliErisimSection(
+            onOpenTarama: widget.onOpenTarama,
+            onOpenDestekSorgu: widget.onOpenDestekSorgu,
+            onOpenHaklar: widget.onOpenHaklar,
+            onOpenHarita: widget.onOpenHarita,
           ),
 
           const DisclaimerBanner(),
@@ -1299,6 +1314,149 @@ class _DisclaimerBannerState extends State<DisclaimerBanner> {
             icon: const Icon(Icons.close, size: 18, color: MetoColors.mutedFg),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _HizliErisimSection extends StatelessWidget {
+  const _HizliErisimSection({
+    this.onOpenTarama,
+    this.onOpenDestekSorgu,
+    this.onOpenHaklar,
+    this.onOpenHarita,
+  });
+
+  final VoidCallback? onOpenTarama;
+  final VoidCallback? onOpenDestekSorgu;
+  final VoidCallback? onOpenHaklar;
+  final VoidCallback? onOpenHarita;
+
+  static const _iconBg = Color(0xFFDCEFE6);
+
+  @override
+  Widget build(BuildContext context) {
+    final tiles = <({String label, IconData icon, VoidCallback? onTap})>[
+      (
+        label: 'Tarama',
+        icon: Icons.qr_code_scanner,
+        onTap: onOpenTarama,
+      ),
+      (
+        label: 'Destek Sorgulama',
+        icon: Icons.favorite,
+        onTap: onOpenDestekSorgu,
+      ),
+      (
+        label: 'Hak Sorgulama',
+        icon: Icons.gpp_good,
+        onTap: onOpenHaklar,
+      ),
+      (
+        label: 'Engelsiz Haritalar',
+        icon: Icons.location_on,
+        onTap: onOpenHarita,
+      ),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Hızlı Erişim',
+            style: GoogleFonts.nunito(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: MetoColors.foreground,
+              height: 1.2,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              for (var i = 0; i < tiles.length; i++) ...[
+                if (i > 0) const SizedBox(width: 10),
+                Expanded(
+                  child: _HizliErisimTile(
+                    label: tiles[i].label,
+                    icon: tiles[i].icon,
+                    iconBg: _iconBg,
+                    onTap: tiles[i].onTap,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HizliErisimTile extends StatelessWidget {
+  const _HizliErisimTile({
+    required this.label,
+    required this.icon,
+    required this.iconBg,
+    this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color iconBg;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: label,
+      child: Material(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: MetoColors.primary, width: 1.5),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            height: 96,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: iconBg,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(icon, size: 22, color: MetoColors.primary),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.nunito(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      height: 1.15,
+                      color: MetoColors.foreground,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

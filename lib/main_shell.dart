@@ -58,7 +58,11 @@ import 'pages/kampanyalar_page.dart';
 import 'widgets/admin_more_menu_sheet.dart';
 import 'widgets/taramalar_group_sheet.dart';
 import 'pages/admin_uzman_cv_page.dart';
+import 'pages/admin_ilan_gorsel_olustur_page.dart';
+import 'ilan_gorsel_okuma/ilan_gorsel_okuma_flag.dart';
 import 'pages/uzman_kosesi_cv_detail_page.dart';
+import 'pages/uzman_kosesi_page.dart';
+import 'uzman_kosesi/uzman_kose_bolum.dart';
 import 'pages/forum_page.dart';
 import 'pages/haklar_page.dart';
 import 'pages/ilanlar_page.dart';
@@ -568,7 +572,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     ShowcaseView.get().startShowCase([
       _navTourKeys[MetoTab.home]!,
       _navTourKeys[MetoTab.ilanlar]!,
-      _navTourKeys[MetoTab.tarama]!,
       _navTourKeys[MetoTab.kesfet]!,
       _navTourKeys[MetoTab.forum]!,
       _moreNavTourKey,
@@ -682,6 +685,32 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     setState(() => _showMesajlar = false);
   }
 
+  List<MoreMenuItem> _withTaramaMoreMenuItem(List<MoreMenuItem> items) {
+    final already = items.any((e) {
+      if (e.id == -23) return true;
+      return e.title.trim().toLowerCase() == 'tarama';
+    });
+    if (already) return items;
+    final taramaItem = MoreMenuItem(
+      id: -23,
+      title: S.t('nav_scan'),
+      subtitle: '',
+      linkType: 'route',
+      link: 'barkod',
+      icon: 'barcode',
+      sortOrder: 1,
+      isActive: true,
+      isBuiltin: true,
+    );
+    final i = items.indexWhere(isHaritaMenuItem);
+    if (i < 0) return [taramaItem, ...items];
+    return [
+      ...items.sublist(0, i + 1),
+      taramaItem,
+      ...items.sublist(i + 1),
+    ];
+  }
+
   void _openMoreSheet() {
     showModalBottomSheet<void>(
       context: context,
@@ -699,7 +728,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             child: FutureBuilder<List<MoreMenuItem>>(
               future: loadMoreMenu(forceRefresh: true),
               builder: (context, snap) {
-                final items = withBesinKarnesiMenuItem(
+                var items = withBesinKarnesiMenuItem(
                   snap.data ??
                       cachedMoreMenu ??
                       prepareUserMoreMenu(
@@ -709,6 +738,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       ),
                   forMember: !_isGuest,
                 );
+                items = _withTaramaMoreMenuItem(items);
                 final allForGroups = cachedMoreMenuAll ??
                     defaultMoreMenuItems()
                         .where((e) => e.isActive)
@@ -2005,6 +2035,17 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       );
       return;
     }
+    if (type == 'kurum_is') {
+      unawaited(
+        UzmanKosesPage.open(
+          context,
+          userEmail: widget.user.email,
+          isGuest: widget.user.isGuest,
+          initialBolum: kUzmanKoseBolumKurum,
+        ),
+      );
+      return;
+    }
 
     if (type.startsWith('forum')) {
       if (id != null && id > 0) {
@@ -2147,6 +2188,16 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     if (b.type == 'kariyer') {
       if (!mounted) return;
       await EngelsizKariyerPage.open(context, userEmail: widget.user.email);
+      return;
+    }
+    if (b.type == 'kurum_is') {
+      if (!mounted) return;
+      await UzmanKosesPage.open(
+        context,
+        userEmail: widget.user.email,
+        isGuest: widget.user.isGuest,
+        initialBolum: kUzmanKoseBolumKurum,
+      );
       return;
     }
 
@@ -2918,6 +2969,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             userEmail: widget.user.email,
             isGuest: _isGuest,
             onRequireLogin: () => _requireLogin(),
+            onOpenTarama: () => _goToTab(MetoTab.tarama),
+            onOpenDestekSorgu: () =>
+                unawaited(_openMoreMenuItem(defaultDestekSorguMenuItem)),
+            onOpenHaklar: () => _goToTab(MetoTab.haklar),
+            onOpenHarita: () => _goToTab(MetoTab.merkezler),
           ),
         ),
         IlanlarPage(
@@ -3214,7 +3270,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                     onBellTap: _openBildirimInbox,
                     onMessagesTap: _openMesajlar,
                     onAvatarTap: _openProfilPanel,
-                    onMenuTap: _openProfilPanel,
                     onHomeTap: _goHomeAndRefresh,
                   ),
                   Expanded(child: _showMesajlar ? _buildMesajlarPage() : _body),
@@ -4489,6 +4544,24 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               },
             ),
           ),
+          if (kIlanGorselOkumaAktif)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _menuTile(
+                emoji: '🖼️',
+                label: 'Görsel oluştur',
+                sub: 'Kurum iş ilanını görselden doldur',
+                highlight: true,
+                onTap: () {
+                  unawaited(
+                    AdminIlanGorselOlusturPage.open(
+                      context,
+                      adminEmail: widget.user.email,
+                    ),
+                  );
+                },
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: _menuTile(
@@ -7019,7 +7092,6 @@ class _BrandBar extends StatelessWidget {
     required this.initials,
     required this.avatarColor,
     required this.onAvatarTap,
-    required this.onMenuTap,
     required this.onHomeTap,
     this.onBellTap,
     this.onMessagesTap,
@@ -7034,7 +7106,6 @@ class _BrandBar extends StatelessWidget {
   final String initials;
   final Color avatarColor;
   final VoidCallback onAvatarTap;
-  final VoidCallback onMenuTap;
   final VoidCallback onHomeTap;
   final VoidCallback? onBellTap;
   final VoidCallback? onMessagesTap;
@@ -7066,9 +7137,9 @@ class _BrandBar extends StatelessWidget {
     return IconButton(
       onPressed: onPressed,
       tooltip: tooltip,
-      visualDensity: VisualDensity.compact,
+      visualDensity: VisualDensity.standard,
       padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+      constraints: const BoxConstraints(minWidth: 46, minHeight: 46),
       style: IconButton.styleFrom(
         foregroundColor: Colors.white,
         backgroundColor: selected
@@ -7079,7 +7150,7 @@ class _BrandBar extends StatelessWidget {
       icon: Stack(
         clipBehavior: Clip.none,
         children: [
-          Icon(icon, color: Colors.white, size: 26),
+          Icon(icon, color: Colors.white, size: 30),
           if (badge > 0)
             Positioned(
               right: -6,
@@ -7208,8 +7279,8 @@ class _BrandBar extends StatelessWidget {
           GestureDetector(
             onTap: onAvatarTap,
             child: Container(
-              width: 36,
-              height: 36,
+              width: 42,
+              height: 42,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: avatarColor,
@@ -7227,19 +7298,18 @@ class _BrandBar extends StatelessWidget {
                       initials,
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 12,
+                        fontSize: 13,
                         fontWeight: FontWeight.w800,
                       ),
                     )
                   : null,
             ),
           ),
-          const SizedBox(width: 4),
           IconButton(
-            onPressed: onMenuTap,
-            tooltip: S.auto('Menü'),
-            icon: const Icon(Icons.menu, color: Colors.white, size: 26),
-            visualDensity: VisualDensity.compact,
+            onPressed: onAvatarTap,
+            tooltip: S.auto('Profil'),
+            icon: const Icon(Icons.person, color: Colors.white, size: 30),
+            visualDensity: VisualDensity.standard,
           ),
         ],
       ),
@@ -7289,11 +7359,10 @@ class _BottomNav extends StatelessWidget {
   final int ilanlarNewCount;
   final int forumNewCount;
 
-  /// Görünen sıra = kaydırma sırası: Ana · İlanlar · Tarama · Keşfet · Forum.
+  /// Görünen sıra: Ana · İlanlar · Keşfet · Forum · Daha fazlası.
   static List<(MetoTab, String, String)> get _primaryItems => [
     (MetoTab.home, S.t('nav_home'), S.t('tour_home')),
     (MetoTab.ilanlar, S.t('nav_listings'), S.t('tour_listings')),
-    (MetoTab.tarama, S.t('nav_scan'), S.t('tour_scan')),
     (MetoTab.kesfet, S.t('nav_kesfet'), S.t('tour_kesfet')),
     (MetoTab.forum, S.t('nav_forum'), S.t('tour_forum')),
   ];
@@ -7307,11 +7376,15 @@ class _BottomNav extends StatelessWidget {
     Icons.work_outline,
     Icons.work,
     Icons.qr_code_scanner,
+    Icons.favorite,
+    Icons.gpp_good,
+    Icons.location_on,
     Icons.explore_outlined,
     Icons.explore,
     Icons.forum_outlined,
     Icons.forum,
     Icons.more_horiz,
+    Icons.menu,
     Icons.map_outlined,
     Icons.map,
   ];
@@ -7380,9 +7453,9 @@ class _BottomNav extends StatelessWidget {
       ),
       padding: EdgeInsets.fromLTRB(
         0,
-        6,
+        8,
         0,
-        8 + MediaQuery.paddingOf(context).bottom,
+        10 + MediaQuery.paddingOf(context).bottom,
       ),
       child: Row(
         children: [
@@ -7414,8 +7487,8 @@ class _BottomNav extends StatelessWidget {
               description: S.t('tour_more'),
               child: _NavItem(
                 label: S.t('nav_more'),
-                icon: Icons.more_horiz,
-                iconSize: 30,
+                icon: Icons.menu,
+                iconSize: 26,
                 active: moreActive,
                 onTap: onMoreTap,
               ),
@@ -7522,7 +7595,7 @@ class _NavItem extends StatelessWidget {
                     maxLines: 1,
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: active ? 11.5 : 11,
+                      fontSize: active ? 12.9 : 12.5,
                       fontWeight: FontWeight.w700,
                       height: 1,
                       color: active ? MetoColors.primary : MetoColors.mutedFg,

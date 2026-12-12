@@ -162,6 +162,9 @@ class _AdminUsersPanelState extends State<AdminUsersPanel> {
   String? _error;
   String _filter = 'all';
   final _search = TextEditingController();
+  final _krediEmail = TextEditingController();
+  final _krediAmount = TextEditingController();
+  bool _krediBusy = false;
   Timer? _poll;
   Timer? _searchDebounce;
 
@@ -179,6 +182,8 @@ class _AdminUsersPanelState extends State<AdminUsersPanel> {
     _poll?.cancel();
     _searchDebounce?.cancel();
     _search.dispose();
+    _krediEmail.dispose();
+    _krediAmount.dispose();
     super.dispose();
   }
 
@@ -210,6 +215,133 @@ class _AdminUsersPanelState extends State<AdminUsersPanel> {
         _loading = false;
         _error = '$e';
       });
+    }
+  }
+
+  Future<void> _loadKrediToMember({String? email, int? amount}) async {
+    if (_krediBusy) return;
+    if (!isAppAdmin(Supabase.instance.client.auth.currentUser?.email)) {
+      return;
+    }
+    final target = (email ?? _krediEmail.text).trim().toLowerCase();
+    final parsed = amount ?? int.tryParse(_krediAmount.text.trim());
+    if (target.isEmpty || !target.contains('@')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Üye e-postasını yazın.')),
+      );
+      return;
+    }
+    if (parsed == null || parsed < 1) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Yüklenecek puan en az 1 olmalı.')),
+      );
+      return;
+    }
+    setState(() => _krediBusy = true);
+    try {
+      final raw = await Supabase.instance.client.rpc(
+        'admin_add_user_kredi',
+        params: {
+          'p_email': target,
+          'p_amount': parsed,
+        },
+      );
+      Map<String, dynamic>? row;
+      if (raw is Map<String, dynamic>) {
+        row = raw;
+      } else if (raw is Map) {
+        row = Map<String, dynamic>.from(raw);
+      }
+      final yeni = (row?['kredi'] as num?)?.toInt();
+      if (!mounted) return;
+      _krediAmount.clear();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            yeni == null
+                ? '$target hesabına $parsed puan yüklendi.'
+                : '$target hesabına $parsed puan yüklendi. Yeni bakiye: $yeni',
+          ),
+        ),
+      );
+      await _reload(silent: true);
+    } catch (e) {
+      if (!mounted) return;
+      final msg = '$e';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            msg.contains('admin_add_user_kredi') ||
+                    msg.contains('Could not find') ||
+                    msg.contains('PGRST')
+                ? 'Supabase’de admin_add_user_kredi.sql çalıştırın.'
+                : msg.replaceFirst('Exception: ', ''),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _krediBusy = false);
+    }
+  }
+
+  Future<void> _openKrediDialog(AdminUserRow user) async {
+    _krediEmail.text = user.email;
+    final amountCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          title: const Text('Puan yükle'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${user.displayName}\n${user.email}',
+                style: const TextStyle(fontSize: 13, height: 1.35),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Mevcut: ${user.kredi} puan',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: MetoColors.mutedFg,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: amountCtrl,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: 'Yüklenecek puan',
+                  hintText: 'ör. 50',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Vazgeç'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: FilledButton.styleFrom(
+                backgroundColor: MetoColors.primary,
+              ),
+              child: const Text('Yükle'),
+            ),
+          ],
+        );
+      },
+    );
+    final n = int.tryParse(amountCtrl.text.trim());
+    amountCtrl.dispose();
+    if (ok == true) {
+      await _loadKrediToMember(email: user.email, amount: n);
     }
   }
 
@@ -307,6 +439,95 @@ class _AdminUsersPanelState extends State<AdminUsersPanel> {
             contentPadding: const EdgeInsets.symmetric(horizontal: 12),
           ),
         ),
+        const SizedBox(height: 12),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          decoration: BoxDecoration(
+            color: MetoColors.selectedBg,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: MetoColors.primary.withValues(alpha: 0.25)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Puan yükle',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: MetoColors.foreground,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'İstediğiniz üyenin e-postasını yazıp puan ekleyin.',
+                style: TextStyle(fontSize: 12, color: MetoColors.mutedFg),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _krediEmail,
+                keyboardType: TextInputType.emailAddress,
+                decoration: InputDecoration(
+                  hintText: 'Üye e-posta',
+                  prefixIcon: const Icon(Icons.person_outline, size: 20),
+                  filled: true,
+                  fillColor: MetoColors.card,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _krediAmount,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                      ],
+                      decoration: InputDecoration(
+                        hintText: 'Puan miktarı',
+                        prefixIcon: const Icon(Icons.stars_outlined, size: 20),
+                        filled: true,
+                        fillColor: MetoColors.card,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                        contentPadding:
+                            const EdgeInsets.symmetric(horizontal: 12),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: _krediBusy ? null : () => _loadKrediToMember(),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: MetoColors.primary,
+                      minimumSize: const Size(0, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                    ),
+                    child: _krediBusy
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text('Yükle'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: 10),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -389,7 +610,10 @@ class _AdminUsersPanelState extends State<AdminUsersPanel> {
                         )
                       else
                         for (final u in _users) ...[
-                          _UserTile(user: u),
+                          _UserTile(
+                            user: u,
+                            onLoadKredi: () => _openKrediDialog(u),
+                          ),
                           const SizedBox(height: 8),
                         ],
                     ],
@@ -601,9 +825,10 @@ class _RoleChip extends StatelessWidget {
 }
 
 class _UserTile extends StatelessWidget {
-  const _UserTile({required this.user});
+  const _UserTile({required this.user, required this.onLoadKredi});
 
   final AdminUserRow user;
+  final VoidCallback onLoadKredi;
 
   @override
   Widget build(BuildContext context) {
@@ -697,6 +922,14 @@ class _UserTile extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Puan yükle',
+                onPressed: onLoadKredi,
+                icon: const Icon(
+                  Icons.add_card_outlined,
+                  color: MetoColors.primary,
                 ),
               ),
             ],

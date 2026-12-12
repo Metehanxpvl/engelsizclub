@@ -131,9 +131,16 @@ def main() -> int:
         db.require_etkinlikler_columns()
         covers: dict[tuple[str, str], str] = {}
         n = 0
-        for i in range(0, len(rows_for_db), 500):
-            chunk = rows_for_db[i : i + 500]
-            n += db.upsert_events(chunk)
+        try:
+            for i in range(0, len(rows_for_db), 500):
+                chunk = rows_for_db[i : i + 500]
+                n += db.upsert_events(chunk)
+        except Exception as exc:  # noqa: BLE001 — ham tablo opsiyonel
+            print(
+                "events tablosu yazılamadı; etkinlikler denenecek: "
+                f"{_redact_error(str(exc))}",
+                flush=True,
+            )
         inserted, updated, skipped = sync_etkinlikler(
             db, rows_for_db, covers, today=today
         )

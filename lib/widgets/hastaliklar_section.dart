@@ -438,7 +438,7 @@ class _HastaliklarSectionState extends State<HastaliklarSection> {
                 child: L10nText(
                   'Bilgi Kütüphanesi',
                   style: GoogleFonts.nunito(
-                    fontSize: 16,
+                    fontSize: 18,
                     fontWeight: FontWeight.w800,
                     color: MetoColors.foreground,
                   ),

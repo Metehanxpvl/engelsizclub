@@ -74,6 +74,20 @@ class ImageOptimizeService {
     );
   }
 
+  /// Görselden ilan okuma — uzun kenar ~1500 px.
+  static Future<OptimizedImage> forVision(Uint8List raw) {
+    return Future(
+      () => _optimize(
+        raw,
+        maxSide: 1500,
+        maxBytes: 700 * 1024,
+        startQuality: 80,
+        minQuality: 62,
+        filePrefix: 'gorsel-oku',
+      ),
+    );
+  }
+
   /// Bilgi kütüphanesi / duyuru kart görselleri.
   static Future<OptimizedImage> forCatalogCard(Uint8List raw) {
     return Future(

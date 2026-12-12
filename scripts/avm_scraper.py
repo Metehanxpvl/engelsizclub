@@ -99,6 +99,9 @@ STRIPPABLE_COLUMNS = frozenset(
         "start_time",
         "source_url",
         "source_type",
+        "source",
+        "source_id",
+        "external_id",
         "accessibility_tags",
         "date_status",
         "date_source",
@@ -109,6 +112,33 @@ STRIPPABLE_COLUMNS = frozenset(
         "dedupe_key",
     }
 )
+# public.events ham tablo; etkinlikler senkronu ayrı. Fazla alan PGRST204 ile
+# tüm yazmayı düşürmesin.
+EVENTS_UPSERT_COLUMNS = (
+    "city",
+    "avm_name",
+    "event_name",
+    "event_date",
+    "description",
+    "image_url",
+    "start_date",
+    "end_date",
+    "start_time",
+    "source_url",
+    "source_type",
+    "accessibility_tags",
+    "date_status",
+    "date_source",
+    "year_inferred",
+    "needs_review",
+    "last_seen_at",
+    "scraped_at",
+    "dedupe_key",
+)
+
+
+def events_upsert_row(event: dict[str, Any]) -> dict[str, Any]:
+    return {k: event[k] for k in EVENTS_UPSERT_COLUMNS if k in event}
 _MISSING_COLUMN_RE = re.compile(
     r"Could not find the '([^']+)' column of '([^']+)'", re.I
 )
@@ -1267,7 +1297,10 @@ class Supabase:
             return 0
         total = 0
         for i in range(0, len(rows), 500):
-            chunk = list(rows[i : i + 500])
+            chunk = [events_upsert_row(r) for r in rows[i : i + 500]]
+            chunk = [r for r in chunk if r.get("event_name") and r.get("event_date")]
+            if not chunk:
+                continue
             try:
                 total += self._post_rows(
                     "events upsert",
@@ -1908,7 +1941,15 @@ def main() -> int:
         else:
             assert db is not None
             try:
-                n_events = db.upsert_events(all_events)
+                try:
+                    n_events = db.upsert_events(all_events)
+                except Exception as exc:  # noqa: BLE001 — ham tablo opsiyonel
+                    print(
+                        "events tablosu yazılamadı; etkinlikler denenecek: "
+                        f"{_redact_error(str(exc))}",
+                        file=sys.stderr,
+                    )
+                    n_events = 0
                 inserted, updated, skipped = sync_etkinlikler(
                     db, all_events, covers, today=today_date
                 )

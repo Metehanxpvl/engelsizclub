@@ -384,66 +384,96 @@ class _DuyurularSectionState extends State<DuyurularSection> {
             child: ListenableBuilder(
               listenable: LocaleController.instance,
               builder: (context, _) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          S.t('duyuru_section_title'),
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.nunito(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: MetoColors.foreground,
-                            height: 1.2,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              S.t('duyuru_section_title'),
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.nunito(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: MetoColors.foreground,
+                                height: 1.2,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          onPressed: _openAll,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: MetoColors.primary,
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(0, 40),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                            shape: const StadiumBorder(),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                S.t('duyuru_view'),
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.nunito(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              const Icon(Icons.arrow_forward, size: 16),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    TextButton(
-                        onPressed: _openAll,
-                        style: TextButton.styleFrom(
-                          foregroundColor: MetoColors.primary,
-                          visualDensity: VisualDensity.compact,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          minimumSize: Size.zero,
-                        ),
-                        child: Text(
-                          S.t('duyuru_view'),
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.nunito(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
                     if (_isAdmin) ...[
-                  IconButton(
-                    tooltip: S.auto('Story yönetimi'),
-                    onPressed: _openAdminManage,
-                    style: IconButton.styleFrom(
-                      backgroundColor: MetoColors.primary.withValues(alpha: 0.1),
-                      foregroundColor: MetoColors.primary,
-                    ),
-                    icon: const Icon(Icons.tune, size: 20),
-                  ),
-                  IconButton(
-                    tooltip: S.auto('Duyuru ekle'),
-                    onPressed: () => _openAdminForm(),
-                    style: IconButton.styleFrom(
-                      backgroundColor: MetoColors.primary.withValues(alpha: 0.1),
-                      foregroundColor: MetoColors.primary,
-                    ),
-                    icon: const Icon(Icons.add_circle_outline, size: 22),
-                  ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Spacer(),
+                          IconButton(
+                            tooltip: S.auto('Story yönetimi'),
+                            onPressed: _openAdminManage,
+                            style: IconButton.styleFrom(
+                              backgroundColor:
+                                  MetoColors.primary.withValues(alpha: 0.1),
+                              foregroundColor: MetoColors.primary,
+                            ),
+                            icon: const Icon(Icons.tune, size: 20),
+                          ),
+                          IconButton(
+                            tooltip: S.auto('Duyuru ekle'),
+                            onPressed: () => _openAdminForm(),
+                            style: IconButton.styleFrom(
+                              backgroundColor:
+                                  MetoColors.primary.withValues(alpha: 0.1),
+                              foregroundColor: MetoColors.primary,
+                            ),
+                            icon: const Icon(
+                              Icons.add_circle_outline,
+                              size: 22,
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ],
                 );
@@ -489,7 +519,7 @@ class _DuyurularSectionState extends State<DuyurularSection> {
             StoryMarquee(
               height: 112,
               itemWidth: 90,
-              pixelsPerSecond: 30,
+              pixelsPerSecond: 16,
               itemCount: _visibleForStrip.length,
               contentVersion: _stripVersion,
               onItemTap: (i) {
