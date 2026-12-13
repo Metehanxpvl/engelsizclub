@@ -4,6 +4,61 @@
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
+  <script>
+    // Tanı modu: yalnızca ?tani=1 ile açılır. Hataları ve kayıtlı ayar ADLARINI
+    // (değerleri değil) ekranda gösterir. Normal ziyaretçide hiçbir şey yapmaz.
+    (function () {
+      if (!/[?&]tani=1/.test(location.search)) return;
+      var lines = [];
+      var box = null;
+      function render() {
+        if (!document.body) return;
+        if (!box) {
+          box = document.createElement('pre');
+          box.style.cssText = 'position:fixed;left:0;right:0;bottom:0;max-height:60vh;overflow:auto;' +
+            'margin:0;padding:8px;background:rgba(0,0,0,.88);color:#0f0;font:11px/1.35 monospace;' +
+            'white-space:pre-wrap;word-break:break-all;z-index:2147483647;';
+          document.body.appendChild(box);
+        }
+        box.textContent = lines.join('\n');
+      }
+      function add(s) {
+        lines.push(String(s).slice(0, 600));
+        if (lines.length > 80) lines.shift();
+        render();
+      }
+      function fmt(args) {
+        return Array.prototype.map.call(args, function (a) {
+          if (a && a.stack) return a.stack;
+          try { return typeof a === 'string' ? a : JSON.stringify(a); } catch (e) { return String(a); }
+        }).join(' ');
+      }
+      var oe = console.error, ol = console.log, ow = console.warn;
+      console.error = function () { add('[E] ' + fmt(arguments)); return oe.apply(console, arguments); };
+      console.warn = function () { add('[W] ' + fmt(arguments)); return ow.apply(console, arguments); };
+      console.log = function () {
+        var t = fmt(arguments);
+        if (/error|exception|failed|hata|assert|null check|subtype|RangeError|StateError/i.test(t)) add('[L] ' + t);
+        return ol.apply(console, arguments);
+      };
+      window.addEventListener('error', function (e) {
+        add('[onerror] ' + (e.message || '') + ' @ ' + (e.filename || '') + ':' + (e.lineno || '') +
+          (e.error && e.error.stack ? '\n' + e.error.stack : ''));
+      });
+      window.addEventListener('unhandledrejection', function (e) {
+        var r = e.reason; add('[promise] ' + (r && r.stack ? r.stack : String(r)));
+      });
+      window.addEventListener('flutter-first-frame', function () { add('--- ilk kare çizildi ---'); });
+      document.addEventListener('DOMContentLoaded', function () {
+        var keys = [];
+        try { for (var i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i)); } catch (e) {}
+        add('UA: ' + navigator.userAgent);
+        add('SW: ' + (navigator.serviceWorker && navigator.serviceWorker.controller ? 'VAR' : 'yok'));
+        add('localStorage anahtarlari (' + keys.length + '): ' + keys.sort().join(', '));
+        render();
+      });
+    })();
+  </script>
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="description" content="Engelsiz Club — özel gereksinimli kahramanlarımız için rehber, kartlar, merkezler ve haklar.">
