@@ -5,6 +5,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../medical_disclaimer_store.dart';
 import '../meto_theme.dart';
+import 'in_app_web_page.dart';
+import '../services/app_catalog_service.dart';
 import '../yol_haritasi/yol_haritasi_data.dart';
 import '../yol_haritasi/yol_haritasi_store.dart';
 
@@ -29,6 +31,20 @@ class YolHaritasiPage {
 
   /// [taniId] verilirse sayfa o tanı seçili olarak açılır.
   static Future<void> open(BuildContext context, {String? taniId}) async {
+    // Uzaktan anahtar: app_settings.tanidan_sonra_web_url doluysa web sayfası
+    // açılır (güncellemesiz düzenlenebilir). Boşsa mevcut sayfa aynen açılır.
+    final webUrl = AppCatalogService.instance
+        .setting('tanidan_sonra_web_url', '')
+        .toString()
+        .trim();
+    if (webUrl.startsWith('https://')) {
+      final t = (taniId ?? '').trim();
+      final url = t.isEmpty
+          ? webUrl
+          : '$webUrl${webUrl.contains('?') ? '&' : '?'}tani=${Uri.encodeQueryComponent(t)}';
+      await InAppWebPage.open(context, title: 'Tanıdan Sonra', url: url);
+      return;
+    }
     final email =
         Supabase.instance.client.auth.currentUser?.email?.trim() ?? '';
 
