@@ -3155,3 +3155,31 @@ class _AdminManageSheetState extends State<_AdminManageSheet> {
     );
   }
 }
+
+/// Bildirime (push) basılınca: ilgili duyuru/haberi story görünümünde açar.
+/// Kayıt bulunamazsa «Tüm duyurular» ekranına gider.
+Future<void> openDuyuruFromPush(
+  BuildContext context, {
+  required String userEmail,
+  int? id,
+}) async {
+  List<DuyuruItem> items = const [];
+  try {
+    items = await loadDuyurular(forceRefresh: true, viewerEmail: userEmail);
+  } catch (_) {}
+  if (!context.mounted) return;
+  final list = sortDuyurularByDate(items, newestFirst: true).toList();
+  final idx = id == null ? -1 : list.indexWhere((d) => d.id == id);
+  if (idx < 0) {
+    await DuyurularAllScreen.open(context, userEmail: userEmail);
+    return;
+  }
+  await _showDuyuruStoryViewer(
+    context: context,
+    items: list,
+    item: list[idx],
+    isAdmin: canEditSection(userEmail, SectionKey.duyurular),
+    onSeen: (it) =>
+        unawaited(markDuyuruSeen(email: userEmail, id: it.id)),
+  );
+}
