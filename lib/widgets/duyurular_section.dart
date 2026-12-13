@@ -814,8 +814,20 @@ class _HaberMansetiState extends State<_HaberManseti> {
               bottom: 0,
               child: Container(
                 width: double.infinity,
-                color: const Color(0xD104342C),
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 34),
+                // Düz şerit yerine yumuşak geçiş: fotoğrafın üstü açık kalır.
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0x0004201B),
+                      Color(0x9904201B),
+                      Color(0xE604201B),
+                    ],
+                    stops: [0.0, 0.45, 1.0],
+                  ),
+                ),
+                padding: const EdgeInsets.fromLTRB(16, 40, 16, 36),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -843,33 +855,28 @@ class _HaberMansetiState extends State<_HaberManseti> {
                           const SizedBox(width: 8),
                         ],
                         Text(
-                          'Duyuru',
+                          'Duyuru · $dateLabel',
                           style: GoogleFonts.nunito(
-                            color: Colors.white.withValues(alpha: 0.8),
+                            color: Colors.white.withValues(alpha: 0.85),
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 4),
                     Text(
                       title,
-                      maxLines: 3,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.nunito(
                         color: Colors.white,
-                        fontSize: 18,
+                        fontSize: 17,
                         fontWeight: FontWeight.w800,
                         height: 1.25,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      dateLabel,
-                      style: GoogleFonts.nunito(
-                        color: Colors.white.withValues(alpha: 0.8),
-                        fontSize: 12,
+                        shadows: const [
+                          Shadow(color: Color(0x99000000), blurRadius: 6),
+                        ],
                       ),
                     ),
                   ],
@@ -1004,21 +1011,21 @@ class _HaberMansetiState extends State<_HaberManseti> {
                 Positioned(
                   right: 12,
                   child: Material(
-                    color: const Color(0x99000000),
+                    color: const Color(0x4D000000),
                     borderRadius: BorderRadius.circular(12),
                     child: InkWell(
                       onTap: widget.onOpenAll,
                       borderRadius: BorderRadius.circular(12),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
+                          horizontal: 8,
+                          vertical: 4,
                         ),
                         child: Text(
                           'Tümünü gör →',
                           style: GoogleFonts.nunito(
                             color: Colors.white,
-                            fontSize: 13,
+                            fontSize: 12,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
