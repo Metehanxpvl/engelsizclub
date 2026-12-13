@@ -8,8 +8,19 @@
     // Tanı modu: yalnızca ?tani=1 ile açılır. Hataları ve kayıtlı ayar ADLARINI
     // (değerleri değil) ekranda gösterir. Normal ziyaretçide hiçbir şey yapmaz.
     (function () {
-      if (!/[?&]tani=1/.test(location.search)) return;
+      var SK = 'ec_tani', LK = 'ec_tani_log';
+      try {
+        if (/[?&]tani=0/.test(location.search)) { sessionStorage.removeItem(SK); sessionStorage.removeItem(LK); return; }
+        if (/[?&]tani=1/.test(location.search)) sessionStorage.setItem(SK, '1');
+        if (sessionStorage.getItem(SK) !== '1') return;
+      } catch (e) { if (!/[?&]tani=1/.test(location.search)) return; }
       var lines = [];
+      try {
+        var prev = JSON.parse(sessionStorage.getItem(LK) || '[]');
+        if (prev.length) { lines = prev.slice(-40); lines.unshift('=== ONCEKI YUKLEME ==='); lines.push('=== YENI YUKLEME: ' + location.href + ' ==='); }
+      } catch (e) {}
+      var cur = [];
+      function persist() { try { sessionStorage.setItem(LK, JSON.stringify(cur.slice(-40))); } catch (e) {} }
       var box = null;
       function render() {
         if (!document.body) return;
@@ -23,10 +34,15 @@
         box.textContent = lines.join('\n');
       }
       function add(s) {
-        lines.push(String(s).slice(0, 600));
-        if (lines.length > 80) lines.shift();
+        var t = String(s).slice(0, 600);
+        lines.push(t); cur.push(t);
+        if (lines.length > 120) lines.shift();
+        persist();
         render();
       }
+      add('sayfa basladi: ' + location.href);
+      window.addEventListener('pagehide', function () { add('sayfadan cikiliyor (yenileme/yonlendirme)'); });
+      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') render(); });
       function fmt(args) {
         return Array.prototype.map.call(args, function (a) {
           if (a && a.stack) return a.stack;
