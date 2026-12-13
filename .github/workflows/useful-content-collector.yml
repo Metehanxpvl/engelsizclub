@@ -18,12 +18,10 @@
 #
 # Cron yalnız default branch’te çalışır.
 #   Actions → Useful content collector → Run workflow → branch main
-# Zamanlama: gece 00:xx Türkiye (aşağıdaki cron satırına bakın).
+# Zamanlama: cron yok. Her sabah ~10:47 TR'de yayın görevi (Claude zamanlanmış görevi) workflow_dispatch ile tetikler.
 name: Useful content collector
 
 on:
-  schedule:
-    - cron: '7 21 * * *'  # 00:07 TR (gece; GitHub gecikmesine karşı)
   workflow_dispatch:
 
 permissions:
