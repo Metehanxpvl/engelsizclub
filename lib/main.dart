@@ -34,6 +34,7 @@ import 'remote/app_screen_config.dart';
 import 'services/app_catalog_service.dart';
 import 'services/push_notification_service.dart';
 import 'utils/async_timeout.dart';
+import 'utils/web_font_fetch.dart';
 import 'widgets/force_update_gate.dart';
 
 export 'meto_theme.dart';
@@ -203,9 +204,31 @@ Future<void> _bootstrapPlatformServices() async {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Safari ITP / Private Relay fonts.gstatic.com'u kesince google_fonts ilk kareyi
-  // bekletebiliyor veya boş ekran bırakabiliyor. Web'de sistem/Roboto yedek.
-  if (kIsWeb) {
+  // Yayın derlemesinde yakalanmamış çizim hatası gri kutu oluyor.
+  ErrorWidget.builder = (FlutterErrorDetails details) {
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: ColoredBox(
+        color: const Color(0xFFF2F7F4),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Text(
+              details.exceptionAsString(),
+              style: const TextStyle(
+                color: Color(0xFF04342C),
+                fontSize: 14,
+                height: 1.35,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  };
+  // Safari ITP fonts.gstatic.com'u kesince ilk kare boş kalabiliyor.
+  // Chrome'da indirmeyi kapatmak yakalanmamış hataya ve gri tuvale dönüyor.
+  if (kIsWeb && webBlocksRuntimeFonts()) {
     GoogleFonts.config.allowRuntimeFetching = false;
   }
   // Theme Nunito (same family as İlanlar/Keşfet) — full TTF, not a latin-only subset.
@@ -668,9 +691,15 @@ class _MetoCareAppState extends State<MetoCareApp> {
           title: 'EngelsizClub',
           debugShowCheckedModeBanner: false,
           scaffoldMessengerKey: _messengerKey,
-          // Do not set `locale:` — 1.0.93 grey-screened when lang.locale
-          // was not an exact supportedLocales entry (tr vs tr_TR).
-          // Date pickers pass Locale('tr') themselves.
+          // Ülke kodu ekleme (tr_TR gri ekran yapıyordu). Yalnızca tam eşleşen dil.
+          // Tarayıcı dili listede yoksa (ör. es) Material yerelleştirmesi tür hatası veriyor.
+          locale: lang.locale,
+          localeListResolutionCallback: (locales, supported) {
+            for (final s in supported) {
+              if (s.languageCode == lang.locale.languageCode) return s;
+            }
+            return supported.first;
+          },
           supportedLocales: const [
             Locale('tr'),
             Locale('en'),

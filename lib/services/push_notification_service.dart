@@ -38,7 +38,9 @@ class PushNotificationService {
   static const _androidChannelId = 'engelsizclub_default';
   static const _androidChannelName = 'Engelsiz Club';
 
-  final FirebaseMessaging _messaging = FirebaseMessaging.instance;
+  // Web'de Firebase başlatılmaz. Alan burada kurulursa ilk erişim
+  // (girişli oturum) FirebaseMessaging.instance üzerinden çöker.
+  FirebaseMessaging get _messaging => FirebaseMessaging.instance;
   final FlutterLocalNotificationsPlugin _local =
       FlutterLocalNotificationsPlugin();
 

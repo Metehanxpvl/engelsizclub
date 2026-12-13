@@ -4,77 +4,6 @@
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
-  <script>
-    // Tanı modu: yalnızca ?tani=1 ile açılır. Hataları ve kayıtlı ayar ADLARINI
-    // (değerleri değil) ekranda gösterir. Normal ziyaretçide hiçbir şey yapmaz.
-    (function () {
-      var SK = 'ec_tani', LK = 'ec_tani_log';
-      try {
-        if (/[?&]tani=0/.test(location.search)) { sessionStorage.removeItem(SK); sessionStorage.removeItem(LK); return; }
-        if (/[?&]tani=1/.test(location.search)) sessionStorage.setItem(SK, '1');
-        if (sessionStorage.getItem(SK) !== '1') return;
-      } catch (e) { if (!/[?&]tani=1/.test(location.search)) return; }
-      var lines = [];
-      try {
-        var prev = JSON.parse(sessionStorage.getItem(LK) || '[]');
-        if (prev.length) { lines = prev.slice(-40); lines.unshift('=== ONCEKI YUKLEME ==='); lines.push('=== YENI YUKLEME: ' + location.href + ' ==='); }
-      } catch (e) {}
-      var cur = [];
-      function persist() { try { sessionStorage.setItem(LK, JSON.stringify(cur.slice(-40))); } catch (e) {} }
-      var box = null;
-      function render() {
-        if (!document.body) return;
-        if (!box) {
-          box = document.createElement('pre');
-          box.style.cssText = 'position:fixed;left:0;right:0;bottom:0;max-height:60vh;overflow:auto;' +
-            'margin:0;padding:8px;background:rgba(0,0,0,.88);color:#0f0;font:11px/1.35 monospace;' +
-            'white-space:pre-wrap;word-break:break-all;z-index:2147483647;';
-          document.body.appendChild(box);
-        }
-        box.textContent = lines.join('\n');
-      }
-      function add(s) {
-        var t = String(s).slice(0, 600);
-        lines.push(t); cur.push(t);
-        if (lines.length > 120) lines.shift();
-        persist();
-        render();
-      }
-      add('sayfa basladi: ' + location.href);
-      window.addEventListener('pagehide', function () { add('sayfadan cikiliyor (yenileme/yonlendirme)'); });
-      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') render(); });
-      function fmt(args) {
-        return Array.prototype.map.call(args, function (a) {
-          if (a && a.stack) return a.stack;
-          try { return typeof a === 'string' ? a : JSON.stringify(a); } catch (e) { return String(a); }
-        }).join(' ');
-      }
-      var oe = console.error, ol = console.log, ow = console.warn;
-      console.error = function () { add('[E] ' + fmt(arguments)); return oe.apply(console, arguments); };
-      console.warn = function () { add('[W] ' + fmt(arguments)); return ow.apply(console, arguments); };
-      console.log = function () {
-        var t = fmt(arguments);
-        if (/error|exception|failed|hata|assert|null check|subtype|RangeError|StateError/i.test(t)) add('[L] ' + t);
-        return ol.apply(console, arguments);
-      };
-      window.addEventListener('error', function (e) {
-        add('[onerror] ' + (e.message || '') + ' @ ' + (e.filename || '') + ':' + (e.lineno || '') +
-          (e.error && e.error.stack ? '\n' + e.error.stack : ''));
-      });
-      window.addEventListener('unhandledrejection', function (e) {
-        var r = e.reason; add('[promise] ' + (r && r.stack ? r.stack : String(r)));
-      });
-      window.addEventListener('flutter-first-frame', function () { add('--- ilk kare çizildi ---'); });
-      document.addEventListener('DOMContentLoaded', function () {
-        var keys = [];
-        try { for (var i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i)); } catch (e) {}
-        add('UA: ' + navigator.userAgent);
-        add('SW: ' + (navigator.serviceWorker && navigator.serviceWorker.controller ? 'VAR' : 'yok'));
-        add('localStorage anahtarlari (' + keys.length + '): ' + keys.sort().join(', '));
-        render();
-      });
-    })();
-  </script>
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="description" content="Engelsiz Club — özel gereksinimli kahramanlarımız için rehber, kartlar, merkezler ve haklar.">
@@ -204,6 +133,8 @@
         if (host) {
           host.style.position = 'absolute';
           host.style.top = '0';
+          host.style.right = 'auto';
+          host.style.bottom = 'auto';
           host.style.left = left + 'px';
           host.style.width = appW + 'px';
           host.style.height = h + 'px';
@@ -551,52 +482,45 @@
   <script src="html5-qrcode.min.js?v=20260902-k3"></script>
   <script src="zxing_datamatrix.js?v=20260902-k3"></script>
   <script>
-    // Yeni sürüm yayınlandığında, tarayıcının 1 yıl saklayan önbelleğindeki
-    // eski dosyaları (CanvasKit motoru, AssetManifest, FontManifest, fontlar) yeniler.
-    // Aksi halde önceden siteye girmiş kişilerde eski + yeni dosya karışıp
-    // gri ekran oluşabiliyor. Sürüm aynıysa hiçbir şey yapmaz.
+    // Eski service worker bu sayfayı yönetirken Flutter onu tekrar kaydedip
+    // eski dosyayla açıyor; tuval gri kalıyor. Girişe dokunulmaz.
+    // Worker hâlâ sayfayı tutuyorsa bir kez yenilenir, sonra uygulama açılır.
     (function () {
-      var booted = false;
       function boot() {
-        if (booted) return;
-        booted = true;
         var s = document.createElement('script');
         s.src = 'flutter_bootstrap.js';
         s.async = true;
         document.body.appendChild(s);
       }
-      // Anahtar değişirse herkes bir kez daha tazeler (v2: chromium motoru eklendi).
-      var KEY = 'ec_web_build_v2';
-      var files = [
-        'assets/AssetManifest.bin', 'assets/AssetManifest.bin.json',
-        'assets/AssetManifest.json', 'assets/FontManifest.json',
-        'assets/NOTICES', 'assets/fonts/MaterialIcons-Regular.otf',
-        'assets/shaders/ink_sparkle.frag', 'assets/shaders/stretch_effect.frag',
-        'assets/packages/cupertino_icons/assets/CupertinoIcons.ttf',
-        'canvaskit/canvaskit.js', 'canvaskit/canvaskit.wasm',
-        // Android Chrome / Chromium tarayıcılar bu motoru kullanır:
-        'canvaskit/chromium/canvaskit.js', 'canvaskit/chromium/canvaskit.wasm',
-        'canvaskit/webparagraph/canvaskit.js', 'canvaskit/webparagraph/canvaskit.wasm'
-      ];
-      try {
-        fetch('version.json', { cache: 'reload' })
-          .then(function (r) { return r.json(); })
-          .then(function (v) {
-            var id = String(v.version) + '+' + String(v.build_number);
-            var prev = null;
-            try { prev = localStorage.getItem(KEY); } catch (e) {}
-            if (prev === id) { boot(); return; }
-            var t = setTimeout(boot, 6000);
-            Promise.all(files.map(function (f) {
-              return fetch(f, { cache: 'reload' }).catch(function () {});
-            })).then(function () {
-              try { localStorage.setItem(KEY, id); } catch (e) {}
-              clearTimeout(t);
-              boot();
-            });
-          })
-          .catch(boot);
-      } catch (e) { boot(); }
+      function clearCaches() {
+        if (!(window.caches && caches.keys)) return Promise.resolve();
+        return caches.keys().then(function (keys) {
+          return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+        }).catch(function () {});
+      }
+      if (!('serviceWorker' in navigator)) {
+        clearCaches().then(boot, boot);
+        return;
+      }
+      navigator.serviceWorker.getRegistrations().then(function (regs) {
+        return Promise.all(regs.map(function (r) { return r.unregister(); }));
+      }).catch(function () {}).then(function () {
+        return navigator.serviceWorker.getRegistrations();
+      }).catch(function () { return []; }).then(function (regs) {
+        return clearCaches().then(function () { return regs || []; });
+      }).then(function (regs) {
+        var stuck = (regs && regs.length) || navigator.serviceWorker.controller;
+        if (stuck) {
+          var once = '';
+          try { once = sessionStorage.getItem('ec_sw_reload_v1') || ''; } catch (e) {}
+          if (once !== '1') {
+            try { sessionStorage.setItem('ec_sw_reload_v1', '1'); } catch (e) {}
+            location.reload();
+            return;
+          }
+        }
+        boot();
+      }).catch(boot);
     })();
   </script>
 </body>
