@@ -12,12 +12,10 @@
 #          ANTHROPIC_API_KEY (tercih) veya GEMINI_API_KEY / AI_API_KEY
 # İsteğe bağlı: CONTENT_SCAN_AUTO_APPROVE=true (varsayılan kapalı)
 #
-# Zamanlama: gece 00:xx Türkiye (aşağıdaki cron satırına bakın) (haber + bilim).
+# Zamanlama: cron yok. Her sabah ~10:47 TR'de yayın görevi (Claude zamanlanmış görevi) workflow_dispatch ile tetikler. (haber + bilim)
 name: Content scan
 
 on:
-  schedule:
-    - cron: '27 21 * * *'  # 00:27 TR (gece; GitHub gecikmesine karşı)
   workflow_dispatch:
     inputs:
       mode:
