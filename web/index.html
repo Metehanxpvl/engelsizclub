@@ -479,6 +479,50 @@
   <script id="mobile-scanner-barcode-reader" src="zxing_library.min.js?v=20260902-k3"></script>
   <script src="html5-qrcode.min.js?v=20260902-k3"></script>
   <script src="zxing_datamatrix.js?v=20260902-k3"></script>
-  <script src="flutter_bootstrap.js" async></script>
+  <script>
+    // Yeni sürüm yayınlandığında, tarayıcının 1 yıl saklayan önbelleğindeki
+    // eski dosyaları (CanvasKit motoru, AssetManifest, FontManifest, fontlar) yeniler.
+    // Aksi halde önceden siteye girmiş kişilerde eski + yeni dosya karışıp
+    // gri ekran oluşabiliyor. Sürüm aynıysa hiçbir şey yapmaz.
+    (function () {
+      var booted = false;
+      function boot() {
+        if (booted) return;
+        booted = true;
+        var s = document.createElement('script');
+        s.src = 'flutter_bootstrap.js';
+        s.async = true;
+        document.body.appendChild(s);
+      }
+      var KEY = 'ec_web_build';
+      var files = [
+        'assets/AssetManifest.bin', 'assets/AssetManifest.bin.json',
+        'assets/AssetManifest.json', 'assets/FontManifest.json',
+        'assets/NOTICES', 'assets/fonts/MaterialIcons-Regular.otf',
+        'assets/shaders/ink_sparkle.frag',
+        'assets/packages/cupertino_icons/assets/CupertinoIcons.ttf',
+        'canvaskit/canvaskit.js', 'canvaskit/canvaskit.wasm'
+      ];
+      try {
+        fetch('version.json', { cache: 'reload' })
+          .then(function (r) { return r.json(); })
+          .then(function (v) {
+            var id = String(v.version) + '+' + String(v.build_number);
+            var prev = null;
+            try { prev = localStorage.getItem(KEY); } catch (e) {}
+            if (prev === id) { boot(); return; }
+            var t = setTimeout(boot, 6000);
+            Promise.all(files.map(function (f) {
+              return fetch(f, { cache: 'reload' }).catch(function () {});
+            })).then(function () {
+              try { localStorage.setItem(KEY, id); } catch (e) {}
+              clearTimeout(t);
+              boot();
+            });
+          })
+          .catch(boot);
+      } catch (e) { boot(); }
+    })();
+  </script>
 </body>
 </html>
