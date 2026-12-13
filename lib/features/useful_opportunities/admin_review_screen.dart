@@ -5,7 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../admin_config.dart';
+import '../../section_editors.dart';
 import '../../data/duyuru_data.dart';
 import '../../l10n/l10n_text.dart';
 import '../../meto_theme.dart';
@@ -41,7 +41,7 @@ class _AdminReviewScreenState extends State<AdminReviewScreen> {
       ? _items
       : [for (final e in _items) if (e.category == _kategori) e];
 
-  bool get _isAdmin => isAppAdmin(widget.adminEmail);
+  bool get _isAdmin => canEditSection(widget.adminEmail, SectionKey.firsatlar);
 
   @override
   void initState() {

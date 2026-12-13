@@ -8,7 +8,9 @@ enum SectionKey {
   gezi('gezi', 'Gezi Rehberi'),
   kampanya('kampanya', 'Kampanyalar'),
   etkinlik('etkinlik', 'Etkinlikler'),
-  kariyer('kariyer', 'Engelsiz Kariyer');
+  kariyer('kariyer', 'Engelsiz Kariyer'),
+  firsatlar('firsatlar', 'Fırsatlar ve Destekler'),
+  haberler('haberler', 'Yeni Haberler');
 
   const SectionKey(this.dbValue, this.label);
   final String dbValue;
@@ -20,6 +22,8 @@ enum SectionKey {
     kampanya,
     etkinlik,
     kariyer,
+    firsatlar,
+    haberler,
   ];
 
   static SectionKey? tryParse(String? raw) {

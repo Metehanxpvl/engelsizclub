@@ -247,13 +247,20 @@ Future<DuyuruItem> addDuyuru({
   DateTime? publishAt,
   DateTime? expiresAt,
   bool bildirimGonder = false,
+  // Onay kuyruğundan (Yeni Haberler / Fırsatlar) yayınlarken o bölümün
+  // yöneticisi de story ekleyebilsin.
+  SectionKey? viaSection,
 }) async {
   final client = Supabase.instance.client;
   final user = client.auth.currentUser;
   if (user == null) throw StateError('Giriş gerekli.');
   await ensureSectionEditorsLoaded(adminEmail);
   await ensureSectionEditorsLoaded(user.email);
-  if (!canEditSection(adminEmail, SectionKey.duyurular) &&
+  final viaOk = viaSection != null &&
+      (canEditSection(adminEmail, viaSection) ||
+          canEditSection(user.email, viaSection));
+  if (!viaOk &&
+      !canEditSection(adminEmail, SectionKey.duyurular) &&
       !canEditSection(user.email, SectionKey.duyurular)) {
     throw StateError('Bu bölümü yönetme yetkiniz yok.');
   }
