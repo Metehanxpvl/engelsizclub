@@ -1,0 +1,21 @@
+name: Web derleme testi (gecici)
+on:
+  push:
+    branches: [ci/web-derleme-testi]
+  workflow_dispatch:
+jobs:
+  build-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter --version
+      - run: flutter pub get
+      - run: flutter build web --release --no-wasm-dry-run --no-tree-shake-icons 2>&1 | tee build.log
+        shell: bash
+      - if: always()
+        run: grep -nE "Error|error:" build.log | head -80 || true
