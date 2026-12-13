@@ -18,6 +18,7 @@ import 'feed_seen_store.dart';
 import 'forum_store.dart' show prefetchForumFeed;
 import 'guest_limit_store.dart';
 import 'home_page.dart';
+import 'widgets/duyurular_section.dart' show openDuyuruFromPush;
 import 'widgets/guest_gate.dart';
 import 'widgets/guest_session_banner.dart';
 import 'cocuk_profil_store.dart';
@@ -2125,6 +2126,23 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           context,
           userEmail: widget.user.email,
           viewMode: UzmanKosesViewMode.kurumOnly,
+        ),
+      );
+      return;
+    }
+
+    if (type == 'duyuru' || type == 'haber') {
+      unawaited(
+        openDuyuruFromPush(context, userEmail: widget.user.email, id: id),
+      );
+      return;
+    }
+    if (type == 'gelisim') {
+      unawaited(
+        GelisimEtkinlikleriPage.open(
+          context,
+          adminEmail: widget.user.email,
+          isGuest: _isGuest,
         ),
       );
       return;
