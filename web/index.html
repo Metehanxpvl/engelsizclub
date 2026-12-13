@@ -494,14 +494,18 @@
         s.async = true;
         document.body.appendChild(s);
       }
-      var KEY = 'ec_web_build';
+      // Anahtar değişirse herkes bir kez daha tazeler (v2: chromium motoru eklendi).
+      var KEY = 'ec_web_build_v2';
       var files = [
         'assets/AssetManifest.bin', 'assets/AssetManifest.bin.json',
         'assets/AssetManifest.json', 'assets/FontManifest.json',
         'assets/NOTICES', 'assets/fonts/MaterialIcons-Regular.otf',
-        'assets/shaders/ink_sparkle.frag',
+        'assets/shaders/ink_sparkle.frag', 'assets/shaders/stretch_effect.frag',
         'assets/packages/cupertino_icons/assets/CupertinoIcons.ttf',
-        'canvaskit/canvaskit.js', 'canvaskit/canvaskit.wasm'
+        'canvaskit/canvaskit.js', 'canvaskit/canvaskit.wasm',
+        // Android Chrome / Chromium tarayıcılar bu motoru kullanır:
+        'canvaskit/chromium/canvaskit.js', 'canvaskit/chromium/canvaskit.wasm',
+        'canvaskit/webparagraph/canvaskit.js', 'canvaskit/webparagraph/canvaskit.wasm'
       ];
       try {
         fetch('version.json', { cache: 'reload' })
