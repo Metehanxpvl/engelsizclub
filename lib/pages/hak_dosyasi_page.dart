@@ -12,6 +12,8 @@ import '../hak/hak_kural.dart';
 import '../hak/hak_takip_store.dart';
 import '../l10n/l10n_text.dart';
 import '../meto_theme.dart';
+import 'in_app_web_page.dart';
+import '../services/app_catalog_service.dart';
 import '../metobot/metobot_chat_service.dart';
 import '../metobot/metobot_cost.dart';
 import '../widgets/guest_gate.dart';
@@ -147,6 +149,17 @@ class HakDosyasiPage extends StatefulWidget {
   final RightItem item;
 
   static Future<void> open(BuildContext context, RightItem item) {
+    // Uzaktan anahtar: app_settings.hak_dosyasi_web_url doluysa web sayfası
+    // açılır (güncellemesiz düzenlenebilir). Boşsa mevcut sayfa aynen açılır.
+    final webUrl = AppCatalogService.instance
+        .setting('hak_dosyasi_web_url', '')
+        .toString()
+        .trim();
+    if (webUrl.startsWith('https://')) {
+      final url =
+          '$webUrl${webUrl.contains('?') ? '&' : '?'}hak=${Uri.encodeQueryComponent(item.id)}';
+      return InAppWebPage.open(context, title: item.title, url: url);
+    }
     return Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => HakDosyasiPage(item: item),
