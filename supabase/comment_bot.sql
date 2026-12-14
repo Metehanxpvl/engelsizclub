@@ -1,4 +1,4 @@
--- Engelsiz Admin botu — Instagram yorum asistanı
+-- Engelsiz Admin botu — Instagram yorum asistanı (14 Aralık 2026'da uygulandı; cron işi: comment-bot-scan)
 -- Yalnız bot (service role) erişir; RLS açık, politika yok. Mevcut tablolara dokunmaz.
 
 create table if not exists public.comment_queue (
