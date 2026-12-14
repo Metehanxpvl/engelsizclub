@@ -1,0 +1,50 @@
+# Mevzuat bekçisi → Engelsiz Admin Telegram botu.
+# Her sabah 07:30 (TR) Resmî Gazete'yi ve Aile ve Sosyal Hizmetler Bakanlığı'nı tarar;
+# engelli haklarını ilgilendiren bir şey varsa admin-bot Edge Function'ı üzerinden
+# admine Telegram mesajı gider. Veritabanına yazmaz, diğer workflow'lara dokunmaz.
+#
+# Gerekli repo secrets (zaten var): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, GEMINI_API_KEY (yoksa AI_API_KEY)
+# Elle: Actions → Mevzuat bekçisi → Run workflow (dry_run ile bota göndermeden dener).
+name: Mevzuat bekçisi
+
+on:
+  schedule:
+    - cron: '30 4 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Bota gönderme, sadece logda göster'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: admin-bot-mevzuat
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+      - name: Install collector deps
+        working-directory: collectors
+        run: npm ci
+      - name: Mevzuat taraması
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+        run: |
+          SUPABASE_URL="${SUPABASE_URL//qycrkqwqrysypvqipqn/qycrkqwqrysypvqaipqn}"
+          SUPABASE_URL="${SUPABASE_URL//ypvqipqn.supabase.co/ypvqaipqn.supabase.co}"
+          export SUPABASE_URL
+          node scripts/admin-bot/mevzuat.mjs

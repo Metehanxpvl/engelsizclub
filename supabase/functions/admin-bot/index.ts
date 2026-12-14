@@ -1,0 +1,499 @@
+// Engelsiz Admin — yalnız adminin kullandığı Telegram botu.
+//
+// Şimdilik iki iş:
+//   1) Mevzuat bekçisi: GitHub Actions (admin-bot-mevzuat.yml) her sabah
+//      bulduklarını { action: "notify" } ile buraya yollar, bot admine iletir.
+//   2) Link → haber: admin bota link atar; bot özetler (haber) veya Türkçeye
+//      çevirir (Frontiers for Young Minds, CC BY), duyurular'a PASİF taslak
+//      olarak ekler. "Yayınla" butonuyla aktif olur.
+//
+// Secrets (Supabase → Edge Functions → Secrets, proje geneli):
+//   ADMIN_BOT_TOKEN           BotFather token
+//   ADMIN_BOT_WEBHOOK_SECRET  (isteğe bağlı) yoksa token'dan türetilir
+//   ADMIN_CHAT_ID             (isteğe bağlı) yoksa koddaki varsayılan
+//   GEMINI_API_KEY            (zaten var)
+//   R2_*                      (zaten var — fotoğraf eklemek için)
+//
+// Deploy (JWT kapalı: Telegram JWT göndermez, kendi doğrulamamız var):
+//   npx supabase functions deploy admin-bot --no-verify-jwt --project-ref qycrkqwqrysypvqaipqn
+//
+// Kurulum (bir kez): GET ?setup=<ADMIN_BOT_WEBHOOK_SECRET>
+//   → bekleyen /start mesajlarından sohbet kimliklerini döndürür,
+//     webhook'u bu fonksiyona ayarlar, komut menüsünü yazar.
+
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { AwsClient } from "https://esm.sh/aws4fetch@1.0.20";
+
+const TOKEN = (Deno.env.get("ADMIN_BOT_TOKEN") ?? "").trim();
+/** Webhook doğrulama dizgesi: secret yoksa token'dan türetilir (SHA-256, ilk 48 hex). */
+const HOOK_SECRET = (Deno.env.get("ADMIN_BOT_WEBHOOK_SECRET") ?? "").trim() ||
+  (TOKEN
+    ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("engelsiz-admin:" + TOKEN)))]
+      .map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 48)
+    : "");
+/** Admin sohbet kimliği (gizli değil). Secret ile değiştirilebilir. */
+const ADMIN_CHAT_ID = (Deno.env.get("ADMIN_CHAT_ID") ?? "").trim() || "";
+const GEMINI_KEY = (Deno.env.get("GEMINI_API_KEY") ?? Deno.env.get("AI_API_KEY") ?? "").trim();
+const SUPABASE_URL = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/$/, "");
+const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const CREATED_BY = (Deno.env.get("ADMIN_BOT_CREATED_BY") ?? "admin-bot").trim();
+
+const TG = `https://api.telegram.org/bot${TOKEN}`;
+const MODELS = ["gemini-flash-latest", "gemini-3.8-flash", "gemini-flash-lite-latest"];
+const UA = "EngelsizClubAdminBot/1.0 (+https://engelsizclub.com)";
+
+const db = () =>
+  createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
+
+// deno-lint-ignore no-explicit-any
+type Any = any;
+
+function json(status: number, body: unknown) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+async function tg(method: string, body: Record<string, unknown>): Promise<Any> {
+  const res = await fetch(`${TG}/${method}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const out = await res.json().catch(() => ({}));
+  if (!out?.ok) console.error("telegram", method, res.status, JSON.stringify(out).slice(0, 300));
+  return out;
+}
+
+function esc(s: string) {
+  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** Telegram 4096 karakter sınırı: satırlardan böl. */
+function chunks(text: string, max = 3900): string[] {
+  const out: string[] = [];
+  let cur = "";
+  for (const part of text.split("\n")) {
+    if ((cur + "\n" + part).length > max && cur) {
+      out.push(cur);
+      cur = part;
+    } else {
+      cur = cur ? cur + "\n" + part : part;
+    }
+  }
+  if (cur) out.push(cur);
+  return out.map((c) => c.slice(0, 4000));
+}
+
+async function send(text: string, extra: Record<string, unknown> = {}, chatId = ADMIN_CHAT_ID) {
+  const parts = chunks(text);
+  let last: Any = null;
+  for (let i = 0; i < parts.length; i++) {
+    const isLast = i === parts.length - 1;
+    last = await tg("sendMessage", {
+      chat_id: chatId,
+      text: parts[i],
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+      ...(isLast ? extra : {}),
+    });
+  }
+  return last;
+}
+
+// ---------------------------------------------------------------- Gemini
+
+async function gemini(prompt: string, maxTokens: number, timeoutMs: number): Promise<string> {
+  let lastErr: unknown;
+  for (const model of MODELS) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(GEMINI_KEY)}`,
+        {
+          method: "POST",
+          signal: ctrl.signal,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature: 0.2,
+              maxOutputTokens: maxTokens,
+              responseMimeType: "application/json",
+            },
+          }),
+        },
+      );
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j?.error?.message || `Gemini ${res.status}`);
+      const text = (j?.candidates?.[0]?.content?.parts ?? [])
+        .map((p: Any) => p.text).filter(Boolean).join("\n").trim();
+      if (text) return text;
+      throw new Error("Gemini boş yanıt");
+    } catch (e) {
+      lastErr = e;
+      console.error("gemini", model, String(e));
+    } finally {
+      clearTimeout(t);
+    }
+  }
+  throw lastErr ?? new Error("Gemini yanıt vermedi");
+}
+
+function parseJson(text: string): Any {
+  const raw = String(text ?? "").trim();
+  const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const body = (fenced ? fenced[1] : raw).trim();
+  const s = body.indexOf("{");
+  const e = body.lastIndexOf("}");
+  if (s < 0 || e <= s) return null;
+  try {
+    return JSON.parse(body.slice(s, e + 1));
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------- Sayfa okuma
+
+function decodeEntities(s: string) {
+  return s
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+}
+
+function meta(html: string, key: string): string {
+  const re1 = new RegExp(`<meta[^>]+(?:property|name)=["']${key}["'][^>]*content=["']([^"']*)["']`, "i");
+  const re2 = new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]*(?:property|name)=["']${key}["']`, "i");
+  return decodeEntities((html.match(re1) ?? html.match(re2) ?? [])[1] ?? "").trim();
+}
+
+function metaAll(html: string, key: string): string[] {
+  const re = new RegExp(`<meta[^>]+name=["']${key}["'][^>]*content=["']([^"']*)["']`, "gi");
+  return [...html.matchAll(re)].map((m) => decodeEntities(m[1]).trim()).filter(Boolean);
+}
+
+function pageText(html: string): string {
+  let h = html
+    .replace(/<(script|style|noscript|svg|nav|footer|header|form|iframe)[\s\S]*?<\/\1>/gi, " ");
+  const art = h.match(/<article[\s\S]*?<\/article>/i);
+  if (art && art[0].length > 1500) h = art[0];
+  h = h.replace(/<\/(p|h[1-6]|li|div|section)>/gi, "\n").replace(/<br\s*\/?>/gi, "\n");
+  return decodeEntities(h.replace(/<[^>]+>/g, " "))
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n\s*\n+/g, "\n")
+    .trim();
+}
+
+// ---------------------------------------------------------------- Link → haber
+
+async function processLink(url: string) {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    await send("Bu link açılamadı. Tam adresi (https:// ile) gönderir misin?");
+    return;
+  }
+  let html = "";
+  try {
+    const res = await fetch(u.href, { headers: { "user-agent": UA, accept: "text/html" }, redirect: "follow" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    html = (await res.text()).slice(0, 1_500_000);
+  } catch (e) {
+    await send(`Sayfa okunamadı (${esc(String(e))}). Site botlara kapalı olabilir.`);
+    return;
+  }
+
+  const isFrontiers = /(^|\.)kids\.frontiersin\.org$/i.test(u.hostname);
+  const ogTitle = meta(html, "og:title") || meta(html, "citation_title") ||
+    decodeEntities((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) ?? [])[1] ?? "").trim();
+  const ogDesc = meta(html, "og:description") || meta(html, "description");
+  const text = pageText(html).slice(0, isFrontiers ? 45_000 : 15_000);
+  if (text.length < 200) {
+    await send("Sayfada okunabilir metin bulamadım. Başka bir link dener misin?");
+    return;
+  }
+
+  let title = "";
+  let body = "";
+  let imageUrl = "";
+  try {
+    if (isFrontiers) {
+      const authors = metaAll(html, "citation_author");
+      const out = parseJson(await gemini(
+        `Aşağıdaki Frontiers for Young Minds makalesini Türkçeye çevir.
+Kitle: özel gereksinimli çocuğu olan aileler. Akıcı, sade Türkçe kullan; anlamı değiştirme, ekleme ya da çıkarma yapma.
+Bölüm başlıklarını koru (kendi satırında). Kaynakça, menü ve çerez metinleri gibi site metinlerini alma; sözlükçe (Glossary) varsa sona "Sözlükçe" olarak ekle.
+"Engelli çocuk" yerine "özel gereksinimli çocuk" ifadesini kullan.
+Düz metin yaz (HTML/Markdown yok).
+
+Başlık: ${ogTitle}
+Metin:
+${text}
+
+Yalnız JSON: {"title":"Türkçe başlık","body":"çeviri metni"}`,
+        16000,
+        110_000,
+      ));
+      title = String(out?.title ?? "").trim();
+      body = String(out?.body ?? "").trim();
+      const year = (meta(html, "citation_publication_date") || meta(html, "citation_date")).slice(0, 4);
+      body += `\n\nKaynak: ${authors.length ? authors.join(", ") + (year ? ` (${year})` : "") + ". " : ""}` +
+        `"${ogTitle}". Frontiers for Young Minds. Bu makale CC BY 4.0 lisansıyla Türkçeye çevrilmiştir.`;
+      imageUrl = meta(html, "og:image");
+    } else {
+      const out = parseJson(await gemini(
+        `Aşağıdaki haberi Engelsiz Club uygulamasının "Güncel Duyurular & Haberler" bölümü için kendi cümlelerinle özetle.
+Kitle: özel gereksinimli bireyler ve aileleri.
+Kurallar:
+- Haberin cümlelerini kopyalama; tamamen kendi cümlelerinle 3-6 cümlelik özet yaz.
+- Sadece metinde açıkça geçen rakam/tarih/şartları kullan; tahmin etme, ekleme yapma.
+- Ailenin ne yapması gerektiği (başvuru yeri, son tarih) metinde varsa son cümlede belirt.
+- "Engelli çocuk" yerine "özel gereksinimli çocuk" de.
+- Düz metin, HTML/Markdown yok. Başlık en fazla 90 karakter, merak uyandıran ama abartısız.
+
+Başlık: ${ogTitle}
+Açıklama: ${ogDesc}
+Metin:
+${text}
+
+Yalnız JSON: {"title":"...","body":"..."}`,
+        2048,
+        40_000,
+      ));
+      title = String(out?.title ?? "").trim();
+      body = String(out?.body ?? "").trim();
+      // Haber fotoğrafları telifli olabilir: otomatik alınmaz, admin kendi fotoğrafını ekler.
+    }
+  } catch (e) {
+    await send(`Yapay zekâ şu an yanıt vermedi (${esc(String(e)).slice(0, 200)}). Biraz sonra linki tekrar at.`);
+    return;
+  }
+  if (!title || !body) {
+    await send("Metin hazırlanamadı. Linki bir kez daha gönderir misin?");
+    return;
+  }
+  body += `\n\nKaynak: ${u.href}`;
+
+  const { data, error } = await db().from("duyurular").insert({
+    title: title.slice(0, 200),
+    body,
+    image_url: imageUrl,
+    source_url: u.href,
+    created_by: CREATED_BY,
+    is_active: false,
+  }).select("id").single();
+  if (error || !data) {
+    await send(`Taslak kaydedilemedi: ${esc(error?.message ?? "bilinmeyen hata")}`);
+    return;
+  }
+  await sendDraft(Number(data.id));
+}
+
+async function sendDraft(id: number) {
+  const { data: d } = await db().from("duyurular")
+    .select("id,title,body,image_url,is_active").eq("id", id).single();
+  if (!d) return;
+  const preview = d.body.length > 2800 ? d.body.slice(0, 2800) + "\n…(devamı uygulamada)" : d.body;
+  const head = `📰 <b>Taslak #${d.id}</b> ${d.is_active ? "🟢 yayında" : "⚪ yayında değil"}\n` +
+    `🖼 Fotoğraf: ${d.image_url ? "var" : "yok"}\n\n`;
+  const foot = `\n\n✏️ Düzeltmek için bu mesajı <b>yanıtla</b>: ilk satır başlık, kalanı metin.\n` +
+    `🖼 Fotoğraf eklemek için bu mesajı bir <b>fotoğrafla yanıtla</b>.`;
+  await send(head + `<b>${esc(d.title)}</b>\n\n${esc(preview)}` + foot, {
+    reply_markup: {
+      inline_keyboard: [[
+        { text: "✅ Yayınla", callback_data: `pub:${d.id}` },
+        { text: "❌ Sil", callback_data: `del:${d.id}` },
+      ]],
+    },
+  });
+}
+
+function draftIdFrom(msg: Any): number | null {
+  const t = String(msg?.text ?? msg?.caption ?? "");
+  const m = t.match(/Taslak #(\d+)/);
+  return m ? Number(m[1]) : null;
+}
+
+async function uploadTelegramPhoto(photo: Any[], draftId: number): Promise<string> {
+  const best = photo[photo.length - 1];
+  const f = await tg("getFile", { file_id: best.file_id });
+  const path = f?.result?.file_path;
+  if (!path) throw new Error("Telegram dosyası alınamadı");
+  const bin = new Uint8Array(await (await fetch(`https://api.telegram.org/file/bot${TOKEN}/${path}`)).arrayBuffer());
+  const accountId = Deno.env.get("R2_ACCOUNT_ID") ?? "";
+  const bucket = Deno.env.get("R2_BUCKET_NAME") ?? "engelsizclub-ilanlar";
+  const aws = new AwsClient({
+    accessKeyId: Deno.env.get("R2_ACCESS_KEY_ID") ?? "",
+    secretAccessKey: Deno.env.get("R2_SECRET_ACCESS_KEY") ?? "",
+    service: "s3",
+    region: "auto",
+  });
+  const key = `duyurular/admin-bot/${draftId}_${Date.now()}.jpg`;
+  const put = await aws.fetch(`https://${accountId}.r2.cloudflarestorage.com/${bucket}/${key}`, {
+    method: "PUT",
+    headers: { "Content-Type": "image/jpeg", "Content-Length": String(bin.byteLength) },
+    body: bin,
+  });
+  if (!put.ok) throw new Error(`R2 ${put.status}`);
+  return `${SUPABASE_URL}/functions/v1/r2-serve?key=${encodeURIComponent(key)}`;
+}
+
+// ---------------------------------------------------------------- Telegram güncellemeleri
+
+const HELP = `👋 <b>Engelsiz Admin</b>
+
+📰 <b>Link → haber:</b> bir haber linki ya da Frontiers for Young Minds makalesi gönder; taslağı hazırlayıp sana göstereyim.
+📜 <b>Mevzuat bekçisi:</b> her sabah Resmî Gazete ve Aile Bakanlığı'nda engelli haklarını ilgilendiren bir şey çıkarsa sana yazarım. Bir şey yoksa sessiz kalırım.`;
+
+async function handleUpdate(up: Any) {
+  if (up.callback_query) {
+    const cq = up.callback_query;
+    if (!ADMIN_CHAT_ID || String(cq.message?.chat?.id) !== ADMIN_CHAT_ID) return;
+    const [act, idStr] = String(cq.data ?? "").split(":");
+    const id = Number(idStr);
+    if (act === "pub") {
+      const { error } = await db().from("duyurular")
+        .update({ is_active: true, created_at: new Date().toISOString() }).eq("id", id);
+      await tg("answerCallbackQuery", { callback_query_id: cq.id, text: error ? "Hata: " + error.message : "Yayınlandı ✅" });
+      if (!error) {
+        await tg("editMessageReplyMarkup", { chat_id: ADMIN_CHAT_ID, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } });
+        await send(`✅ Taslak #${id} yayında. Güncel Duyurular'da görünüyor.`);
+      }
+    } else if (act === "del") {
+      const { error } = await db().from("duyurular").delete().eq("id", id).eq("is_active", false);
+      await tg("answerCallbackQuery", { callback_query_id: cq.id, text: error ? "Hata: " + error.message : "Silindi" });
+      if (!error) {
+        await tg("editMessageReplyMarkup", { chat_id: ADMIN_CHAT_ID, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } });
+      }
+    }
+    return;
+  }
+
+  const msg = up.message;
+  if (!msg) return;
+  const chatId = String(msg.chat?.id ?? "");
+
+  if (!ADMIN_CHAT_ID || chatId !== ADMIN_CHAT_ID) {
+    // Yabancılara hiçbir yetki yok; kurulum için yalnız kimliğini söyler.
+    if (String(msg.text ?? "").startsWith("/start")) {
+      await send(`Bu bot özeldir. Sohbet kimliğin: <code>${esc(chatId)}</code>`, {}, chatId);
+    }
+    return;
+  }
+
+  const text = String(msg.text ?? "").trim();
+
+  // Taslağa yanıt: fotoğraf veya düzeltme
+  const replyId = draftIdFrom(msg.reply_to_message);
+  if (replyId) {
+    if (msg.photo?.length) {
+      try {
+        const url = await uploadTelegramPhoto(msg.photo, replyId);
+        await db().from("duyurular").update({ image_url: url }).eq("id", replyId);
+        await send(`🖼 Fotoğraf Taslak #${replyId}'e eklendi.`);
+        await sendDraft(replyId);
+      } catch (e) {
+        await send(`Fotoğraf yüklenemedi: ${esc(String(e))}`);
+      }
+      return;
+    }
+    if (text) {
+      const [first, ...rest] = text.split("\n");
+      const patch: Record<string, string> = { title: first.trim().slice(0, 200) };
+      if (rest.join("\n").trim()) patch.body = rest.join("\n").trim();
+      await db().from("duyurular").update(patch).eq("id", replyId);
+      await sendDraft(replyId);
+      return;
+    }
+  }
+
+  if (text.startsWith("/start") || text.startsWith("/yardim") || text.startsWith("/help")) {
+    await send(HELP);
+    return;
+  }
+
+  const link = text.match(/https?:\/\/\S+/i)?.[0];
+  if (link) {
+    await send("⏳ Okuyorum, taslağı hazırlıyorum…" +
+      (/kids\.frontiersin\.org/i.test(link) ? " (çeviri 1-2 dakika sürebilir)" : ""));
+    await processLink(link.replace(/[)\].,]+$/, ""));
+    return;
+  }
+
+  await send("Bir link gönder, haber taslağı hazırlayayım. Yardım için /yardim");
+}
+
+// ---------------------------------------------------------------- Giriş noktası
+
+/** Yalnız service role anahtarı geçer (eski JWT ya da yeni sb_secret biçimi). */
+async function isServiceCaller(req: Request): Promise<boolean> {
+  const auth = req.headers.get("Authorization") ?? "";
+  const key = auth.replace(/^Bearer\s+/i, "").trim();
+  if (!key) return false;
+  if (SERVICE_KEY && key === SERVICE_KEY) return true;
+  try {
+    const c = createClient(SUPABASE_URL, key, { auth: { persistSession: false } });
+    const { error } = await c.auth.admin.listUsers({ page: 1, perPage: 1 });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+Deno.serve(async (req) => {
+  const url = new URL(req.url);
+
+  // Bir kerelik kurulum
+  const setup = url.searchParams.get("setup");
+  if (setup !== null) {
+    if (!HOOK_SECRET || setup !== HOOK_SECRET) return json(403, { ok: false });
+    const pending = await tg("getUpdates", { timeout: 0 });
+    const chats = [...new Map(
+      (pending?.result ?? []).map((u: Any) => {
+        const c = u.message?.chat ?? u.callback_query?.message?.chat ?? {};
+        return [String(c.id), { id: c.id, name: [c.first_name, c.last_name].filter(Boolean).join(" "), username: c.username }];
+      }),
+    ).values()];
+    const hook = await tg("setWebhook", {
+      url: `${SUPABASE_URL}/functions/v1/admin-bot`,
+      secret_token: HOOK_SECRET,
+      allowed_updates: ["message", "callback_query"],
+      drop_pending_updates: true,
+    });
+    await tg("setMyCommands", { commands: [{ command: "yardim", description: "Bot neler yapar?" }] });
+    return json(200, { ok: !!hook?.ok, chats, webhook: hook });
+  }
+
+  if (req.method !== "POST") return json(405, { ok: false });
+
+  // Telegram webhook
+  const tgSecret = req.headers.get("x-telegram-bot-api-secret-token");
+  if (tgSecret !== null) {
+    if (!HOOK_SECRET || tgSecret !== HOOK_SECRET) return json(403, { ok: false });
+    const update = await req.json().catch(() => null);
+    if (update) {
+      // Telegram'a hemen 200 dön; iş arka planda sürsün (yoksa tekrar gönderir).
+      // deno-lint-ignore no-explicit-any
+      const rt = (globalThis as any).EdgeRuntime;
+      const job = handleUpdate(update).catch((e) => console.error("update", e));
+      if (rt?.waitUntil) rt.waitUntil(job);
+      else await job;
+    }
+    return json(200, { ok: true });
+  }
+
+  // İç çağrı (GitHub Actions): { action: "notify", text }
+  if (!(await isServiceCaller(req))) return json(401, { ok: false });
+  const body = await req.json().catch(() => ({}));
+  if (body?.action === "notify" && body.text) {
+    if (!ADMIN_CHAT_ID) return json(500, { ok: false, error: "ADMIN_CHAT_ID yok" });
+    const r = await send(String(body.text));
+    return json(200, { ok: !!r?.ok });
+  }
+  return json(400, { ok: false, error: "bilinmeyen istek" });
+});
