@@ -35,6 +35,7 @@ const ADMIN_CHAT_ID = (Deno.env.get("ADMIN_CHAT_ID") ?? "").trim() || "557898671
 const GEMINI_KEY = (Deno.env.get("GEMINI_API_KEY") ?? Deno.env.get("AI_API_KEY") ?? "").trim();
 const SUPABASE_URL = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/$/, "");
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const STORY_LINK = "https://engelsizclub.com";
 const R2_PUBLIC = (Deno.env.get("R2_PUBLIC_URL") ?? "").replace(/\/$/, "");
 const KARIYER_URLS = [
   "https://raw.githubusercontent.com/Metehanxpvl/engelsizclub/main/web/engelsiz-kariyer.json",
@@ -348,6 +349,8 @@ async function makeDraft(kind: string, ref: string, story: Any, note = "", test 
     reply_markup: {
       inline_keyboard: [[
         { text: "📤 Paylaş", callback_data: `stpub:${row.id}` },
+        { text: "📱 Linkli paylaş", callback_data: `stman:${row.id}` },
+      ], [
         { text: "❌ Atla", callback_data: `stskip:${row.id}` },
       ]],
     },
@@ -395,6 +398,34 @@ async function handleCallback(cq: Any) {
     await db().from("story_queue").update({ status: "atlandi" }).eq("id", id);
     await tg("answerCallbackQuery", { callback_query_id: cq.id, text: "Atlandı" });
     await tg("editMessageCaption", { chat_id: ADMIN_CHAT_ID, message_id: msgId, caption: caption + "\n\n❌ Atlandı" });
+    return;
+  }
+  if (act === "stman") {
+    // Link çıkartması API ile eklenemiyor: görseli tam kalite dosya + link olarak gönder, admin telefondan paylaşır.
+    await tg("answerCallbackQuery", { callback_query_id: cq.id, text: "Görsel gönderiliyor…" });
+    const { data: q } = await db().from("story_queue").select("image_url").eq("id", id).single();
+    if (!q?.image_url) return;
+    const bin = new Uint8Array(await (await fetch(q.image_url)).arrayBuffer());
+    const fd = new FormData();
+    fd.append("chat_id", ADMIN_CHAT_ID);
+    fd.append("document", new Blob([bin], { type: "image/png" }), `engelsizclub-story-${id}.png`);
+    fd.append("caption", "Story görseli (tam kalite). Telefona kaydet.");
+    await fetch(`https://api.telegram.org/bot${TOKEN}/sendDocument`, { method: "POST", body: fd });
+    await tg("sendMessage", {
+      chat_id: ADMIN_CHAT_ID,
+      parse_mode: "HTML",
+      text: `📱 <b>Linkli story — #${id}</b>\n\n` +
+        `1. Yukarıdaki görseli telefonuna kaydet\n` +
+        `2. Instagram'da story olarak seç\n` +
+        `3. Çıkartmalar → <b>Bağlantı</b>\n` +
+        `4. Linke dokunup kopyala, yapıştır:\n<code>${STORY_LINK}</code>\n` +
+        `5. Çıkartmayı alttaki yeşil düğmenin üstüne koy ve paylaş`,
+    });
+    await db().from("story_queue").update({ status: "manuel" }).eq("id", id);
+    await tg("editMessageCaption", {
+      chat_id: ADMIN_CHAT_ID, message_id: msgId,
+      caption: caption + "\n\n📱 Telefondan linkli paylaşılacak",
+    });
     return;
   }
   if (act === "stpub") {

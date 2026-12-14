@@ -380,7 +380,7 @@ async function handleUpdate(up: Any) {
       await handleIdeaCallback(cq, act, id);
       return;
     }
-    if (act === "stpub" || act === "stskip") {
+    if (act === "stpub" || act === "stskip" || act === "stman") {
       await storyCall({ action: "callback", cq });
       return;
     }
