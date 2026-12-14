@@ -32,7 +32,7 @@ const HOOK_SECRET = (Deno.env.get("ADMIN_BOT_WEBHOOK_SECRET") ?? "").trim() ||
       .map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 48)
     : "");
 /** Admin sohbet kimliği (gizli değil). Secret ile değiştirilebilir. */
-const ADMIN_CHAT_ID = (Deno.env.get("ADMIN_CHAT_ID") ?? "").trim() || "";
+const ADMIN_CHAT_ID = (Deno.env.get("ADMIN_CHAT_ID") ?? "").trim() || "5578986711";
 const GEMINI_KEY = (Deno.env.get("GEMINI_API_KEY") ?? Deno.env.get("AI_API_KEY") ?? "").trim();
 const SUPABASE_URL = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/$/, "");
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
