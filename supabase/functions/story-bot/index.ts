@@ -24,7 +24,6 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { AwsClient } from "https://esm.sh/aws4fetch@1.0.20";
 import { initWasm, Resvg } from "https://esm.sh/@resvg/resvg-wasm@2.6.2";
 import { storySvg } from "./story_svg.ts";
-import { LOGO_B64 } from "./logo.ts";
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -105,6 +104,29 @@ async function setState(key: string, value: unknown) {
 
 // ---------------------------------------------------------------- Görsel
 
+const LOGO_URLS = [
+  "https://raw.githubusercontent.com/Metehanxpvl/engelsizclub/main/web/icons/Icon-192.png",
+  "https://www.engelsizclub.com/icons/Icon-192.png",
+];
+let logoB64: string | null = null;
+
+async function getLogo(): Promise<string> {
+  if (logoB64 !== null) return logoB64;
+  for (const u of LOGO_URLS) {
+    try {
+      const r = await fetch(u, { signal: AbortSignal.timeout(10_000) });
+      if (!r.ok) continue;
+      const bin = new Uint8Array(await r.arrayBuffer());
+      let s = "";
+      for (let i = 0; i < bin.length; i += 0x8000) s += String.fromCharCode(...bin.subarray(i, i + 0x8000));
+      logoB64 = btoa(s);
+      return logoB64;
+    } catch { /* sonraki */ }
+  }
+  logoB64 = "";
+  return logoB64;
+}
+
 let wasmReady: Promise<void> | null = null;
 let fontBufs: Uint8Array[] | null = null;
 
@@ -116,7 +138,7 @@ async function renderPng(story: Any): Promise<Uint8Array> {
   if (!fontBufs) {
     fontBufs = await Promise.all(FONT_URLS.map(async (u) => new Uint8Array(await (await fetch(u)).arrayBuffer())));
   }
-  const svg = storySvg(story, LOGO_B64);
+  const svg = storySvg(story, await getLogo());
   const r = new Resvg(svg, {
     font: { fontBuffers: fontBufs, loadSystemFonts: false, defaultFontFamily: "Poppins" },
   });
