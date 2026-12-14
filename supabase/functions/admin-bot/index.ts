@@ -348,7 +348,8 @@ async function uploadTelegramPhoto(photo: Any[], draftId: number): Promise<strin
 const HELP = `👋 <b>Engelsiz Admin</b>
 
 📰 <b>Link → haber:</b> bir haber linki ya da Frontiers for Young Minds makalesi gönder; taslağı hazırlayıp sana göstereyim.
-📜 <b>Mevzuat bekçisi:</b> her sabah Resmî Gazete ve Aile Bakanlığı'nda engelli haklarını ilgilendiren bir şey çıkarsa sana yazarım. Bir şey yoksa sessiz kalırım.`;
+📜 <b>Mevzuat bekçisi:</b> her sabah Resmî Gazete ve Aile Bakanlığı'nda engelli haklarını ilgilendiren bir şey çıkarsa sana yazarım. Bir şey yoksa sessiz kalırım.
+💡 <b>Fikir kutusu:</b> aklına gelen fikri yaz ya da ekran görüntüsü at, kaydedeyim; benzeri varsa uyarırım. Linklerde "haber mi, fikir mi?" diye sorarım. Liste için /fikirler`;
 
 async function handleUpdate(up: Any) {
   if (up.callback_query) {
@@ -356,6 +357,29 @@ async function handleUpdate(up: Any) {
     if (!ADMIN_CHAT_ID || String(cq.message?.chat?.id) !== ADMIN_CHAT_ID) return;
     const [act, idStr] = String(cq.data ?? "").split(":");
     const id = Number(idStr);
+    if (act === "lnews" || act === "lidea") {
+      const src = String(cq.message?.reply_to_message?.text ?? "");
+      const link = src.match(/https?:\/\/\S+/i)?.[0]?.replace(/[)\].,]+$/, "");
+      await tg("answerCallbackQuery", { callback_query_id: cq.id });
+      await tg("editMessageReplyMarkup", { chat_id: ADMIN_CHAT_ID, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } });
+      if (!link) {
+        await send("Linki bulamadım, bir kez daha gönderir misin?");
+        return;
+      }
+      if (act === "lnews") {
+        await send("⏳ Okuyorum, taslağı hazırlıyorum…" +
+          (/kids\.frontiersin\.org/i.test(link) ? " (çeviri 1-2 dakika sürebilir)" : ""));
+        await processLink(link);
+      } else {
+        const note = src.replace(link, "").trim();
+        await saveIdea(note, link, null);
+      }
+      return;
+    }
+    if (act === "iuse" || act === "idel") {
+      await handleIdeaCallback(cq, act, id);
+      return;
+    }
     if (act === "pub") {
       const { error } = await db().from("duyurular")
         .update({ is_active: true, created_at: new Date().toISOString() }).eq("id", id);
@@ -413,19 +437,149 @@ async function handleUpdate(up: Any) {
   }
 
   if (text.startsWith("/start") || text.startsWith("/yardim") || text.startsWith("/help")) {
+    await tg("setMyCommands", {
+      commands: [
+        { command: "fikirler", description: "Bekleyen içerik fikirleri" },
+        { command: "yardim", description: "Bot neler yapar?" },
+      ],
+    });
     await send(HELP);
+    return;
+  }
+
+  if (text.startsWith("/fikirler")) {
+    await listIdeas();
+    return;
+  }
+
+  // Fotoğraf / ekran görüntüsü → fikir kutusu
+  if (msg.photo?.length) {
+    const fileId = msg.photo[msg.photo.length - 1].file_id;
+    await saveIdea(String(msg.caption ?? "").trim(), null, fileId);
     return;
   }
 
   const link = text.match(/https?:\/\/\S+/i)?.[0];
   if (link) {
-    await send("⏳ Okuyorum, taslağı hazırlıyorum…" +
-      (/kids\.frontiersin\.org/i.test(link) ? " (çeviri 1-2 dakika sürebilir)" : ""));
-    await processLink(link.replace(/[)\].,]+$/, ""));
+    // Haber mi, fikir mi? Linki taşıyan mesaja yanıt olarak sor (callback linki oradan okur).
+    await tg("sendMessage", {
+      chat_id: ADMIN_CHAT_ID,
+      text: "Bu linkle ne yapayım?",
+      reply_to_message_id: msg.message_id,
+      reply_markup: {
+        inline_keyboard: [[
+          { text: "📰 Haber yap", callback_data: "lnews" },
+          { text: "💡 Fikir kutusuna at", callback_data: "lidea" },
+        ]],
+      },
+    });
     return;
   }
 
-  await send("Bir link gönder, haber taslağı hazırlayayım. Yardım için /yardim");
+  if (text) {
+    await saveIdea(text, null, null);
+    return;
+  }
+
+  await send("Bir link, fikir ya da fotoğraf gönder. Yardım için /yardim");
+}
+
+// ---------------------------------------------------------------- Fikir kutusu
+
+async function saveIdea(note: string, url: string | null, photoFileId: string | null) {
+  // Link varsa sayfa başlığını bağlam olarak al (hızlı, hata olursa geç).
+  let pageTitle = "";
+  if (url) {
+    try {
+      const res = await fetch(url, { headers: { "user-agent": UA, accept: "text/html" }, redirect: "follow", signal: AbortSignal.timeout(8000) });
+      const html = (await res.text()).slice(0, 300_000);
+      pageTitle = meta(html, "og:title") ||
+        decodeEntities((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) ?? [])[1] ?? "").trim();
+    } catch { /* geç */ }
+  }
+
+  const { data: past } = await db().from("admin_ideas")
+    .select("id,title,status").order("id", { ascending: false }).limit(300);
+  const pastList = (past ?? []).map((p: Any) => `#${p.id} ${p.title}`).join("\n");
+
+  let title = "";
+  let similar: number[] = [];
+  try {
+    const out = parseJson(await gemini(
+      `Engelsiz Club Instagram hesabı için bir içerik fikri kaydediliyor.
+Fikre en fazla 70 karakterlik, ne olduğunu anlatan Türkçe bir başlık koy.
+Sonra aşağıdaki eski fikirlerden KONU olarak aynı/çok benzer olanların numaralarını ver (yoksa boş liste). Sadece gerçekten aynı konuyu işleyenleri say.
+"Engelli çocuk" yerine "özel gereksinimli çocuk" de.
+
+Yeni fikir notu: ${note || "(not yok)"}
+${url ? `Link: ${url}\nSayfa başlığı: ${pageTitle}` : ""}
+${photoFileId ? "Bir ekran görüntüsü/fotoğraf da eklendi." : ""}
+
+Eski fikirler:
+${pastList || "(yok)"}
+
+Yalnız JSON: {"title":"...","similar":[12,34]}`,
+      400,
+      20_000,
+    ));
+    title = String(out?.title ?? "").trim();
+    similar = Array.isArray(out?.similar) ? out.similar.map(Number).filter((n: number) => Number.isFinite(n)) : [];
+  } catch (e) {
+    console.error("idea gemini", String(e));
+  }
+  if (!title) title = (note || pageTitle || (photoFileId ? "Ekran görüntüsü" : "Fikir")).split("\n")[0].slice(0, 70);
+
+  const { data, error } = await db().from("admin_ideas").insert({
+    title,
+    note,
+    url,
+    photo_file_id: photoFileId,
+  }).select("id").single();
+  if (error || !data) {
+    await send(`Fikir kaydedilemedi: ${esc(error?.message ?? "bilinmeyen hata")}`);
+    return;
+  }
+
+  let reply = `💡 <b>Kaydedildi</b> #${data.id}\n${esc(title)}`;
+  const sims = (past ?? []).filter((p: Any) => similar.includes(Number(p.id))).slice(0, 3);
+  if (sims.length) {
+    reply += `\n\n⚠️ <b>Benzer fikir var:</b>\n` + sims.map((p: Any) =>
+      `• #${p.id} ${esc(p.title)} (${p.status === "kullanildi" ? "✅ kullanıldı" : "⏳ bekliyor"})`).join("\n");
+  }
+  await send(reply, {
+    reply_markup: { inline_keyboard: [[{ text: "🗑 Vazgeç, sil", callback_data: `idel:${data.id}` }]] },
+  });
+}
+
+async function listIdeas() {
+  const { data } = await db().from("admin_ideas")
+    .select("id,title,url,created_at").eq("status", "bekliyor")
+    .order("id", { ascending: false }).limit(10);
+  if (!data?.length) {
+    await send("💡 Bekleyen fikir yok. Aklına geleni bana yaz, kaydedeyim.");
+    return;
+  }
+  const lines = data.map((d: Any) =>
+    `<b>#${d.id}</b> ${esc(d.title)}${d.url ? `\n   🔗 ${esc(d.url)}` : ""}`).join("\n\n");
+  await send(`💡 <b>Bekleyen fikirler</b> (son ${data.length})\n\n${lines}`, {
+    reply_markup: {
+      inline_keyboard: data.map((d: Any) => [
+        { text: `✅ #${d.id} kullandım`, callback_data: `iuse:${d.id}` },
+        { text: `🗑 #${d.id} sil`, callback_data: `idel:${d.id}` },
+      ]),
+    },
+  });
+}
+
+async function handleIdeaCallback(cq: Any, act: string, id: number) {
+  if (act === "iuse") {
+    const { error } = await db().from("admin_ideas")
+      .update({ status: "kullanildi", used_at: new Date().toISOString() }).eq("id", id);
+    await tg("answerCallbackQuery", { callback_query_id: cq.id, text: error ? "Hata: " + error.message : `#${id} kullanıldı ✅` });
+  } else {
+    const { error } = await db().from("admin_ideas").delete().eq("id", id);
+    await tg("answerCallbackQuery", { callback_query_id: cq.id, text: error ? "Hata: " + error.message : `#${id} silindi` });
+  }
 }
 
 // ---------------------------------------------------------------- Giriş noktası
