@@ -349,7 +349,8 @@ const HELP = `👋 <b>Engelsiz Admin</b>
 
 📰 <b>Link → haber:</b> bir haber linki ya da Frontiers for Young Minds makalesi gönder; taslağı hazırlayıp sana göstereyim.
 📜 <b>Mevzuat bekçisi:</b> her sabah Resmî Gazete ve Aile Bakanlığı'nda engelli haklarını ilgilendiren bir şey çıkarsa sana yazarım. Bir şey yoksa sessiz kalırım.
-💡 <b>Fikir kutusu:</b> aklına gelen fikri yaz ya da ekran görüntüsü at, kaydedeyim; benzeri varsa uyarırım. Linklerde "haber mi, fikir mi?" diye sorarım. Liste için /fikirler`;
+💡 <b>Fikir kutusu:</b> aklına gelen fikri yaz ya da ekran görüntüsü at, kaydedeyim; benzeri varsa uyarırım. Linklerde "haber mi, fikir mi?" diye sorarım. Liste için /fikirler
+💬 <b>Yorum asistanı:</b> yeni Instagram yorumlarına cevap taslağı getiririm; sen onaylamadan gönderilmez. Otomatik teşekkür için /otoyorum`;
 
 async function handleUpdate(up: Any) {
   if (up.callback_query) {
@@ -382,6 +383,10 @@ async function handleUpdate(up: Any) {
     }
     if (act === "stpub" || act === "stskip" || act === "stman") {
       await storyCall({ action: "callback", cq });
+      return;
+    }
+    if (act === "cmsend" || act === "cmskip") {
+      await botCall("comment-bot", { action: "callback", cq });
       return;
     }
     if (act === "pub") {
@@ -417,6 +422,25 @@ async function handleUpdate(up: Any) {
 
   const text = String(msg.text ?? "").trim();
 
+  // Yorum kartına yanıt: admin kendi cevabını yazdı → Instagram'a gönder
+  const yorumId = String(msg.reply_to_message?.text ?? "").match(/Yorum #(\d+)/)?.[1];
+  if (yorumId && text) {
+    await botCall("comment-bot", { action: "custom", id: Number(yorumId), text });
+    return;
+  }
+
+  if (text.startsWith("/otoyorum")) {
+    const on = /a[çc]/i.test(text.split(/\s+/)[1] ?? "");
+    const off = /kapa/i.test(text.split(/\s+/)[1] ?? "");
+    if (!on && !off) {
+      await send("Kullanım: <code>/otoyorum ac</code> ya da <code>/otoyorum kapat</code>\nAçıkken bilgi içermeyen teşekkür yorumlarına bot kısa bir teşekkürle kendisi cevap verir.");
+      return;
+    }
+    await botCall("comment-bot", { action: "settings", value: { auto_thanks: on } });
+    await send(on ? "💚 Otomatik teşekkür <b>açık</b>. Soru içeren yorumlar yine sana sorulur." : "Otomatik teşekkür <b>kapalı</b>. Bütün yorumlar sana sorulur.");
+    return;
+  }
+
   // Taslağa yanıt: fotoğraf veya düzeltme
   const replyId = draftIdFrom(msg.reply_to_message);
   if (replyId) {
@@ -445,6 +469,7 @@ async function handleUpdate(up: Any) {
     await tg("setMyCommands", {
       commands: [
         { command: "fikirler", description: "Bekleyen içerik fikirleri" },
+        { command: "otoyorum", description: "Teşekkür yorumlarına otomatik cevap aç/kapat" },
         { command: "yardim", description: "Bot neler yapar?" },
       ],
     });
@@ -497,15 +522,19 @@ const STORY_KEY = TOKEN
   : "";
 
 async function storyCall(body: Record<string, unknown>) {
+  await botCall("story-bot", body);
+}
+
+async function botCall(fn: string, body: Record<string, unknown>) {
   try {
-    const r = await fetch(`${SUPABASE_URL}/functions/v1/story-bot`, {
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/${fn}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-story-key": STORY_KEY },
       body: JSON.stringify(body),
     });
-    if (!r.ok) console.error("story-bot", r.status, (await r.text()).slice(0, 300));
+    if (!r.ok) console.error(fn, r.status, (await r.text()).slice(0, 300));
   } catch (e) {
-    console.error("story-bot", String(e));
+    console.error(fn, String(e));
   }
 }
 
