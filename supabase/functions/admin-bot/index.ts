@@ -380,13 +380,18 @@ async function handleUpdate(up: Any) {
       await handleIdeaCallback(cq, act, id);
       return;
     }
+    if (act === "stpub" || act === "stskip") {
+      await storyCall({ action: "callback", cq });
+      return;
+    }
     if (act === "pub") {
       const { error } = await db().from("duyurular")
         .update({ is_active: true, created_at: new Date().toISOString() }).eq("id", id);
       await tg("answerCallbackQuery", { callback_query_id: cq.id, text: error ? "Hata: " + error.message : "Yayınlandı ✅" });
       if (!error) {
         await tg("editMessageReplyMarkup", { chat_id: ADMIN_CHAT_ID, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } });
-        await send(`✅ Taslak #${id} yayında. Güncel Duyurular'da görünüyor.`);
+        await send(`✅ Taslak #${id} yayında. Güncel Duyurular'da görünüyor.\n📸 Story taslağı hazırlanıyor…`);
+        await storyCall({ action: "haber", id });
       }
     } else if (act === "del") {
       const { error } = await db().from("duyurular").delete().eq("id", id).eq("is_active", false);
@@ -482,6 +487,26 @@ async function handleUpdate(up: Any) {
   }
 
   await send("Bir link, fikir ya da fotoğraf gönder. Yardım için /yardim");
+}
+
+// ---------------------------------------------------------------- Story botu köprüsü
+
+const STORY_KEY = TOKEN
+  ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("engelsiz-story:" + TOKEN)))]
+    .map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 48)
+  : "";
+
+async function storyCall(body: Record<string, unknown>) {
+  try {
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/story-bot`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-story-key": STORY_KEY },
+      body: JSON.stringify(body),
+    });
+    if (!r.ok) console.error("story-bot", r.status, (await r.text()).slice(0, 300));
+  } catch (e) {
+    console.error("story-bot", String(e));
+  }
 }
 
 // ---------------------------------------------------------------- Fikir kutusu
