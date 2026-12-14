@@ -1,4 +1,4 @@
--- Engelsiz Admin botu — Otomatik story taslakları (Aralık 2026)
+-- Engelsiz Admin botu — Otomatik story taslakları (14 Aralık 2026'da uygulandı; cron işi: story-bot-scan)
 -- Yalnız bot (service role) erişir; RLS açık, politika yok → uygulama kullanıcıları göremez.
 -- Mevcut tablolara dokunmaz.
 
