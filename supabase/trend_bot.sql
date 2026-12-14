@@ -1,0 +1,7 @@
+-- Engelsiz Admin botu — Trend avcısı (14 Aralık 2026'da uygulandı)
+-- Yeni tablo yok; durum public.bot_state'te (trend_accounts, trend_sent, trend_ideas).
+-- Her gün 17:00 UTC (20:00 TR) çalışır. Cron işi: trend-bot-daily
+-- select cron.schedule('trend-bot-daily', '0 17 * * *', $$ select net.http_post(
+--   url := 'https://qycrkqwqrysypvqaipqn.supabase.co/functions/v1/trend-bot',
+--   headers := jsonb_build_object('content-type','application/json','x-story-key','<STORY_KEY>'),
+--   body := jsonb_build_object('action','scan'), timeout_milliseconds := 150000); $$);
