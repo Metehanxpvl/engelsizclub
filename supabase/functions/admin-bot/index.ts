@@ -350,7 +350,8 @@ const HELP = `👋 <b>Engelsiz Admin</b>
 📰 <b>Link → haber:</b> bir haber linki ya da Frontiers for Young Minds makalesi gönder; taslağı hazırlayıp sana göstereyim.
 📜 <b>Mevzuat bekçisi:</b> her sabah Resmî Gazete ve Aile Bakanlığı'nda engelli haklarını ilgilendiren bir şey çıkarsa sana yazarım. Bir şey yoksa sessiz kalırım.
 💡 <b>Fikir kutusu:</b> aklına gelen fikri yaz ya da ekran görüntüsü at, kaydedeyim; benzeri varsa uyarırım. Linklerde "haber mi, fikir mi?" diye sorarım. Liste için /fikirler
-💬 <b>Yorum asistanı:</b> yeni Instagram yorumlarına cevap taslağı getiririm; sen onaylamadan gönderilmez. Otomatik teşekkür için /otoyorum`;
+💬 <b>Yorum asistanı:</b> yeni Instagram yorumlarına cevap taslağı getiririm; sen onaylamadan gönderilmez. Otomatik teşekkür için /otoyorum
+📈 <b>Trend avcısı:</b> her akşam benzer hesaplarda patlayan gönderileri ve Engelsiz Club için uyarlama fikrini getiririm. Liste için /trend`;
 
 async function handleUpdate(up: Any) {
   if (up.callback_query) {
@@ -387,6 +388,10 @@ async function handleUpdate(up: Any) {
     }
     if (act === "cmsend" || act === "cmskip") {
       await botCall("comment-bot", { action: "callback", cq });
+      return;
+    }
+    if (act === "tridea") {
+      await botCall("trend-bot", { action: "callback", cq });
       return;
     }
     if (act === "pub") {
@@ -426,6 +431,11 @@ async function handleUpdate(up: Any) {
   const yorumId = String(msg.reply_to_message?.text ?? "").match(/Yorum #(\d+)/)?.[1];
   if (yorumId && text) {
     await botCall("comment-bot", { action: "custom", id: Number(yorumId), text });
+    return;
+  }
+
+  if (/^\/trend(ekle|sil|ler)?\b/i.test(text)) {
+    await botCall("trend-bot", { action: "command", text });
     return;
   }
 
@@ -470,6 +480,7 @@ async function handleUpdate(up: Any) {
       commands: [
         { command: "fikirler", description: "Bekleyen içerik fikirleri" },
         { command: "otoyorum", description: "Teşekkür yorumlarına otomatik cevap aç/kapat" },
+        { command: "trend", description: "Trend avcısının takip ettiği hesaplar" },
         { command: "yardim", description: "Bot neler yapar?" },
       ],
     });
