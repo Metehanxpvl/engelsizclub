@@ -116,7 +116,7 @@ export function storySvg(story: any, logoB64: string) {
   const fy = 1610;
   out.push(`<rect x="110" y="${fy - 62}" width="860" height="100" rx="50" fill="${C.green}"/>`);
   out.push(`<text x="540" y="${fy + 4}" text-anchor="middle" font-family="Poppins" font-weight="800" font-size="36" fill="#FFFFFF">${esc(story.footer || 'Detaylar Engelsiz Club uygulamasında')}</text>`);
-  out.push(`<text x="540" y="${fy + 100}" text-anchor="middle" font-family="Poppins" font-weight="600" font-size="32" fill="${C.muted}">${esc(story.footer2 || 'Profildeki linkten ücretsiz indir')}</text>`);
+  out.push(`<text x="540" y="${fy + 104}" text-anchor="middle" font-family="Poppins" font-weight="800" font-size="40" fill="${C.green}">${esc(story.footer2 || 'Ücretsiz indir: engelsizclub.com')}</text>`);
 
   out.push('</svg>');
   return out.join('');

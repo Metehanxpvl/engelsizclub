@@ -261,7 +261,7 @@ function kariyerStory(cat: Any, newKamu: Any[]) {
     subtitle: `Toplam ${fmtTr(kamuTotal)} kamu + ${fmtTr(ozelTotal)} özel sektör ilanı`,
     bullets,
     footer: "Tüm ilanlar Engelsiz Kariyer’de",
-    footer2: "Kaynak: İŞKUR • Profildeki linkten indir",
+    footer2: "Kaynak: İŞKUR • engelsizclub.com",
   };
 }
 
