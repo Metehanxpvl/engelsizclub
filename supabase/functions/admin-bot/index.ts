@@ -353,12 +353,151 @@ const HELP = `👋 <b>Engelsiz Admin</b>
 💬 <b>Yorum asistanı:</b> yeni Instagram yorumlarına cevap taslağı getiririm; sen onaylamadan gönderilmez. Otomatik teşekkür için /otoyorum
 📈 <b>Trend avcısı:</b> her akşam benzer hesaplarda patlayan gönderileri ve Engelsiz Club için uyarlama fikrini getiririm. Liste için /trend`;
 
+// ---------------------------------------------------------------- Rehber
+
+/** Alttaki kalıcı menü. */
+const MENU = {
+  keyboard: [
+    [{ text: "📖 Nasıl çalışır?" }],
+    [{ text: "💡 Fikirlerim" }, { text: "📈 Trend listesi" }],
+  ],
+  resize_keyboard: true,
+  is_persistent: true,
+};
+
+const GUIDE: Record<string, { title: string; text: string }> = {
+  haber: {
+    title: "📰 Haber yap",
+    text: `<b>📰 Link → haber</b>
+
+1. Bana bir <b>haber linki</b> gönder.
+2. "Bu linkle ne yapayım?" diye sorarım → <b>📰 Haber yap</b>'a bas.
+3. Birkaç saniye içinde <b>taslak</b> gelir. Uygulamada henüz görünmez.
+4. <b>✅ Yayınla</b> → Güncel Duyurular'a düşer.  <b>❌ Sil</b> → vazgeçersin.
+
+✏️ <b>Düzeltmek:</b> taslak mesajını <b>yanıtla</b>. İlk satır başlık, alt satırlar metin olur.
+🖼 <b>Fotoğraf eklemek:</b> taslak mesajını bir <b>fotoğrafla yanıtla</b>.
+🌍 <b>Frontiers for Young Minds</b> linki atarsan makalenin tamamını Türkçeye çeviririm (1-2 dk).
+📸 Yayınladığın her haber için story taslağı da otomatik gelir.`,
+  },
+  fikir: {
+    title: "💡 Fikir kutusu",
+    text: `<b>💡 Fikir kutusu</b>
+
+• Aklına gelen her şeyi <b>yaz</b> ya da <b>ekran görüntüsü</b> at → fikir olarak kaydederim.
+• Link atarsan sorarım → <b>💡 Fikir kutusuna at</b>.
+• Daha önce benzer bir fikir kaydettiysen ⚠️ uyarırım.
+
+📋 <b>Listeyi görmek:</b> alttaki <b>💡 Fikirlerim</b> düğmesi (ya da /fikirler)
+Her fikrin yanında: <b>✅ kullandım</b> · <b>🗑 sil</b>`,
+  },
+  story: {
+    title: "📸 Story",
+    text: `<b>📸 Otomatik story taslakları</b>
+
+Şunlar olunca sana hazır story görseli gönderirim:
+• 🏷 Yeni <b>kampanya</b> eklenince (15 dk içinde)
+• 💼 Yeni <b>kamu ilanı</b> olan günlerde (09:00)
+• 🎈 <b>Hafta sonu etkinlikleri</b> (perşembe 19:00)
+• 📰 <b>Haber yayınlayınca</b>
+
+Taslağın altındaki düğmeler:
+<b>📤 Paylaş</b> → story'ye kendim atarım (link olmadan)
+<b>📱 Linkli paylaş</b> → görseli + linki gönderirim, sen telefondan <i>Çıkartmalar → Bağlantı</i> ile paylaşırsın
+<b>❌ Atla</b> → paylaşılmaz
+
+Sen basmadan hiçbir şey paylaşılmaz.`,
+  },
+  yorum: {
+    title: "💬 Yorumlar",
+    text: `<b>💬 Yorum asistanı</b>
+
+10 dakikada bir yeni Instagram yorumlarını kart olarak getiririm. Kartta yorumun türü ve uygulamadaki bilgilerden hazırladığım <b>cevap taslağı</b> olur.
+
+<b>✅ Gönder</b> → taslağı cevap olarak gönderirim
+<b>❌ Cevaplama</b> → yorumu cevapsız bırakırım
+✏️ <b>Kendi cevabın:</b> kartı <b>yanıtla</b>, yazdığını gönderirim
+
+⚠️ Taslakta uygulamada olmayan bir rakam geçerse uyarırım.
+
+🤖 <b>Otomatik teşekkür</b> (sadece "teşekkürler 🙏" gibi bilgi içermeyen yorumlar):
+<code>/otoyorum ac</code> · <code>/otoyorum kapat</code>`,
+  },
+  trend: {
+    title: "📈 Trend",
+    text: `<b>📈 Trend avcısı</b>
+
+Her akşam <b>20:00</b>'de benzer hesaplara bakarım. Bir gönderi o hesabın ortalamasının <b>2,5 katı</b> ilgi gördüyse sana kart gönderirim: konusu, neden tuttuğu ve <b>Engelsiz Club için uyarlama fikri</b>.
+
+<b>💡 Fikir kutusuna at</b> → fikri listene eklerim.
+
+📋 <b>Takip listesi:</b> alttaki <b>📈 Trend listesi</b> düğmesi (ya da /trend)
+➕ <code>/trendekle kullaniciadi</code>
+➖ <code>/trendsil kullaniciadi</code>`,
+  },
+  mevzuat: {
+    title: "📜 Mevzuat",
+    text: `<b>📜 Mevzuat bekçisi</b>
+
+Her sabah <b>07:30</b>'da Resmî Gazete'yi ve Aile ve Sosyal Hizmetler Bakanlığı duyurularını tararım. Engelli haklarını ilgilendiren bir şey varsa yazarım:
+ne değişti · kimleri etkiler · yürürlük · uygulamada güncellenecek bölüm · içerik fikri · resmî link
+
+Bir şey yoksa mesaj atmam.
+⚠️ Rakamları paylaşmadan önce resmî metinden kontrol et.
+
+Senin bir şey yapmana gerek yok, kendiliğinden çalışır.`,
+  },
+  komut: {
+    title: "⌨️ Tüm komutlar",
+    text: `<b>⌨️ Tüm komutlar</b>
+
+/fikirler → bekleyen fikirlerin
+/trend → trend avcısının takip ettiği hesaplar
+<code>/trendekle kullaniciadi</code> → hesap ekle
+<code>/trendsil kullaniciadi</code> → hesap çıkar
+<code>/otoyorum ac</code> / <code>/otoyorum kapat</code> → teşekkür yorumlarına otomatik cevap
+/yardim → bu rehber
+
+Komut yazmana gerek yok: link, yazı ya da fotoğraf atman yeterli, gerisini ben sorarım.`,
+  },
+};
+
+const GUIDE_INTRO = `📖 <b>Engelsiz Admin nasıl çalışır?</b>
+
+Bana sadece <b>link</b>, <b>yazı</b> ya da <b>fotoğraf</b> at; ne yapacağımı sorarım. Gerisi kendiliğinden çalışır ve hiçbir şey senin onayın olmadan yayınlanmaz.
+
+Bir konuya dokun, nasıl çalıştığını anlatayım 👇`;
+
+function guideKeyboard() {
+  const k = Object.entries(GUIDE).map(([key, g]) => ({ text: g.title, callback_data: `help:${key}` }));
+  const rows: Any[] = [];
+  for (let i = 0; i < k.length; i += 2) rows.push(k.slice(i, i + 2));
+  return { inline_keyboard: rows };
+}
+
+async function sendGuide() {
+  await send(GUIDE_INTRO, { reply_markup: guideKeyboard() });
+}
+
 async function handleUpdate(up: Any) {
   if (up.callback_query) {
     const cq = up.callback_query;
     if (!ADMIN_CHAT_ID || String(cq.message?.chat?.id) !== ADMIN_CHAT_ID) return;
     const [act, idStr] = String(cq.data ?? "").split(":");
     const id = Number(idStr);
+    if (act === "help") {
+      await tg("answerCallbackQuery", { callback_query_id: cq.id });
+      const g = GUIDE[idStr];
+      await tg("editMessageText", {
+        chat_id: ADMIN_CHAT_ID,
+        message_id: cq.message.message_id,
+        parse_mode: "HTML",
+        disable_web_page_preview: true,
+        text: g ? g.text : GUIDE_INTRO,
+        reply_markup: g ? { inline_keyboard: [[{ text: "⬅️ Tüm konular", callback_data: "help:menu" }]] } : guideKeyboard(),
+      });
+      return;
+    }
     if (act === "lnews" || act === "lidea") {
       const src = String(cq.message?.reply_to_message?.text ?? "");
       const link = src.match(/https?:\/\/\S+/i)?.[0]?.replace(/[)\].,]+$/, "");
@@ -475,7 +614,20 @@ async function handleUpdate(up: Any) {
     }
   }
 
-  if (text.startsWith("/start") || text.startsWith("/yardim") || text.startsWith("/help")) {
+  if (text === "📖 Nasıl çalışır?" || text.startsWith("/yardim") || text.startsWith("/help")) {
+    await sendGuide();
+    return;
+  }
+  if (text === "💡 Fikirlerim") {
+    await listIdeas();
+    return;
+  }
+  if (text === "📈 Trend listesi") {
+    await botCall("trend-bot", { action: "command", text: "/trend" });
+    return;
+  }
+
+  if (text.startsWith("/start")) {
     await tg("setMyCommands", {
       commands: [
         { command: "fikirler", description: "Bekleyen içerik fikirleri" },
@@ -484,7 +636,8 @@ async function handleUpdate(up: Any) {
         { command: "yardim", description: "Bot neler yapar?" },
       ],
     });
-    await send(HELP);
+    await send("👋 <b>Engelsiz Admin hazır.</b>\nAlttaki menüden <b>📖 Nasıl çalışır?</b>'a basarak rehberi istediğin zaman açabilirsin.", { reply_markup: MENU });
+    await sendGuide();
     return;
   }
 
