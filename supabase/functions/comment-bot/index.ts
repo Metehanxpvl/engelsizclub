@@ -333,8 +333,11 @@ Deno.serve(async (req) => {
     if (body.action === "custom") {
       const id = Number(body.id);
       try {
-        await sendReply(id, String(body.text ?? ""));
-        await tg("sendMessage", { chat_id: ADMIN_CHAT_ID, text: `✅ Yorum #${id} senin cevabınla cevaplandı.` });
+        const r = await sendReply(id, String(body.text ?? ""));
+        await tg("sendMessage", {
+          chat_id: ADMIN_CHAT_ID,
+          text: (r as Any).already ? `ℹ️ Yorum #${id} zaten cevaplanmış.` : `✅ Yorum #${id} senin cevabınla cevaplandı.`,
+        });
       } catch (e) {
         await tg("sendMessage", { chat_id: ADMIN_CHAT_ID, text: `⚠️ Yorum #${id} gönderilemedi: ${String(e).slice(0, 300)}` });
       }
