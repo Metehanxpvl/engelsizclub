@@ -646,26 +646,46 @@ class _HaberMansetiState extends State<_HaberManseti> {
   DateTime? _manualCooldownUntil;
   int _lastSlideCount = 0;
 
-  List<_MansetEntry> get _slides => [
-        for (final h in widget.heroSlides) _MansetEntry.hero(h),
-        for (final n in widget.newsItems) _MansetEntry.news(n),
-      ];
-
   List<DuyuruItem> _itemsForPortal(String id) => [
         for (final n in widget.feedItems)
           if (newsMatchesPortal(n, mainId: id)) n,
       ];
 
-  void _openPortal(String id) {
-    setState(() => _portalMain = id);
-    final items = _itemsForPortal(id);
-    if (items.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: L10nText('Bu kategoride haber yok')),
-      );
-      return;
+  List<DuyuruItem> get _filteredNews => [
+        for (final n in widget.newsItems)
+          if (newsMatchesPortal(n, mainId: _portalMain)) n,
+      ];
+
+  List<_MansetEntry> get _slides {
+    final heroes = _portalMain == kNewsMainTumu
+        ? widget.heroSlides
+        : const <HomeHeroSlide>[];
+    return [
+      for (final h in heroes) _MansetEntry.hero(h),
+      for (final n in _filteredNews) _MansetEntry.news(n),
+    ];
+  }
+
+  void _selectPortal(String id) {
+    if (id == _portalMain) return;
+    setState(() {
+      _portalMain = id;
+      _page = 0;
+    });
+    if (_pageController.hasClients) {
+      _pageController.jumpToPage(0);
     }
-    widget.onOpenNews(items.first, items);
+    _restartAutoTimer();
+  }
+
+  String _chromeDate(List<_MansetEntry> slides) {
+    if (slides.isEmpty) return '';
+    final i = _page.clamp(0, slides.length - 1);
+    final entry = slides[i];
+    final news = entry.news;
+    if (news == null) return '';
+    final dt = news.publishAt ?? news.createdAt;
+    return 'Duyuru · ${_mansetDateLabel(dt)}';
   }
 
   @override
@@ -802,7 +822,7 @@ class _HaberMansetiState extends State<_HaberManseti> {
     final title = item.title.trim().isEmpty ? 'Duyuru' : item.title;
     final dt = item.publishAt ?? item.createdAt;
     final dateLabel = _mansetDateLabel(dt);
-    final unseen = !widget.seenIds.contains(item.id);
+    final unseen = item.id > 0 && !widget.seenIds.contains(item.id);
     final semantics =
         'Duyuru: $title, $dateLabel${unseen ? ', yeni' : ''}';
 
@@ -810,7 +830,7 @@ class _HaberMansetiState extends State<_HaberManseti> {
       button: true,
       label: semantics,
       child: GestureDetector(
-        onTap: () => widget.onOpenNews(item, widget.feedItems),
+        onTap: () => widget.onOpenNews(item, _itemsForPortal(_portalMain)),
         onLongPress: widget.onEditNews == null
             ? null
             : () {
@@ -861,8 +881,8 @@ class _HaberMansetiState extends State<_HaberManseti> {
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: MetoColors.primary,
-                    borderRadius: BorderRadius.circular(6),
+                    color: const Color(0xFF15573E),
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     'Yeni',
@@ -877,32 +897,17 @@ class _HaberMansetiState extends State<_HaberManseti> {
             Positioned(
               left: 16,
               right: 16,
-              bottom: 34,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.nunito(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      height: 1.25,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Duyuru · $dateLabel',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.nunito(
-                      color: Colors.white.withValues(alpha: 0.9),
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
+              bottom: 58,
+              child: Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.nunito(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  height: 1.2,
+                ),
               ),
             ),
           ],
@@ -930,10 +935,12 @@ class _HaberMansetiState extends State<_HaberManseti> {
       _page = slides.length - 1;
     }
 
-    final notices = widget.feedItems.take(4).toList();
+    final filteredFeed = _itemsForPortal(_portalMain);
+    final notices = filteredFeed.take(6).toList();
     final ticker = [
-      for (final n in widget.newsItems.take(8)) n.title,
+      for (final n in filteredFeed.take(8)) n.title,
     ];
+    final chromeDate = _chromeDate(slides);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -941,18 +948,16 @@ class _HaberMansetiState extends State<_HaberManseti> {
         NewsTickerStrip(titles: ticker),
         NewsCategoryBar(
           mainId: _portalMain,
-          onSelect: _openPortal,
+          onSelect: _selectPortal,
         ),
+        if (slides.isNotEmpty)
         SizedBox(
           height: 240,
           width: double.infinity,
           child: Stack(
             fit: StackFit.expand,
             children: [
-              if (slides.isEmpty)
-                const ColoredBox(color: Color(0xFF15573E))
-              else
-                PageView.builder(
+              PageView.builder(
                   controller: _pageController,
                   onPageChanged: _onPageChanged,
                   itemCount: slides.length,
@@ -995,46 +1000,58 @@ class _HaberMansetiState extends State<_HaberManseti> {
                   ),
                 ),
               Positioned(
-                left: 12,
-                bottom: 8,
-                child: Material(
-                  color: Colors.black54,
-                  shape: const CircleBorder(),
-                  child: IconButton(
-                    tooltip: _paused ? 'Oynat' : 'Duraklat',
-                    onPressed: _togglePause,
-                    icon: Icon(
-                      _paused ? Icons.play_arrow : Icons.pause,
-                      color: Colors.white,
-                      size: 22,
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                right: 12,
-                bottom: 10,
-                child: Material(
-                  color: const Color(0x99000000),
-                  borderRadius: BorderRadius.circular(12),
-                  child: InkWell(
-                    onTap: widget.onOpenAll,
-                    borderRadius: BorderRadius.circular(12),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
+                left: 8,
+                right: 8,
+                bottom: 4,
+                child: Row(
+                  children: [
+                    Expanded(
                       child: Text(
-                        'Tümünü gör →',
+                        chromeDate,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.nunito(
                           color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
-                  ),
+                    IconButton(
+                      tooltip: _paused ? 'Oynat' : 'Duraklat',
+                      onPressed: _togglePause,
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                      icon: Icon(
+                        _paused ? Icons.play_arrow : Icons.pause,
+                        color: Colors.white,
+                        size: 22,
+                      ),
+                    ),
+                    Material(
+                      color: const Color(0x99000000),
+                      borderRadius: BorderRadius.circular(12),
+                      child: InkWell(
+                        onTap: widget.onOpenAll,
+                        borderRadius: BorderRadius.circular(12),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          child: Text(
+                            'Tümünü gör →',
+                            style: GoogleFonts.nunito(
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -1064,24 +1081,34 @@ class _HaberMansetiState extends State<_HaberManseti> {
               ),
             ),
           ),
-        if (notices.isEmpty && slides.isEmpty)
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 4, 16, 12),
-            child: L10nText(
-              'Şu an görüntülenecek duyuru yok.',
-              style: TextStyle(
-                color: Color(0xFF15573E),
-                fontWeight: FontWeight.w700,
-              ),
+        ColoredBox(
+          color: const Color(0xFFF4F9F6),
+          child: Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 8),
+            child: Column(
+              children: [
+                if (notices.isEmpty && slides.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(16, 4, 16, 12),
+                    child: L10nText(
+                      'Bu kategoride haber yok',
+                      style: TextStyle(
+                        color: Color(0xFF15573E),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  )
+                else
+                  for (final n in notices)
+                    NewsNoticeRow(
+                      item: n,
+                      unseen: n.id > 0 && !widget.seenIds.contains(n.id),
+                      onTap: () => widget.onOpenNews(n, filteredFeed),
+                    ),
+              ],
             ),
-          )
-        else
-          for (final n in notices)
-            NewsNoticeRow(
-              item: n,
-              unseen: n.id > 0 && !widget.seenIds.contains(n.id),
-              onTap: () => widget.onOpenNews(n, widget.feedItems),
-            ),
+          ),
+        ),
       ],
     );
   }

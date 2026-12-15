@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -30,9 +32,9 @@ class NewsPortalCategory {
 }
 
 const kNewsPortalCategories = <NewsPortalCategory>[
-  NewsPortalCategory('gundem', 'Gündem', Icons.newspaper_outlined),
-  NewsPortalCategory('haklar', 'Haklar & Mevzuat', Icons.gavel_outlined),
-  NewsPortalCategory('saglik', 'Sağlık', Icons.medical_services_outlined),
+  NewsPortalCategory('gundem', 'Gündem', Icons.newspaper_rounded),
+  NewsPortalCategory('haklar', 'Haklar & Mevzuat', Icons.balance_rounded),
+  NewsPortalCategory('saglik', 'Sağlık', Icons.medical_services_rounded),
   NewsPortalCategory('teknoloji', 'Teknoloji', Icons.accessibility_new_outlined),
   NewsPortalCategory('egitim', 'Eğitim', Icons.school_outlined),
   NewsPortalCategory('istihdam', 'İstihdam', Icons.work_outline),
@@ -109,54 +111,83 @@ bool newsMatchesPortal(
   return portalMainIdOf(item.category) == mainId;
 }
 
-/// İnce, tek satır, yatay kaydırılan güncel başlık şeridi. Liste boşsa gizlenir.
-class NewsTickerStrip extends StatelessWidget {
+/// İnce, tek satır, kendiliğinden kayan güncel başlık şeridi. Liste boşsa gizlenir.
+class NewsTickerStrip extends StatefulWidget {
   const NewsTickerStrip({super.key, required this.titles});
 
   final List<String> titles;
 
   @override
+  State<NewsTickerStrip> createState() => _NewsTickerStripState();
+}
+
+class _NewsTickerStripState extends State<NewsTickerStrip> {
+  final _scroll = ScrollController();
+  Timer? _timer;
+  bool _reduced = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    if (reduce == _reduced && _timer != null) return;
+    _reduced = reduce;
+    _timer?.cancel();
+    _timer = null;
+    if (_reduced) return;
+    _timer = Timer.periodic(const Duration(milliseconds: 32), (_) => _step());
+  }
+
+  void _step() {
+    if (!mounted || !_scroll.hasClients) return;
+    final max = _scroll.position.maxScrollExtent;
+    if (max <= 0) return;
+    final next = _scroll.offset + 0.7;
+    _scroll.jumpTo(next >= max ? 0 : next);
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final lines = [
-      for (final t in titles)
+      for (final t in widget.titles)
         if (t.trim().isNotEmpty) t.trim(),
     ];
     if (lines.isEmpty) return const SizedBox.shrink();
+    final once = lines.join('   •   ');
+    final text = '$once      $once      ';
     return ColoredBox(
       color: _mintDeep,
       child: SizedBox(
-        height: 36,
-        child: ListView.separated(
+        height: 34,
+        child: SingleChildScrollView(
+          controller: _scroll,
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          itemCount: lines.length,
-          separatorBuilder: (_, __) => Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Center(
-              child: Container(
-                width: 4,
-                height: 4,
-                decoration: const BoxDecoration(
+          physics: _reduced
+              ? const BouncingScrollPhysics()
+              : const NeverScrollableScrollPhysics(),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text(
+                text,
+                maxLines: 1,
+                softWrap: false,
+                style: GoogleFonts.nunito(
                   color: _green,
-                  shape: BoxShape.circle,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ),
           ),
-          itemBuilder: (context, i) {
-            return Center(
-              child: Text(
-                lines[i],
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.nunito(
-                  color: _green,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            );
-          },
         ),
       ),
     );
@@ -176,11 +207,11 @@ class NewsCategoryBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = <NewsPortalCategory>[
-      const NewsPortalCategory(kNewsMainTumu, 'Tümü', Icons.apps_outlined),
+      const NewsPortalCategory(kNewsMainTumu, 'Tümü', Icons.grid_view_rounded),
       const NewsPortalCategory(
         kNewsMainSon,
         'Son Dakika',
-        Icons.bolt_outlined,
+        Icons.bolt_rounded,
       ),
       ...kNewsPortalCategories,
     ];
@@ -236,54 +267,54 @@ class _CircleCat extends StatelessWidget {
             width: 76,
             child: Column(
               children: [
-                Container(
+                SizedBox(
                   width: 48,
                   height: 48,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: selected ? _green : Colors.white,
-                    border: Border.all(
-                      color: selected ? _green : _mintDeep,
-                      width: selected ? 2 : 1,
-                    ),
-                  ),
-                  child: Icon(
-                    item.icon,
-                    size: 22,
-                    color: selected ? Colors.white : _green,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white,
+                          border: Border.all(
+                            color: selected
+                                ? _green
+                                : const Color(0xFFD5DDD8),
+                            width: selected ? 2 : 1,
+                          ),
+                        ),
+                        child: Icon(item.icon, size: 22, color: _green),
+                      ),
+                      if (live)
+                        const Positioned(
+                          top: 2,
+                          right: 2,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: _live,
+                              shape: BoxShape.circle,
+                            ),
+                            child: SizedBox(width: 8, height: 8),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 4),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (live) ...[
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: const BoxDecoration(
-                          color: _live,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 3),
-                    ],
-                    Flexible(
-                      child: L10nText(
-                        item.label,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.nunito(
-                          color: _green,
-                          fontSize: 11,
-                          height: 1.1,
-                          fontWeight:
-                              selected ? FontWeight.w800 : FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
+                L10nText(
+                  item.label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.nunito(
+                    color: _green,
+                    fontSize: 11,
+                    height: 1.1,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
+                  ),
                 ),
               ],
             ),
@@ -350,11 +381,12 @@ class NewsNoticeRow extends StatelessWidget {
                         children: [
                           Text(
                             title,
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.nunito(
-                              color: _green,
+                              color: const Color(0xFF1C2B24),
                               fontSize: 14,
+                              height: 1.2,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
@@ -365,7 +397,7 @@ class NewsNoticeRow extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.nunito(
-                                color: _green.withValues(alpha: 0.72),
+                                color: const Color(0xFF8A948E),
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -374,27 +406,7 @@ class NewsNoticeRow extends StatelessWidget {
                         ],
                       ),
                     ),
-                    if (unseen) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        width: 22,
-                        height: 22,
-                        alignment: Alignment.center,
-                        decoration: const BoxDecoration(
-                          color: _live,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Text(
-                          '1',
-                          style: GoogleFonts.nunito(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ],
-                    const Icon(Icons.chevron_right, color: _green, size: 22),
+                    const Icon(Icons.chevron_right, color: Color(0xFF8A948E), size: 20),
                   ],
                 ),
               ),
