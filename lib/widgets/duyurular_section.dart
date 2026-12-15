@@ -640,7 +640,6 @@ class _HaberMansetiState extends State<_HaberManseti> {
   late final PageController _pageController;
   Timer? _autoTimer;
   int _page = 0;
-  String _portalMain = kNewsMainTumu;
   bool _paused = false;
   bool _autoAnimating = false;
   DateTime? _manualCooldownUntil;
@@ -651,31 +650,31 @@ class _HaberMansetiState extends State<_HaberManseti> {
           if (newsMatchesPortal(n, mainId: id)) n,
       ];
 
-  List<DuyuruItem> get _filteredNews => [
-        for (final n in widget.newsItems)
-          if (newsMatchesPortal(n, mainId: _portalMain)) n,
+  List<_MansetEntry> get _slides => [
+        for (final h in widget.heroSlides) _MansetEntry.hero(h),
+        for (final n in widget.newsItems) _MansetEntry.news(n),
       ];
 
-  List<_MansetEntry> get _slides {
-    final heroes = _portalMain == kNewsMainTumu
-        ? widget.heroSlides
-        : const <HomeHeroSlide>[];
-    return [
-      for (final h in heroes) _MansetEntry.hero(h),
-      for (final n in _filteredNews) _MansetEntry.news(n),
-    ];
-  }
-
-  void _selectPortal(String id) {
-    if (id == _portalMain) return;
-    setState(() {
-      _portalMain = id;
-      _page = 0;
-    });
-    if (_pageController.hasClients) {
-      _pageController.jumpToPage(0);
+  void _openRing(String id) {
+    if (id == kNewsMainTumu) return;
+    final items = _itemsForPortal(id);
+    if (items.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          duration: Duration(seconds: 2),
+          content: L10nText('Bu kategoride haber yok'),
+        ),
+      );
+      return;
     }
-    _restartAutoTimer();
+    var start = items.first;
+    for (final n in items) {
+      if (!(n.id > 0 && widget.seenIds.contains(n.id))) {
+        start = n;
+        break;
+      }
+    }
+    widget.onOpenNews(start, items);
   }
 
   String _chromeDate(List<_MansetEntry> slides) {
@@ -830,7 +829,7 @@ class _HaberMansetiState extends State<_HaberManseti> {
       button: true,
       label: semantics,
       child: GestureDetector(
-        onTap: () => widget.onOpenNews(item, _itemsForPortal(_portalMain)),
+        onTap: () => widget.onOpenNews(item, _itemsForPortal(kNewsMainTumu)),
         onLongPress: widget.onEditNews == null
             ? null
             : () {
@@ -935,20 +934,22 @@ class _HaberMansetiState extends State<_HaberManseti> {
       _page = slides.length - 1;
     }
 
-    final filteredFeed = _itemsForPortal(_portalMain);
-    final notices = filteredFeed.take(6).toList();
-    final ticker = [
-      for (final n in filteredFeed.take(8)) n.title,
-    ];
     final chromeDate = _chromeDate(slides);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        NewsTickerStrip(titles: ticker),
         NewsCategoryBar(
-          mainId: _portalMain,
-          onSelect: _selectPortal,
+          itemsForPortal: _itemsForPortal,
+          seenIds: widget.seenIds,
+          onOpenCategory: _openRing,
+          imageBuilder: (source, fallback) => _DuyuruImage(
+            source: source,
+            width: 58,
+            height: 58,
+            fit: BoxFit.cover,
+            fallback: fallback,
+          ),
         ),
         if (slides.isNotEmpty)
         SizedBox(
@@ -1081,34 +1082,17 @@ class _HaberMansetiState extends State<_HaberManseti> {
               ),
             ),
           ),
-        ColoredBox(
-          color: const Color(0xFFF4F9F6),
-          child: Padding(
-            padding: const EdgeInsets.only(top: 8, bottom: 8),
-            child: Column(
-              children: [
-                if (notices.isEmpty && slides.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(16, 4, 16, 12),
-                    child: L10nText(
-                      'Bu kategoride haber yok',
-                      style: TextStyle(
-                        color: Color(0xFF15573E),
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  )
-                else
-                  for (final n in notices)
-                    NewsNoticeRow(
-                      item: n,
-                      unseen: n.id > 0 && !widget.seenIds.contains(n.id),
-                      onTap: () => widget.onOpenNews(n, filteredFeed),
-                    ),
-              ],
+        if (slides.isEmpty)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: L10nText(
+              'Bu kategoride haber yok',
+              style: TextStyle(
+                color: Color(0xFF15573E),
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -1428,17 +1412,21 @@ class _DuyuruImage extends StatelessWidget {
     this.width,
     this.height,
     this.fit = BoxFit.cover,
+    this.fallback,
   });
 
   final String source;
   final double? width;
   final double? height;
   final BoxFit fit;
+  final Widget? fallback;
 
   @override
   Widget build(BuildContext context) {
     final src = source.trim();
-    Widget fallback() => ColoredBox(
+    Widget fallbackBox() =>
+        fallback ??
+        ColoredBox(
           color: MetoColors.muted,
           child: SizedBox(
             width: width,
@@ -1450,7 +1438,7 @@ class _DuyuruImage extends StatelessWidget {
           ),
         );
 
-    if (src.isEmpty) return fallback();
+    if (src.isEmpty) return fallbackBox();
 
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final cacheW = width != null ? (width! * dpr).round() : null;
@@ -1459,7 +1447,7 @@ class _DuyuruImage extends StatelessWidget {
     Widget image;
     if (src.startsWith('data:image')) {
       final bytes = _cachedDataImageBytes(src);
-      if (bytes == null) return fallback();
+      if (bytes == null) return fallbackBox();
       image = Image.memory(
         bytes,
         width: width,
@@ -1469,7 +1457,7 @@ class _DuyuruImage extends StatelessWidget {
         filterQuality: FilterQuality.medium,
         cacheWidth: cacheW,
         cacheHeight: cacheH,
-        errorBuilder: (_, __, ___) => fallback(),
+        errorBuilder: (context, error, stack) => fallbackBox(),
       );
     } else if (src.startsWith('http://') || src.startsWith('https://')) {
       image = Image.network(
@@ -1481,14 +1469,16 @@ class _DuyuruImage extends StatelessWidget {
         filterQuality: FilterQuality.medium,
         cacheWidth: cacheW,
         cacheHeight: cacheH,
+        webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
         frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
           if (wasSynchronouslyLoaded || frame != null) return child;
+          if (fallback != null) return fallback!;
           return ColoredBox(
             color: MetoColors.muted,
             child: SizedBox(width: width, height: height),
           );
         },
-        errorBuilder: (_, __, ___) => fallback(),
+        errorBuilder: (context, error, stack) => fallbackBox(),
       );
     } else {
       image = Image.asset(
@@ -1497,7 +1487,7 @@ class _DuyuruImage extends StatelessWidget {
         height: height,
         fit: fit,
         gaplessPlayback: true,
-        errorBuilder: (_, __, ___) => fallback(),
+        errorBuilder: (context, error, stack) => fallbackBox(),
       );
     }
 

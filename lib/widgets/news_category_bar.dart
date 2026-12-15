@@ -1,4 +1,4 @@
-import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -11,7 +11,6 @@ const kNewsMainSon = 'son_dakika';
 
 const _green = Color(0xFF15573E);
 const _mint = Color(0xFFF4F9F6);
-const _mintDeep = Color(0xFFE6F0EC);
 const _live = Color(0xFFE11D48);
 
 const _legacyMain = <String, String>{
@@ -111,125 +110,153 @@ bool newsMatchesPortal(
   return portalMainIdOf(item.category) == mainId;
 }
 
-/// İnce, tek satır, kendiliğinden kayan güncel başlık şeridi. Liste boşsa gizlenir.
-class NewsTickerStrip extends StatefulWidget {
-  const NewsTickerStrip({super.key, required this.titles});
+const _ringOuter = 70.0;
+const _ringStroke = 3.0;
+const _ringGap = 0.35;
+const _ringMax = 12;
+const _readRing = Color(0xFFC5CDC8);
+const _emptyRing = Color(0xFFD5DDD8);
 
-  final List<String> titles;
+const _ringColors = <String, Color>{
+  kNewsMainTumu: Color(0xFF15573E),
+  kNewsMainSon: Color(0xFFE53935),
+  'gundem': Color(0xFFF57C00),
+  'haklar': Color(0xFF1E88E5),
+  'saglik': Color(0xFF00897B),
+  'teknoloji': Color(0xFF5E35B1),
+  'egitim': Color(0xFF43A047),
+  'istihdam': Color(0xFF6D4C41),
+  'sosyal': Color(0xFFD81B60),
+  'kultur': Color(0xFF8E24AA),
+  'yasam': Color(0xFF00ACC1),
+};
 
-  @override
-  State<NewsTickerStrip> createState() => _NewsTickerStripState();
+typedef NewsCoverBuilder = Widget Function(String source, Widget fallback);
+
+Color newsRingColor(String id) => _ringColors[id] ?? _green;
+
+bool newsHasCoverPhoto(DuyuruItem item) => _coverUrlOf(item) != null;
+
+/// Kategorideki en güncel görselli haber. Yoksa null.
+String? newsCategoryCoverUrl(Iterable<DuyuruItem> items) {
+  DuyuruItem? best;
+  DateTime? bestAt;
+  for (final item in items) {
+    if (_coverUrlOf(item) == null) continue;
+    final at = item.publishAt ?? item.createdAt;
+    if (best == null || at.isAfter(bestAt!)) {
+      best = item;
+      bestAt = at;
+    }
+  }
+  if (best == null) return null;
+  return _coverUrlOf(best);
 }
 
-class _NewsTickerStripState extends State<NewsTickerStrip> {
-  final _scroll = ScrollController();
-  Timer? _timer;
-  bool _reduced = false;
+/// Yeniden eskiye, en fazla 12. true = okunmuş (halkada gri).
+List<bool> newsRingReadFlags(Iterable<DuyuruItem> items, Set<int> seenIds) {
+  final sorted = [
+    for (final item in items) item,
+  ]..sort((a, b) {
+      final cmp = (b.publishAt ?? b.createdAt).compareTo(a.publishAt ?? a.createdAt);
+      if (cmp != 0) return cmp;
+      return b.id.compareTo(a.id);
+    });
+  return [
+    for (final item in sorted.take(_ringMax))
+      item.id > 0 && seenIds.contains(item.id),
+  ];
+}
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final reduce = MediaQuery.disableAnimationsOf(context);
-    if (reduce == _reduced && _timer != null) return;
-    _reduced = reduce;
-    _timer?.cancel();
-    _timer = null;
-    if (_reduced) return;
-    _timer = Timer.periodic(const Duration(milliseconds: 32), (_) => _step());
+int newsUnreadCount(Iterable<DuyuruItem> items, Set<int> seenIds) {
+  var n = 0;
+  for (final item in items) {
+    if (!(item.id > 0 && seenIds.contains(item.id))) n++;
   }
+  return n;
+}
 
-  void _step() {
-    if (!mounted || !_scroll.hasClients) return;
-    final max = _scroll.position.maxScrollExtent;
-    if (max <= 0) return;
-    final next = _scroll.offset + 0.7;
-    _scroll.jumpTo(next >= max ? 0 : next);
-  }
+String newsRingSemantics({
+  required String label,
+  required int unread,
+  required bool selected,
+}) {
+  final count = unread <= 0
+      ? '$label, okunmamış haber yok'
+      : '$label, $unread okunmamış haber';
+  return selected ? '$count, seçili' : count;
+}
 
-  @override
-  void dispose() {
-    _timer?.cancel();
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final lines = [
-      for (final t in widget.titles)
-        if (t.trim().isNotEmpty) t.trim(),
-    ];
-    if (lines.isEmpty) return const SizedBox.shrink();
-    final once = lines.join('   •   ');
-    final text = '$once      $once      ';
-    return ColoredBox(
-      color: _mintDeep,
-      child: SizedBox(
-        height: 34,
-        child: SingleChildScrollView(
-          controller: _scroll,
-          scrollDirection: Axis.horizontal,
-          physics: _reduced
-              ? const BouncingScrollPhysics()
-              : const NeverScrollableScrollPhysics(),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text(
-                text,
-                maxLines: 1,
-                softWrap: false,
-                style: GoogleFonts.nunito(
-                  color: _green,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+String? _coverUrlOf(DuyuruItem item) {
+  if (item.isInstagramEmbed) return null;
+  final src = item.imageUrl.trim();
+  if (src.isEmpty) return null;
+  if (src.startsWith('data:image')) return src;
+  if (src.startsWith('http://') || src.startsWith('https://')) return src;
+  if (src.startsWith('assets/')) return src;
+  return null;
 }
 
 class NewsCategoryBar extends StatelessWidget {
   const NewsCategoryBar({
     super.key,
-    required this.mainId,
-    required this.onSelect,
+    required this.itemsForPortal,
+    required this.seenIds,
+    required this.onOpenCategory,
+    required this.imageBuilder,
   });
 
-  final String mainId;
-  final ValueChanged<String> onSelect;
+  final List<DuyuruItem> Function(String id) itemsForPortal;
+  final Set<int> seenIds;
+  final ValueChanged<String> onOpenCategory;
+  final NewsCoverBuilder imageBuilder;
+
+  static const _items = <NewsPortalCategory>[
+    NewsPortalCategory(kNewsMainTumu, 'Tümü', Icons.grid_view_rounded),
+    NewsPortalCategory(kNewsMainSon, 'Son Dakika', Icons.bolt_rounded),
+    ...kNewsPortalCategories,
+  ];
+
+  List<DuyuruItem> _for(String id) => itemsForPortal(id);
 
   @override
   Widget build(BuildContext context) {
-    final items = <NewsPortalCategory>[
-      const NewsPortalCategory(kNewsMainTumu, 'Tümü', Icons.grid_view_rounded),
-      const NewsPortalCategory(
-        kNewsMainSon,
-        'Son Dakika',
-        Icons.bolt_rounded,
-      ),
-      ...kNewsPortalCategories,
-    ];
     return ColoredBox(
       color: _mint,
       child: SizedBox(
-        height: 92,
-        child: ListView.builder(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          itemCount: items.length,
-          itemBuilder: (context, i) {
-            final item = items[i];
-            return _CircleCat(
-              item: item,
-              selected: mainId == item.id,
-              live: item.id == kNewsMainSon,
-              onTap: () => onSelect(item.id),
+        height: 126,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            const leftPad = 8.0;
+            const minSlot = 74.0;
+            final raw = constraints.maxWidth;
+            final track = raw.isFinite ? math.max(minSlot, raw - leftPad) : minSlot;
+            final count = _items.length;
+            final full = (track / minSlot).floor();
+            final itemExtent = (full <= 1 || full >= count)
+                ? minSlot
+                : track / (full - 0.5);
+            return ListView.builder(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(leftPad, 4, 0, 4),
+              itemExtent: itemExtent,
+              itemCount: count,
+              itemBuilder: (context, i) {
+                final item = _items[i];
+                final matched = _for(item.id);
+                final showPhoto = item.id != kNewsMainTumu;
+                return _StoryRingCat(
+                  key: ValueKey('news-ring-${item.id}'),
+                  item: item,
+                  live: item.id == kNewsMainSon,
+                  coverUrl: showPhoto ? newsCategoryCoverUrl(matched) : null,
+                  readFlags: newsRingReadFlags(matched, seenIds),
+                  unread: newsUnreadCount(matched, seenIds),
+                  slotWidth: itemExtent,
+                  imageBuilder: imageBuilder,
+                  onTap: () => onOpenCategory(item.id),
+                );
+              },
             );
           },
         ),
@@ -238,55 +265,80 @@ class NewsCategoryBar extends StatelessWidget {
   }
 }
 
-class _CircleCat extends StatelessWidget {
-  const _CircleCat({
+class _StoryRingCat extends StatelessWidget {
+  const _StoryRingCat({
+    super.key,
     required this.item,
-    required this.selected,
     required this.live,
+    required this.coverUrl,
+    required this.readFlags,
+    required this.unread,
+    required this.slotWidth,
+    required this.imageBuilder,
     required this.onTap,
   });
 
   final NewsPortalCategory item;
-  final bool selected;
   final bool live;
+  final String? coverUrl;
+  final List<bool> readFlags;
+  final int unread;
+  final double slotWidth;
+  final NewsCoverBuilder imageBuilder;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final label = selected ? '${item.label}, seçili' : item.label;
+    final spoken = newsRingSemantics(
+      label: item.label,
+      unread: unread,
+      selected: false,
+    );
+    final icon = ColoredBox(
+      color: Colors.white,
+      child: Center(
+        child: Icon(item.icon, size: 26, color: _green),
+      ),
+    );
+    final photo = coverUrl == null ? icon : imageBuilder(coverUrl!, icon);
     return Semantics(
       button: true,
-      selected: selected,
-      label: 'Kategori: $label',
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
+      label: spoken,
+      child: ExcludeSemantics(
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(16),
           child: SizedBox(
-            width: 76,
+            width: slotWidth,
+            height: 118,
             child: Column(
               children: [
                 SizedBox(
-                  width: 48,
-                  height: 48,
+                  width: _ringOuter,
+                  height: _ringOuter,
                   child: Stack(
-                    clipBehavior: Clip.none,
+                    alignment: Alignment.center,
                     children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.white,
-                          border: Border.all(
-                            color: selected
-                                ? _green
-                                : const Color(0xFFD5DDD8),
-                            width: selected ? 2 : 1,
-                          ),
+                      CustomPaint(
+                        size: const Size.square(_ringOuter),
+                        painter: _StoryRingPainter(
+                          readFlags: readFlags,
+                          color: newsRingColor(item.id),
                         ),
-                        child: Icon(item.icon, size: 22, color: _green),
+                      ),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                        ),
+                        child: SizedBox(width: 64, height: 64),
+                      ),
+                      ClipOval(
+                        child: SizedBox(
+                          width: 58,
+                          height: 58,
+                          child: photo,
+                        ),
                       ),
                       if (live)
                         const Positioned(
@@ -304,16 +356,23 @@ class _CircleCat extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 4),
-                L10nText(
-                  item.label,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.nunito(
-                    color: _green,
-                    fontSize: 11,
-                    height: 1.1,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: ClipRect(
+                      child: L10nText(
+                        item.label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.nunito(
+                          color: _green,
+                          fontSize: 12,
+                          height: 1.15,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -325,95 +384,57 @@ class _CircleCat extends StatelessWidget {
   }
 }
 
-class NewsNoticeRow extends StatelessWidget {
-  const NewsNoticeRow({
-    super.key,
-    required this.item,
-    required this.unseen,
-    required this.onTap,
+class _StoryRingPainter extends CustomPainter {
+  const _StoryRingPainter({
+    required this.readFlags,
+    required this.color,
   });
 
-  final DuyuruItem item;
-  final bool unseen;
-  final VoidCallback onTap;
+  final List<bool> readFlags;
+  final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    final title = item.title.trim().isEmpty ? 'Duyuru' : item.title.trim();
-    final summary = item.body.trim();
-    final label = unseen ? 'Duyuru: $title, yeni' : 'Duyuru: $title';
-    return Semantics(
-      button: true,
-      label: label,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        child: Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(14),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 64),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                child: Row(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        width: 48,
-                        height: 48,
-                        color: _mintDeep,
-                        alignment: Alignment.center,
-                        child: Icon(
-                          newsPortalIcon(item.category),
-                          color: _green,
-                          size: 22,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.nunito(
-                              color: const Color(0xFF1C2B24),
-                              fontSize: 14,
-                              height: 1.2,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          if (summary.isNotEmpty) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              summary,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.nunito(
-                                color: const Color(0xFF8A948E),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    const Icon(Icons.chevron_right, color: Color(0xFF8A948E), size: 20),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (size.shortestSide - _ringStroke) / 2;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = _ringStroke
+      ..strokeCap = StrokeCap.round;
+
+    final n = readFlags.length;
+    if (n <= 0) {
+      paint
+        ..strokeWidth = 2
+        ..color = _emptyRing;
+      canvas.drawCircle(center, radius, paint);
+      return;
+    }
+    if (n == 1) {
+      canvas.drawCircle(
+        center,
+        radius,
+        paint..color = readFlags[0] ? _readRing : color,
+      );
+      return;
+    }
+    final sweep = (math.pi * 2 - n * _ringGap) / n;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    var start = -math.pi / 2;
+    for (var i = 0; i < n; i++) {
+      paint.color = readFlags[i] ? _readRing : color;
+      canvas.drawArc(rect, start, sweep, false, paint);
+      start += sweep + _ringGap;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _StoryRingPainter oldDelegate) {
+    if (oldDelegate.color != color) return true;
+    if (oldDelegate.readFlags.length != readFlags.length) return true;
+    for (var i = 0; i < readFlags.length; i++) {
+      if (oldDelegate.readFlags[i] != readFlags[i]) return true;
+    }
+    return false;
   }
 }
