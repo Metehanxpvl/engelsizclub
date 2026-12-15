@@ -57,6 +57,12 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
   DateTime? _guestSegmentStart;
   bool _quotaExhausted = false;
   bool _guestQuotaReady = false;
+  String _category = 'sana-ozel';
+  bool _savedOnly = false;
+  int _loadGen = 0;
+  DateTime? _loadedAt;
+  bool _silentRefreshing = false;
+  final Set<String> _saving = {};
 
   bool get _guestLimited =>
       widget.isGuest && !isAppAdmin(widget.userEmail);
@@ -72,7 +78,7 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     if (!kIsWeb) KesfetNetwork.ensureStarted();
     _guestQuotaReady = !_guestLimited;
-    unawaited(_reload());
+    unawaited(_reload(preferPrefetch: true));
     unawaited(_bootstrapGuestQuota());
   }
 
@@ -94,6 +100,20 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
       if (_quotaExhausted) {
         setState(() => _quotaExhausted = false);
       }
+    }
+    if (oldWidget.isTabActive && !widget.isTabActive) {
+      unawaited(_playback.pause());
+      unawaited(_flushGuestSegment());
+    }
+    if (oldWidget.userEmail != widget.userEmail ||
+        oldWidget.isGuest != widget.isGuest) {
+      setState(() {
+        _category = 'sana-ozel';
+        _savedOnly = false;
+      });
+      unawaited(_reload(preferPrefetch: true));
+    } else if (!oldWidget.isTabActive && widget.isTabActive) {
+      unawaited(_silentRefreshIfStale());
     }
     if (widget.isTabActive && _videos.isNotEmpty && !_quotaExhausted) {
       unawaited(_maybeRecordView(_index));
@@ -211,34 +231,183 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
     _syncWebPointers();
   }
 
-  Future<void> _reload() async {
+  void _showLoaded(List<KesfetVideo> list) {
+    if (!mounted) return;
+    setState(() {
+      _videos = list;
+      _loading = false;
+      _error = null;
+      _index = 0;
+      _loadedAt = DateTime.now();
+    });
+    if (_pageCtrl.hasClients) {
+      _pageCtrl.jumpToPage(0);
+    }
+    _syncWebPointers();
+    if (widget.isTabActive && list.isNotEmpty) {
+      unawaited(_maybeRecordView(0));
+    }
+  }
+
+  Future<void> _reload({bool preferPrefetch = false}) async {
+    final gen = ++_loadGen;
+    final category = _category;
+    final savedOnly = _savedOnly;
+    if (preferPrefetch && !savedOnly && category == 'sana-ozel') {
+      final ready = _store.peekPrefetchedFeed();
+      if (ready != null) {
+        _showLoaded(ready);
+        return;
+      }
+    }
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final list = await _store.fetchApproved();
-      if (!mounted) return;
-      setState(() {
-        _videos = list;
-        _loading = false;
-        _index = 0;
-      });
-      if (_pageCtrl.hasClients) {
-        _pageCtrl.jumpToPage(0);
+      final List<KesfetVideo> list;
+      if (preferPrefetch && !savedOnly && category == 'sana-ozel') {
+        await _store.prefetchApprovedFeed();
+        if (!mounted || gen != _loadGen) return;
+        final cached = await _store.awaitPrefetchedFeed();
+        list = cached ?? await _store.fetchApproved();
+        if (cached == null && gen == _loadGen) {
+          _store.rememberPrefetch(list);
+        }
+      } else {
+        list = await _store.fetchApproved(
+          category: category,
+          savedOnly: savedOnly,
+        );
       }
-      _syncWebPointers();
-      if (widget.isTabActive && list.isNotEmpty) {
-        unawaited(_maybeRecordView(0));
-      }
+      if (!mounted || gen != _loadGen) return;
+      _showLoaded(list);
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || gen != _loadGen) return;
       setState(() {
         _loading = false;
         _error = e.toString();
         _videos = const [];
       });
       _syncWebPointers();
+    }
+  }
+
+  Future<void> _silentRefreshIfStale() async {
+    final at = _loadedAt;
+    if (at == null || _loading || _silentRefreshing) return;
+    if (DateTime.now().difference(at) < const Duration(minutes: 15)) return;
+    _silentRefreshing = true;
+    final gen = _loadGen;
+    final category = _category;
+    final savedOnly = _savedOnly;
+    final keepId =
+        _videos.isEmpty ? null : _videos[_index.clamp(0, _videos.length - 1)].id;
+    try {
+      final fresh = await _store.fetchApproved(
+        category: category,
+        savedOnly: savedOnly,
+      );
+      if (!mounted || gen != _loadGen) return;
+      if (_category != category || _savedOnly != savedOnly) return;
+      final merged = _mergeKesfetFeed(
+        current: _videos,
+        keepId: keepId,
+        fresh: fresh,
+      );
+      var next = 0;
+      if (keepId != null) {
+        final found = merged.indexWhere((v) => v.id == keepId);
+        if (found >= 0) next = found;
+      }
+      setState(() {
+        _videos = merged;
+        _index = merged.isEmpty ? 0 : next.clamp(0, merged.length - 1);
+        _loadedAt = DateTime.now();
+        _error = null;
+      });
+      if (_pageCtrl.hasClients && merged.isNotEmpty) {
+        _pageCtrl.jumpToPage(_index);
+      }
+      if (!savedOnly && category == 'sana-ozel') {
+        _store.rememberPrefetch(merged);
+      }
+      _syncWebPointers();
+    } catch (_) {
+      // Yenileme olmazsa ekrandaki liste durur.
+    } finally {
+      _silentRefreshing = false;
+    }
+  }
+
+  void _selectFeed({required String category, required bool savedOnly}) {
+    if (savedOnly && widget.isGuest) {
+      _showSaveLogin();
+      return;
+    }
+    if (_category == category && _savedOnly == savedOnly) return;
+    setState(() {
+      _category = category;
+      _savedOnly = savedOnly;
+    });
+    unawaited(_reload());
+  }
+
+  void _showSaveLogin() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: L10nText(
+          'Video kaydetmek için giriş yapın veya üye olun.',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _toggleSave(KesfetVideo video) async {
+    if (widget.isGuest) {
+      _showSaveLogin();
+      return;
+    }
+    if (_saving.contains(video.id)) return;
+    final wasSaved = video.savedByMe;
+    setState(() {
+      _saving.add(video.id);
+      _videos = [
+        for (final item in _videos)
+          if (item.id == video.id)
+            item.copyWith(savedByMe: !wasSaved)
+          else
+            item,
+      ];
+    });
+    try {
+      final result = await _store.toggleSave(video);
+      if (!mounted) return;
+      setState(() {
+        _videos = [
+          for (final item in _videos)
+            if (item.id == video.id)
+              item.copyWith(savedByMe: result.saved, saveCount: result.saves)
+            else
+              item,
+        ];
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _videos = [
+          for (final item in _videos)
+            if (item.id == video.id)
+              item.copyWith(savedByMe: wasSaved)
+            else
+              item,
+        ];
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: L10nText('Video kaydedilemedi.')),
+      );
+    } finally {
+      _saving.remove(video.id);
     }
   }
 
@@ -316,12 +485,19 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final reduce = MediaQuery.disableAnimationsOf(context);
+    final adminOpen = isAppAdmin(widget.userEmail) ? widget.onOpenAdmin : null;
     return ColoredBox(
       color: Colors.black,
       child: Stack(
         fit: StackFit.expand,
         children: [
           _body(reduce),
+          _KesfetCategoryBar(
+            category: _category,
+            savedOnly: _savedOnly,
+            reserveRight: adminOpen != null,
+            onSelect: _selectFeed,
+          ),
           if (_quotaExhausted)
             _KesfetGuestLimitOverlay(
               onSignIn: widget.onRequireLogin ?? () {},
@@ -349,16 +525,22 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
         body: missing
             ? 'Yöneticinin Supabase SQL Editor’de kesfet_schema.sql, kesfet_scoring.sql, kesfet_seed.sql ve kesfet_admin.sql dosyalarını çalıştırması gerekir. Sahte video gösterilmez.'
             : _error!,
-        onRetry: _reload,
+        onRetry: () => unawaited(_reload()),
         onOpenAdmin: adminOpen,
       );
     }
     if (_videos.isEmpty) {
+      final filtered = _savedOnly || _category != 'sana-ozel';
       return _EmptyKesfet(
-        title: 'Henüz onaylanmış video yok',
-        body:
-            'Engelsiz Club Keşfet’te yalnızca engellilik, sağlık, haklar ve aileyle ilgili, editör onaylı kısa videolar yer alır.\n\nEğlence veya alakasız içerik yayınlanmaz. Onaylanan videolar burada görünecek.',
-        onRetry: _reload,
+        title: _savedOnly
+            ? 'Henüz video kaydetmedin'
+            : _category != 'sana-ozel'
+                ? 'Bu kategoride henüz video yok'
+                : 'Henüz onaylanmış video yok',
+        body: filtered
+            ? ''
+            : 'Engelsiz Club Keşfet’te yalnızca engellilik, sağlık, haklar ve aileyle ilgili, editör onaylı kısa videolar yer alır.\n\nEğlence veya alakasız içerik yayınlanmaz. Onaylanan videolar burada görünecek.',
+        onRetry: () => unawaited(_reload()),
         onOpenAdmin: adminOpen,
       );
     }
@@ -411,6 +593,7 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
                     onRequireLogin: widget.onRequireLogin,
                   )
               : null,
+          onToggleSave: () => unawaited(_toggleSave(v)),
         );
       },
     );
@@ -597,17 +780,19 @@ class _EmptyKesfet extends StatelessWidget {
                     color: MetoColors.foreground,
                   ),
                 ),
-                const SizedBox(height: 10),
-                L10nText(
-                  body,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.nunito(
-                    fontSize: 14,
-                    height: 1.45,
-                    fontWeight: FontWeight.w600,
-                    color: MetoColors.mutedFg,
+                if (body.trim().isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  L10nText(
+                    body,
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.nunito(
+                      fontSize: 14,
+                      height: 1.45,
+                      fontWeight: FontWeight.w600,
+                      color: MetoColors.mutedFg,
+                    ),
                   ),
-                ),
+                ],
                 const SizedBox(height: 18),
                 FilledButton(
                   onPressed: onRetry,
@@ -647,6 +832,7 @@ class _KesfetSlide extends StatelessWidget {
     required this.onWheel,
     this.onWrapForward,
     this.onRelated,
+    this.onToggleSave,
   });
 
   final KesfetVideo video;
@@ -660,6 +846,7 @@ class _KesfetSlide extends StatelessWidget {
   final void Function(PointerScrollEvent e) onWheel;
   final VoidCallback? onWrapForward;
   final VoidCallback? onRelated;
+  final VoidCallback? onToggleSave;
 
   @override
   Widget build(BuildContext context) {
@@ -714,9 +901,13 @@ class _KesfetSlide extends StatelessWidget {
           ),
           Positioned(
             left: 16,
-            right: 16,
+            right: 8,
             bottom: 16,
-            child: Column(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -775,12 +966,150 @@ class _KesfetSlide extends StatelessWidget {
                   ),
                 ],
               ],
+                  ),
+                ),
+                _KesfetSaveButton(
+                  saved: video.savedByMe,
+                  onPressed: onToggleSave,
+                ),
+              ],
             ),
           ),
         ],
       ),
     );
   }
+}
+
+class _KesfetCategoryBar extends StatelessWidget {
+  const _KesfetCategoryBar({
+    required this.category,
+    required this.savedOnly,
+    required this.reserveRight,
+    required this.onSelect,
+  });
+
+  final String category;
+  final bool savedOnly;
+  final bool reserveRight;
+  final void Function({required String category, required bool savedOnly})
+      onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final chips = <({String title, String slug, bool saved})>[
+      (title: 'Sana Özel', slug: 'sana-ozel', saved: false),
+      (title: 'Kaydedilenler', slug: '', saved: true),
+      for (final item in KesfetCategory.feed.skip(1))
+        (title: item.title, slug: item.slug, saved: false),
+    ];
+    return Positioned(
+      top: 8,
+      left: 0,
+      right: reserveRight ? 168 : 0,
+      height: 48,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        itemCount: chips.length,
+        separatorBuilder: (context, index) => const SizedBox(width: 6),
+        itemBuilder: (context, i) {
+          final chip = chips[i];
+          final selected =
+              chip.saved ? savedOnly : (!savedOnly && category == chip.slug);
+          final label = selected ? '${chip.title}, seçili' : chip.title;
+          return Semantics(
+            button: true,
+            selected: selected,
+            label: label,
+            child: Material(
+              color: Colors.black.withValues(alpha: selected ? 0.62 : 0.38),
+              borderRadius: BorderRadius.circular(99),
+              child: InkWell(
+                onTap: () => onSelect(
+                  category: chip.saved ? 'sana-ozel' : chip.slug,
+                  savedOnly: chip.saved,
+                ),
+                borderRadius: BorderRadius.circular(99),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Center(
+                      child: L10nText(
+                        chip.title,
+                        style: GoogleFonts.nunito(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight:
+                              selected ? FontWeight.w800 : FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _KesfetSaveButton extends StatelessWidget {
+  const _KesfetSaveButton({required this.saved, required this.onPressed});
+
+  final bool saved;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = saved ? 'Kaydı kaldır' : 'Kaydet';
+    return Semantics(
+      button: true,
+      label: label,
+      child: Material(
+        color: Colors.black.withValues(alpha: 0.45),
+        shape: const CircleBorder(),
+        child: InkWell(
+          onTap: onPressed,
+          customBorder: const CircleBorder(),
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Icon(
+              saved ? Icons.bookmark : Icons.bookmark_border,
+              color: Colors.white,
+              size: 24,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+List<KesfetVideo> _mergeKesfetFeed({
+  required List<KesfetVideo> current,
+  required String? keepId,
+  required List<KesfetVideo> fresh,
+}) {
+  final byId = {for (final video in fresh) video.id: video};
+  final kept = <KesfetVideo>[];
+  for (final video in current) {
+    final updated = byId[video.id];
+    if (updated != null) {
+      kept.add(updated);
+    } else if (keepId != null && video.id == keepId) {
+      kept.add(video);
+    }
+  }
+  final keptIds = {for (final video in kept) video.id};
+  for (final video in fresh) {
+    if (!keptIds.contains(video.id)) kept.add(video);
+  }
+  return kept;
 }
 
 /// Full-screen transparent layer: tap plays/pauses.

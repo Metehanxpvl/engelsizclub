@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/painting.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../admin_config.dart';
@@ -38,6 +40,112 @@ class KesfetStore {
   SupabaseClient get _c => Supabase.instance.client;
 
   List<KesfetKeyword>? _keywordCache;
+
+  int _prefetchGen = 0;
+  String? _prefetchUserKey;
+  List<KesfetVideo>? _prefetched;
+  Future<List<KesfetVideo>>? _prefetching;
+  bool _prefetchDone = false;
+
+  String get _viewerKey {
+    final id = _c.auth.currentUser?.id;
+    if (id == null || id.isEmpty) return 'guest';
+    return id;
+  }
+
+  /// Giriş, çıkış veya hesap değişince hazır listeyi siler.
+  void clearPrefetch() {
+    _prefetchGen++;
+    _prefetchUserKey = null;
+    _prefetched = null;
+    _prefetching = null;
+    _prefetchDone = false;
+  }
+
+  /// Ana sayfa göründükten sonra: onaylı liste + ilk 3 kapak.
+  /// Oynatıcı, izlenme ve misafir süresi burada başlamaz.
+  Future<void> prefetchApprovedFeed() async {
+    final key = _viewerKey;
+    if (_prefetchUserKey == key &&
+        (_prefetched != null || _prefetching != null || _prefetchDone)) {
+      if (_prefetching != null) {
+        try {
+          await _prefetching;
+        } catch (_) {}
+      }
+      return;
+    }
+    final gen = ++_prefetchGen;
+    _prefetchUserKey = key;
+    _prefetched = null;
+    final future = fetchApproved();
+    _prefetching = future;
+    try {
+      final list = await future;
+      if (gen != _prefetchGen || _viewerKey != key) return;
+      _prefetched = list;
+      unawaited(_cacheCoverImages(list));
+    } catch (_) {
+      if (gen == _prefetchGen) _prefetched = null;
+    } finally {
+      if (gen == _prefetchGen) _prefetchDone = true;
+      if (identical(_prefetching, future)) _prefetching = null;
+    }
+  }
+
+  /// Hazırsa listeyi hemen verir. Sürüyorsa veya yoksa null.
+  List<KesfetVideo>? peekPrefetchedFeed() {
+    if (_prefetchUserKey != _viewerKey || _prefetching != null) return null;
+    return _prefetched;
+  }
+
+  /// Hazır liste. Sürüyorsa onu bekler. Yoksa veya hata olduysa null.
+  Future<List<KesfetVideo>?> awaitPrefetchedFeed() async {
+    if (_prefetchUserKey != _viewerKey) return null;
+    final pending = _prefetching;
+    if (pending != null) {
+      try {
+        await pending;
+      } catch (_) {}
+    }
+    if (_prefetchUserKey != _viewerKey) return null;
+    return _prefetched;
+  }
+
+  void rememberPrefetch(List<KesfetVideo> list) {
+    _prefetchUserKey = _viewerKey;
+    _prefetched = List<KesfetVideo>.of(list);
+    _prefetchDone = true;
+  }
+
+  Future<void> _cacheCoverImages(List<KesfetVideo> videos) async {
+    var cached = 0;
+    for (final video in videos) {
+      if (cached >= 3) break;
+      final url = video.resolvedThumb.trim();
+      if (url.isEmpty) continue;
+      cached++;
+      try {
+        final stream = NetworkImage(url).resolve(const ImageConfiguration());
+        final done = Completer<void>();
+        late final ImageStreamListener listener;
+        listener = ImageStreamListener(
+          (ImageInfo info, bool sync) {
+            if (!done.isCompleted) done.complete();
+          },
+          onError: (Object error, StackTrace? stackTrace) {
+            if (!done.isCompleted) done.complete();
+          },
+        );
+        stream.addListener(listener);
+        try {
+          await done.future.timeout(const Duration(seconds: 12));
+        } finally {
+          stream.removeListener(listener);
+        }
+      } catch (_) {}
+    }
+  }
 
   Future<List<KesfetKeyword>> loadKeywords({bool force = false}) async {
     if (!force && _keywordCache != null) return _keywordCache!;
