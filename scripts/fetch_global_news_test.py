@@ -6,14 +6,20 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from fetch_global_news import (
+    CATEGORIES,
     SOURCES,
     extract_json_object,
     guess_category,
     item_id,
     looks_turkish,
+    mark_quota,
     merge_item,
     parse_rss,
+    published_ts,
+    quota_hit,
     strip_html,
+    to_iso8601,
+    with_iso_published,
 )
 
 
@@ -23,7 +29,18 @@ class GlobalNewsHelpersTest(unittest.TestCase):
         self.assertIn("disability-scoop", ids)
         self.assertIn("bbc-disability", ids)
         self.assertIn("ieee-spectrum", ids)
-        self.assertEqual(len(SOURCES), 9)
+        self.assertEqual(len(SOURCES), 7)
+        self.assertNotIn("the-mighty", ids)
+        self.assertNotIn("mnt", ids)
+        for source in SOURCES:
+            for url in source["rss"]:
+                self.assertNotIn("worldblindunion.org", url)
+                self.assertNotIn("genetics.xml", url)
+                self.assertNotIn("full.xml", url)
+                self.assertNotIn("medicalnewstoday.com", url)
+        for extra in ("spor", "egitim", "istihdam", "sosyal", "kultur", "yasam"):
+            self.assertIn(extra, CATEGORIES)
+        self.assertIn("erisilebilirlik", CATEGORIES)
 
     def test_item_id_stable(self):
         a = item_id("https://www.disabilityscoop.com/foo")
@@ -82,6 +99,40 @@ class GlobalNewsHelpersTest(unittest.TestCase):
         )
         self.assertIsNotNone(data)
         self.assertEqual(data["title"], "Türkçe başlık ve özet")
+
+    def test_rss_image_and_iso_sort(self):
+        xml = """<?xml version="1.0"?>
+        <rss><channel><item>
+          <title>Wheelchair basketball gold</title>
+          <link>https://example.com/gold</link>
+          <description>Paralympic final.</description>
+          <enclosure url="https://example.com/gold.jpg" type="image/jpeg"/>
+          <pubDate>Wed, 01 Jan 2020 00:00:00 GMT</pubDate>
+        </item></channel></rss>
+        """
+        items = parse_rss(xml)
+        self.assertEqual(items[0]["image_url"], "https://example.com/gold.jpg")
+        old = with_iso_published(
+            {
+                "id": "old",
+                "status": "published",
+                "title": "Eski başlık",
+                "summary": "Eski özet",
+                "published_at": "Wed, 01 Jan 2020 00:00:00 GMT",
+            }
+        )
+        new = {"id": "new", "published_at": "2026-12-16T01:00:00Z"}
+        self.assertEqual(old["id"], "old")
+        self.assertEqual(old["status"], "published")
+        self.assertEqual(old["title"], "Eski başlık")
+        self.assertEqual(old["summary"], "Eski özet")
+        self.assertTrue(to_iso8601(old["published_at"]).startswith("2020-01-01"))
+        ordered = sorted([old, new], key=published_ts, reverse=True)
+        self.assertEqual(ordered[0]["id"], "new")
+
+    def test_quota_stops_new_translation(self):
+        self.assertTrue(mark_quota(429))
+        self.assertTrue(quota_hit())
 
 
 if __name__ == "__main__":

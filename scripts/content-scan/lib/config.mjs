@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { foldLabel, categoryQueries } from './categories.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -52,6 +53,14 @@ export function conditionKeywords(conditions) {
 
 export function newsQueries(sources, conditions) {
   const list = [];
+  for (const row of categoryQueries()) {
+    list.push({
+      id: `cat:${row.id}:${row.q}`,
+      group: 'google_news',
+      q: row.q,
+      query_category: row.id,
+    });
+  }
   for (const q of sources.google_news?.queries || []) {
     list.push({ id: `gnews:${q}`, group: 'google_news', q });
   }
@@ -69,7 +78,7 @@ export function newsQueries(sources, conditions) {
   }
   const seen = new Set();
   return list.filter((row) => {
-    const key = String(row.q || '').toLowerCase();
+    const key = foldLabel(row.q || '').replace(/\s+/g, ' ').trim();
     if (!key || seen.has(key)) return false;
     seen.add(key);
     return true;

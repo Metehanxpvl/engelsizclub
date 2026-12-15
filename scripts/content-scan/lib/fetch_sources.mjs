@@ -233,7 +233,7 @@ export async function fetchDergipark(cfg, fromDate, opts) {
   return parseOaiRecords(xmlText);
 }
 
-export async function collectAll({ mode, sources, conditions, pipeline, onStat }) {
+export async function collectAll({ mode, sources, conditions, pipeline, onStat, untilMs }) {
   const timeoutMs = pipeline.request_timeout_ms || 12000;
   const delayMs = pipeline.source_delay_ms || 250;
   const ua = pipeline.user_agent;
@@ -254,11 +254,13 @@ export async function collectAll({ mode, sources, conditions, pipeline, onStat }
     const gTemplate = sources.google_news.template;
     const oTemplate = sources.official_via_news.template;
     for (const row of newsQueries(sources, conditions)) {
+      if (untilMs && Date.now() > untilMs) break;
       const stat = emptySourceStat(row.id);
       const template = row.group === 'official_via_news' ? oTemplate : gTemplate;
       const got = await safeFetch(stat, () => fetchGoogleNews(template, row.q, opts));
       for (const it of got) {
         it.query_id = row.id;
+        it.query_category = row.query_category || '';
         it.group = row.group === 'official_via_news' ? 'official' : 'news';
         items.push(it);
       }

@@ -66,6 +66,7 @@ export function addOrMerge(index, item, { fuzzy = 0.85 } = {}) {
   if (hit) {
     hit.sources = mergeSources(hit.sources, item.sources || [item.source]);
     if (!hit.raw_snippet && item.raw_snippet) hit.raw_snippet = item.raw_snippet;
+    if (!hit.query_category && item.query_category) hit.query_category = item.query_category;
     return { merged: true, record: hit };
   }
   for (const rec of index.records) {

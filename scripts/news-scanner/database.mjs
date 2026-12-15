@@ -1,3 +1,5 @@
+import { columnNamedInError } from '../content-scan/lib/categories.mjs';
+
 const PAGE = 500;
 
 export function supabaseConfig() {
@@ -66,7 +68,21 @@ export async function loadExistingCandidates(url, key) {
 }
 
 export async function insertCandidate(url, key, row) {
-  return sb(url, key, 'news_candidates', { method: 'POST', body: row });
+  const payload = { ...row };
+  const removed = new Set();
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    try {
+      return await sb(url, key, 'news_candidates', { method: 'POST', body: payload });
+    } catch (e) {
+      const col = columnNamedInError(e.message || e);
+      if (!col || removed.has(col) || !Object.prototype.hasOwnProperty.call(payload, col)) {
+        throw e;
+      }
+      delete payload[col];
+      removed.add(col);
+    }
+  }
+  throw new Error('isteğe bağlı sütunlar temizlenemedi');
 }
 
 export async function insertScanRun(url, key, row) {
