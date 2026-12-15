@@ -36,6 +36,10 @@ enum _ForumSort {
   oldest,
   mostComments,
   leastComments,
+  lastActivity,
+  unanswered,
+  mostHelpful,
+  participated,
 }
 
 extension on _ForumSort {
@@ -44,6 +48,27 @@ extension on _ForumSort {
         _ForumSort.oldest => 'En eski',
         _ForumSort.mostComments => 'En çok yorum',
         _ForumSort.leastComments => 'En az yorum',
+        _ForumSort.lastActivity => 'Son Yorumlananlar',
+        _ForumSort.unanswered => 'Cevapsız Kalanlar',
+        _ForumSort.mostHelpful => 'En Çok Faydalı Bulunan',
+        _ForumSort.participated => 'Benim Katıldıklarım',
+      };
+
+  bool get usesServer => switch (this) {
+        _ForumSort.lastActivity ||
+        _ForumSort.unanswered ||
+        _ForumSort.mostHelpful ||
+        _ForumSort.participated =>
+          true,
+        _ => false,
+      };
+
+  ForumServerSort? get serverSort => switch (this) {
+        _ForumSort.lastActivity => ForumServerSort.lastActivity,
+        _ForumSort.unanswered => ForumServerSort.unanswered,
+        _ForumSort.mostHelpful => ForumServerSort.mostHelpful,
+        _ForumSort.participated => ForumServerSort.participated,
+        _ => null,
       };
 }
 
@@ -126,6 +151,8 @@ class ForumPageState extends State<ForumPage> {
   final List<String> _formTags = [];
   final _tagInputController = TextEditingController();
   List<ForumPost> _cloudPosts = const [];
+  List<ForumPost> _serverPosts = const [];
+  int _sortGen = 0;
   List<ForumComment> _postComments = const [];
   bool _commentsLoading = false;
   ForumComment? _replyingTo;
@@ -341,7 +368,7 @@ class ForumPageState extends State<ForumPage> {
         schema: 'public',
         table: 'forum_posts',
         callback: (_) {
-          if (mounted) unawaited(_loadPosts());
+          if (mounted) unawaited(_reloadActiveList());
         },
       )
       ..onPostgresChanges(
@@ -355,7 +382,7 @@ class ForumPageState extends State<ForumPage> {
           if (_selectedPost != null) {
             unawaited(_openPost(_selectedPost!));
           } else {
-            unawaited(_loadPosts());
+            unawaited(_reloadActiveList());
           }
         },
       )
@@ -383,24 +410,7 @@ class ForumPageState extends State<ForumPage> {
     try {
       unawaited(loadBlockedEmails());
       final posts = await withNetworkTimeout(loadForumPosts());
-      final photos = await withNetworkTimeout(
-        loadUserPhotosByEmail(
-          posts.where((p) => !p.isAnonymous).map((p) => p.ownerEmail),
-        ),
-      );
-      final enriched = [
-        for (final p in posts)
-          p.copyWith(
-            avatar: resolveAvatar(
-              storedAvatar: p.avatar,
-              ownerEmail: p.ownerEmail,
-              photosByEmail: photos,
-              ownPhoto: widget.profilFoto,
-              ownEmail: widget.userEmail,
-              anonymous: p.isAnonymous,
-            ),
-          ),
-      ];
+      final enriched = await _enrichPosts(posts);
       if (!mounted) return;
       rememberForumFeed(widget.userEmail, enriched);
       setState(() {
@@ -495,10 +505,78 @@ class ForumPageState extends State<ForumPage> {
     );
   }
 
+  Future<void> _reloadActiveList() {
+    if (_sort.usesServer) return _loadServerSort();
+    return _loadPosts();
+  }
+
+  Future<List<ForumPost>> _enrichPosts(List<ForumPost> posts) async {
+    final photos = await withNetworkTimeout(
+      loadUserPhotosByEmail(
+        posts.where((p) => !p.isAnonymous).map((p) => p.ownerEmail),
+      ),
+    );
+    return [
+      for (final p in posts)
+        p.copyWith(
+          avatar: resolveAvatar(
+            storedAvatar: p.avatar,
+            ownerEmail: p.ownerEmail,
+            photosByEmail: photos,
+            ownPhoto: widget.profilFoto,
+            ownEmail: widget.userEmail,
+            anonymous: p.isAnonymous,
+          ),
+        ),
+    ];
+  }
+
+  Future<void> _loadServerSort() async {
+    final sort = _sort.serverSort;
+    if (sort == null) return;
+    final gen = ++_sortGen;
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
+    try {
+      unawaited(loadBlockedEmails());
+      final posts = await withNetworkTimeout(loadForumPostsForSort(sort));
+      final enriched = await _enrichPosts(posts);
+      if (!mounted || gen != _sortGen) return;
+      setState(() {
+        _serverPosts = enriched;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted || gen != _sortGen) return;
+      setState(() {
+        _loading = false;
+        _serverPosts = const [];
+        _loadError = e is NetworkTimeoutException
+            ? e.message
+            : 'Liste yüklenemedi. Bağlantını kontrol edip tekrar dene.';
+      });
+    }
+  }
+
+  void _replaceListedPost(ForumPost updated) {
+    _selectedPost = updated;
+    _cloudPosts = [
+      for (final p in _cloudPosts)
+        if (p.id == updated.id) updated else p,
+    ];
+    _serverPosts = [
+      for (final p in _serverPosts)
+        if (p.id == updated.id) updated else p,
+    ];
+  }
+
   List<ForumPost> get _filteredPosts {
     final q = _searchQuery.trim().toLowerCase();
     // Yalnızca buluttaki gerçek gönderiler (örnek/bot yok)
-    final list = _cloudPosts.where((p) {
+    final source = _sort.usesServer ? _serverPosts : _cloudPosts;
+    final list = source.where((p) {
       final owner = p.ownerEmail.trim().toLowerCase();
       if (owner.isNotEmpty && isBlockedEmail(owner)) return false;
       final matchesCat = switch (_activeCategory) {
@@ -521,6 +599,7 @@ class ForumPageState extends State<ForumPage> {
       final ft = (_filterTag ?? '').trim().toLowerCase();
       final matchesTag = ft.isEmpty ||
           p.tags.any((t) => t.toLowerCase() == ft || t.toLowerCase() == '#$ft');
+      if (_sort == _ForumSort.unanswered && p.comments != 0) return false;
       return matchesCat && matchesQ && matchesTag;
     }).toList();
 
@@ -544,6 +623,20 @@ class ForumPageState extends State<ForumPage> {
           return c != 0 ? c : cmpDate(a, b, ascending: false);
         case _ForumSort.leastComments:
           final c = a.comments.compareTo(b.comments);
+          return c != 0 ? c : cmpDate(a, b, ascending: false);
+        case _ForumSort.lastActivity:
+        case _ForumSort.participated:
+          final da = a.lastActivityAt ?? a.createdAt;
+          final db = b.lastActivityAt ?? b.createdAt;
+          if (da == null && db == null) return cmpDate(a, b, ascending: false);
+          if (da == null) return 1;
+          if (db == null) return -1;
+          final c = db.compareTo(da);
+          return c != 0 ? c : cmpDate(a, b, ascending: false);
+        case _ForumSort.unanswered:
+          return cmpDate(a, b, ascending: false);
+        case _ForumSort.mostHelpful:
+          final c = b.likes.compareTo(a.likes);
           return c != 0 ? c : cmpDate(a, b, ascending: false);
       }
     });
@@ -888,8 +981,10 @@ class ForumPageState extends State<ForumPage> {
             .where((x) => x.parentId == c.id)
             .map((x) => x.id),
       };
+      final left = (post.comments - removeIds.length).clamp(0, 999999);
       final updated = post.copyWith(
-        comments: (post.comments - removeIds.length).clamp(0, 999999),
+        comments: left,
+        lastActivityAt: left == 0 ? post.createdAt : post.lastActivityAt,
       );
       setState(() {
         _postComments =
@@ -897,11 +992,7 @@ class ForumPageState extends State<ForumPage> {
         if (_replyingTo != null && removeIds.contains(_replyingTo!.id)) {
           _replyingTo = null;
         }
-        _selectedPost = updated;
-        _cloudPosts = [
-          for (final p in _cloudPosts)
-            if (p.id == post.id) updated else p,
-        ];
+        _replaceListedPost(updated);
       });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: L10nText('Yorum silindi')),
@@ -968,7 +1059,10 @@ class ForumPageState extends State<ForumPage> {
         postId: post.id,
       );
       if (!mounted) return;
-      final updated = post.copyWith(comments: post.comments + 1);
+      final updated = post.copyWith(
+        comments: post.comments + 1,
+        lastActivityAt: DateTime.now(),
+      );
       setState(() {
         final already = _postComments.any((x) => x.id == c.id && c.id > 0);
         if (!already) {
@@ -981,14 +1075,10 @@ class ForumPageState extends State<ForumPage> {
             _postComments = [..._postComments, c];
           }
         }
-        _selectedPost = updated;
         _replyingTo = null;
         _commentAnon = false;
         _followingPost = following;
-        _cloudPosts = [
-          for (final p in _cloudPosts)
-            if (p.id == post.id) updated else p,
-        ];
+        _replaceListedPost(updated);
       });
       // Hâlâ kilitliyken yenile (realtime çakışmasın), sonra kilidi aç
       await _reloadCommentsOnly(updated);
@@ -1285,7 +1375,7 @@ class ForumPageState extends State<ForumPage> {
       color: MetoColors.background,
       child: RefreshIndicator(
         color: MetoColors.primary,
-        onRefresh: _loadPosts,
+        onRefresh: _reloadActiveList,
         child: ListView(
           padding: EdgeInsets.zero,
           physics: const AlwaysScrollableScrollPhysics(),
@@ -1433,15 +1523,29 @@ class ForumPageState extends State<ForumPage> {
                             for (final s in _ForumSort.values)
                               DropdownMenuItem(
                                 value: s,
-                                child: Text(s.label),
+                                child: L10nText(
+                                  s.label,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: MetoColors.foreground,
+                                  ),
+                                ),
                               ),
                           ],
                           onChanged: (v) {
-                            if (v == null) return;
+                            if (v == null || v == _sort) return;
+                            if (v == _ForumSort.participated && _isGuest) {
+                              unawaited(_requireMember(
+                                'Katıldığın gönderiler için giriş yapın veya üye olun.',
+                              ));
+                              return;
+                            }
                             setState(() {
                               _sort = v;
                               _listPage = 0;
                             });
+                            if (v.usesServer) unawaited(_loadServerSort());
                           },
                         ),
                       ),
@@ -3025,6 +3129,15 @@ class _PostCard extends StatelessWidget {
                             color: MetoColors.mutedFg,
                           ),
                         ),
+                        if (post.comments > 0 && post.lastActivityAt != null)
+                          L10nText(
+                            'Son yorum: ${forumRelativeTime(post.lastActivityAt!)}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: MetoColors.mutedFg,
+                            ),
+                          ),
                       ],
                     ),
                   ),

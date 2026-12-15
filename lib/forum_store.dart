@@ -70,6 +70,8 @@ ForumPost forumPostFromRow(
     ownerEmail: (json['owner_email']?.toString() ?? '').toLowerCase(),
     photos: photos,
     views: (json['views'] as num?)?.toInt() ?? 0,
+    lastActivityAt:
+        DateTime.tryParse(json['last_activity_at']?.toString() ?? ''),
   );
 }
 
@@ -233,15 +235,184 @@ Future<List<ForumPost>> loadForumPosts() async {
 
     unawaited(_saveForumFeedDiskCache(list, liked, user?.id ?? ''));
 
-    return list
-        .map((e) => forumPostFromRow(
-              e,
-              likedByMe: liked.contains((e['id'] as num?)?.toInt() ?? -1),
-            ))
-        .toList();
+    return _forumPostsWithLikes(list, liked);
   } catch (_) {
     return const [];
   }
+}
+
+/// Mevcut dört sıralama dışındaki listeler. Varsayılan akış önbelleğine yazılmaz.
+enum ForumServerSort {
+  lastActivity,
+  unanswered,
+  mostHelpful,
+  participated,
+}
+
+Future<List<ForumPost>> loadForumPostsForSort(ForumServerSort sort) async {
+  final client = Supabase.instance.client;
+  final user = client.auth.currentUser;
+  final likesFuture = user != null
+      ? _loadMyForumLikes(client, user.id)
+      : Future<Set<int>>.value(<int>{});
+  try {
+    final rows = await _rowsForForumSort(client, sort, user?.id, byActivity: true);
+    final liked = await likesFuture;
+    return _forumPostsWithLikes(rows, liked);
+  } catch (e) {
+    if (!_isMissingLastActivity(e)) rethrow;
+    final rows = await _rowsForForumSort(
+      client,
+      sort,
+      user?.id,
+      byActivity: false,
+    );
+    final liked = await likesFuture;
+    final posts = _forumPostsWithLikes(rows, liked);
+    if (sort == ForumServerSort.lastActivity ||
+        sort == ForumServerSort.participated) {
+      posts.sort((a, b) {
+        final da = a.lastActivityAt ?? a.createdAt;
+        final db = b.lastActivityAt ?? b.createdAt;
+        if (da == null && db == null) return 0;
+        if (da == null) return 1;
+        if (db == null) return -1;
+        return db.compareTo(da);
+      });
+    }
+    return posts;
+  }
+}
+
+List<ForumPost> _forumPostsWithLikes(
+  List<Map<String, dynamic>> rows,
+  Set<int> liked,
+) {
+  return rows
+      .map((e) => forumPostFromRow(
+            e,
+            likedByMe: liked.contains((e['id'] as num?)?.toInt() ?? -1),
+          ))
+      .toList();
+}
+
+bool _isMissingLastActivity(Object e) {
+  return e.toString().toLowerCase().contains('last_activity_at');
+}
+
+Future<List<Map<String, dynamic>>> _rowsForForumSort(
+  SupabaseClient client,
+  ForumServerSort sort,
+  String? userId, {
+  required bool byActivity,
+}) async {
+  final activityColumn = byActivity ? 'last_activity_at' : 'created_at';
+  switch (sort) {
+    case ForumServerSort.lastActivity:
+      return _forumRowList(
+        await withNetworkTimeout(
+          client
+              .from('forum_posts')
+              .select()
+              .order(activityColumn, ascending: false)
+              .limit(100),
+        ),
+      );
+    case ForumServerSort.unanswered:
+      return _forumRowList(
+        await withNetworkTimeout(
+          client
+              .from('forum_posts')
+              .select()
+              .eq('comments', 0)
+              .order('created_at', ascending: false)
+              .limit(100),
+        ),
+      );
+    case ForumServerSort.mostHelpful:
+      return _forumRowList(
+        await withNetworkTimeout(
+          client
+              .from('forum_posts')
+              .select()
+              .order('likes', ascending: false)
+              .order('created_at', ascending: false)
+              .limit(100),
+        ),
+      );
+    case ForumServerSort.participated:
+      if (userId == null || userId.isEmpty) return const [];
+      return _participatedRows(client, userId, activityColumn: activityColumn);
+  }
+}
+
+Future<List<Map<String, dynamic>>> _participatedRows(
+  SupabaseClient client,
+  String userId, {
+  required String activityColumn,
+}) async {
+  final owned = _forumRowList(
+    await withNetworkTimeout(
+      client
+          .from('forum_posts')
+          .select()
+          .eq('owner_id', userId)
+          .order(activityColumn, ascending: false)
+          .limit(100),
+    ),
+  );
+  final commentRows = await withNetworkTimeout(
+    client
+        .from('forum_comments')
+        .select('post_id')
+        .eq('owner_id', userId)
+        .limit(400),
+  );
+  final ownedIds = <int>{
+    for (final row in owned)
+      if ((row['id'] as num?) != null) (row['id'] as num).toInt(),
+  };
+  final extraIds = <int>[];
+  for (final row in (commentRows as List).whereType<Map>()) {
+    final id = (row['post_id'] as num?)?.toInt();
+    if (id == null || ownedIds.contains(id) || extraIds.contains(id)) continue;
+    extraIds.add(id);
+    if (extraIds.length >= 100) break;
+  }
+  final extra = extraIds.isEmpty
+      ? const <Map<String, dynamic>>[]
+      : _forumRowList(
+          await withNetworkTimeout(
+            client
+                .from('forum_posts')
+                .select()
+                .inFilter('id', extraIds)
+                .order(activityColumn, ascending: false),
+          ),
+        );
+  final merged = [...owned, ...extra];
+  merged.sort((a, b) {
+    final da = DateTime.tryParse(
+          (a[activityColumn] ?? a['created_at'])?.toString() ?? '',
+        ) ??
+        DateTime.fromMillisecondsSinceEpoch(0);
+    final db = DateTime.tryParse(
+          (b[activityColumn] ?? b['created_at'])?.toString() ?? '',
+        ) ??
+        DateTime.fromMillisecondsSinceEpoch(0);
+    return db.compareTo(da);
+  });
+  if (merged.length > 100) {
+    return merged.sublist(0, 100);
+  }
+  return merged;
+}
+
+List<Map<String, dynamic>> _forumRowList(dynamic rows) {
+  return (rows as List)
+      .whereType<Map>()
+      .map((e) => Map<String, dynamic>.from(e))
+      .toList();
 }
 
 Future<ForumPost> publishForumPost({
