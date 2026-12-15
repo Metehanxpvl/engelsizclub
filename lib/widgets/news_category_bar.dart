@@ -32,13 +32,14 @@ class NewsPortalCategory {
 
 const kNewsPortalCategories = <NewsPortalCategory>[
   NewsPortalCategory('gundem', 'Gündem', Icons.newspaper_rounded),
+  NewsPortalCategory('spor', 'Spor', Icons.sports_soccer_rounded),
   NewsPortalCategory('haklar', 'Haklar & Mevzuat', Icons.balance_rounded),
   NewsPortalCategory('saglik', 'Sağlık', Icons.medical_services_rounded),
   NewsPortalCategory('teknoloji', 'Teknoloji', Icons.accessibility_new_outlined),
   NewsPortalCategory('egitim', 'Eğitim', Icons.school_outlined),
   NewsPortalCategory('istihdam', 'İstihdam', Icons.work_outline),
   NewsPortalCategory('sosyal', 'Sosyal Destek', Icons.volunteer_activism_outlined),
-  NewsPortalCategory('kultur', 'Kültür', Icons.sports_soccer_outlined),
+  NewsPortalCategory('kultur', 'Kültür', Icons.theater_comedy_outlined),
   NewsPortalCategory('yasam', 'Yaşam', Icons.home_outlined),
 ];
 
@@ -107,7 +108,202 @@ bool newsMatchesPortal(
     return !at.isAfter(clock) &&
         clock.difference(at) <= const Duration(hours: 24);
   }
-  return portalMainIdOf(item.category) == mainId;
+  return portalMainIdOfItem(item) == mainId;
+}
+
+const _sporTitleRules = <String>[
+  'spor',
+  'sporcu*',
+  'sporla',
+  'paralimpi*',
+  'sampiyon*',
+  'madalya*',
+  'turnuva*',
+  'milli takim*',
+  'yuzucu*',
+  'yuzme*',
+  'futbol*',
+  'basketbol*',
+  'voleybol*',
+  'atletizm*',
+  'goalball',
+  'boccia',
+  'halter*',
+  'gures*',
+  'mac',
+  'maci',
+];
+
+const _istihdamTitleRules = <String>[
+  'iskur*',
+  'istihdam*',
+  'ekpss',
+  'kpss',
+  'is gorusmesi',
+  'is ilani',
+  'isci*',
+  'personel al*',
+  'atama*',
+  'kadro*',
+];
+
+const _haklarTitleRules = <String>[
+  'aylik',
+  'ayligi',
+  'ayliklari',
+  'maas*',
+  'indirim*',
+  'muafiyet*',
+  'otv',
+  'vergi*',
+  'sgk',
+  'hak',
+  'hakki',
+  'haklar*',
+  'yasa',
+  'kanun*',
+  'yonetmelik*',
+  'rapor*',
+  'kimlik karti',
+  'yardimi',
+  'ucretsiz',
+  'sigorta*',
+  'yol haritasi',
+];
+
+const _egitimTitleRules = <String>[
+  'okul*',
+  'ogrenci*',
+  'ogretmen*',
+  'egitim*',
+  'universite*',
+  'kurs*',
+];
+
+const _saglikTitleRules = <String>[
+  'hastane*',
+  'tedavi*',
+  'ilac*',
+  'saglik',
+  'doktor*',
+  'ameliyat*',
+  'terapi*',
+  'ergoterapi*',
+  'fizyoterapi*',
+];
+
+const _teknolojiTitleRules = <String>[
+  'teknoloji*',
+  'robot*',
+  'yapay zeka',
+  'cihaz*',
+  'aparat*',
+  'uygulama*',
+  'protez*',
+  'erisilebilir*',
+];
+
+const _sosyalTitleRules = <String>[
+  'destek',
+  'destegi',
+  'yardim',
+  'bagis*',
+  'hediye*',
+  'sosyal market*',
+  'akulu',
+  'tekerlekli sandalye*',
+  'nakil',
+  'bakim merkez*',
+  'yasam merkezi',
+  'huzurevi',
+];
+
+const _kulturTitleRules = <String>[
+  'sanat*',
+  'sergi*',
+  'konser*',
+  'muzik*',
+  'beste*',
+  'tiyatro*',
+  'sinema*',
+  'festival*',
+  'seramik*',
+];
+
+const _yasamTitleRules = <String>[
+  'anne*',
+  'baba*',
+  'aile*',
+  'ask*',
+  'hayat*',
+  'sevgi*',
+  'gonul*',
+  'cocug*',
+];
+
+List<String> newsTitleWords(String title) {
+  final folded = foldNewsLabel(title).replaceAll(RegExp(r'[^a-z0-9]+'), ' ');
+  if (folded.trim().isEmpty) return const [];
+  return [
+    for (final word in folded.trim().split(RegExp(r'\s+')))
+      if (word.isNotEmpty) word,
+  ];
+}
+
+bool newsTitleHasPhrase(List<String> words, String pattern) {
+  final tokens = pattern.split(' ');
+  if (tokens.isEmpty || words.length < tokens.length) return false;
+  for (var i = 0; i <= words.length - tokens.length; i++) {
+    var ok = true;
+    for (var j = 0; j < tokens.length; j++) {
+      final token = tokens[j];
+      final word = words[i + j];
+      final match = token.endsWith('*')
+          ? word.startsWith(token.substring(0, token.length - 1))
+          : word == token;
+      if (!match) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return true;
+  }
+  return false;
+}
+
+bool _titleHasAny(List<String> words, List<String> patterns) {
+  for (final pattern in patterns) {
+    if (newsTitleHasPhrase(words, pattern)) return true;
+  }
+  return false;
+}
+
+bool _sporBlocked(List<String> words) {
+  return newsTitleHasPhrase(words, 'egitim') ||
+      newsTitleHasPhrase(words, 'okul*') ||
+      newsTitleHasPhrase(words, 'puzzle*');
+}
+
+/// Başlıktan portal kategorisi. Spor, yazılı kategoriden önce gelir.
+String portalMainIdOfItem(DuyuruItem item) {
+  final words = newsTitleWords(item.title);
+  if (!_sporBlocked(words) && _titleHasAny(words, _sporTitleRules)) {
+    return 'spor';
+  }
+  final fromCategory = portalMainIdOf(item.category);
+  if (fromCategory.isNotEmpty && fromCategory != kNewsMainTumu) {
+    return fromCategory;
+  }
+  if (newsTitleHasPhrase(words, 'vasi')) return 'haklar';
+  if (_titleHasAny(words, _istihdamTitleRules)) return 'istihdam';
+  if (_titleHasAny(words, _haklarTitleRules)) return 'haklar';
+  if (_titleHasAny(words, _egitimTitleRules)) return 'egitim';
+  if (_titleHasAny(words, _saglikTitleRules)) return 'saglik';
+  if (_titleHasAny(words, _teknolojiTitleRules)) return 'teknoloji';
+  if (_titleHasAny(words, _sosyalTitleRules)) return 'sosyal';
+  if (_titleHasAny(words, _kulturTitleRules)) return 'kultur';
+  if (_titleHasAny(words, _yasamTitleRules)) return 'yasam';
+  return 'gundem';
 }
 
 const _ringOuter = 70.0;
@@ -121,6 +317,7 @@ const _ringColors = <String, Color>{
   kNewsMainTumu: Color(0xFF15573E),
   kNewsMainSon: Color(0xFFE53935),
   'gundem': Color(0xFFF57C00),
+  'spor': Color(0xFFC0CA33),
   'haklar': Color(0xFF1E88E5),
   'saglik': Color(0xFF00897B),
   'teknoloji': Color(0xFF5E35B1),
@@ -137,20 +334,82 @@ Color newsRingColor(String id) => _ringColors[id] ?? _green;
 
 bool newsHasCoverPhoto(DuyuruItem item) => _coverUrlOf(item) != null;
 
-/// Kategorideki en güncel görselli haber. Yoksa null.
-String? newsCategoryCoverUrl(Iterable<DuyuruItem> items) {
-  DuyuruItem? best;
-  DateTime? bestAt;
+DateTime _newsAt(DuyuruItem item) => item.publishAt ?? item.createdAt;
+
+bool _newsRead(DuyuruItem item, Set<int> seenIds) => seenIds.contains(item.id);
+
+int _newsNewest(DuyuruItem a, DuyuruItem b) {
+  final cmp = _newsAt(b).compareTo(_newsAt(a));
+  if (cmp != 0) return cmp;
+  return b.id.compareTo(a.id);
+}
+
+/// Okunmamış görselli en yeni haber. Yoksa en yeni görselli okunmuş. O da yoksa null.
+DuyuruItem? newsCategoryCoverItem(Iterable<DuyuruItem> items, Set<int> seenIds) {
+  DuyuruItem? unread;
+  DuyuruItem? read;
   for (final item in items) {
     if (_coverUrlOf(item) == null) continue;
-    final at = item.publishAt ?? item.createdAt;
-    if (best == null || at.isAfter(bestAt!)) {
-      best = item;
-      bestAt = at;
+    if (_newsRead(item, seenIds)) {
+      if (read == null || _newsNewest(item, read) < 0) read = item;
+    } else if (unread == null || _newsNewest(item, unread) < 0) {
+      unread = item;
     }
   }
-  if (best == null) return null;
-  return _coverUrlOf(best);
+  return unread ?? read;
+}
+
+/// Önce okunmamışlar, sonra okunmuşlar. Grupta önce görselliler. Kendi içinde yeniden eskiye.
+List<DuyuruItem> newsRingOrdered(Iterable<DuyuruItem> items, Set<int> seenIds) {
+  final list = [for (final item in items) item];
+  int group(DuyuruItem item) {
+    final read = _newsRead(item, seenIds) ? 2 : 0;
+    final photo = newsHasCoverPhoto(item) ? 0 : 1;
+    return read + photo;
+  }
+
+  list.sort((a, b) {
+    final g = group(a).compareTo(group(b));
+    if (g != 0) return g;
+    return _newsNewest(a, b);
+  });
+  return list;
+}
+
+/// Halka sırası. Tümü yok.
+List<String> newsRingCategoryIds() => [
+      kNewsMainSon,
+      for (final c in kNewsPortalCategories) c.id,
+    ];
+
+class NewsRingPage {
+  const NewsRingPage(this.item, this.categoryId);
+  final DuyuruItem item;
+  final String categoryId;
+}
+
+/// Boş kategoriler atlanır. Sıra açılışta bir kez hesaplanır.
+List<NewsRingPage> newsRingPlaylist({
+  required List<String> categoryIds,
+  required List<DuyuruItem> Function(String categoryId) itemsFor,
+  required Set<int> seenIds,
+}) {
+  final pages = <NewsRingPage>[];
+  for (final id in categoryIds) {
+    if (id == kNewsMainTumu) continue;
+    for (final item in newsRingOrdered(itemsFor(id), seenIds)) {
+      pages.add(NewsRingPage(item, id));
+    }
+  }
+  return pages;
+}
+
+/// Aynı haber iki kategorideyse id aranmaz; kategorinin ilk sayfası döner.
+int newsRingStartIndex(List<NewsRingPage> pages, String categoryId) {
+  for (var i = 0; i < pages.length; i++) {
+    if (pages[i].categoryId == categoryId) return i;
+  }
+  return -1;
 }
 
 /// Yeniden eskiye, en fazla 12. true = okunmuş (halkada gri).
@@ -163,15 +422,14 @@ List<bool> newsRingReadFlags(Iterable<DuyuruItem> items, Set<int> seenIds) {
       return b.id.compareTo(a.id);
     });
   return [
-    for (final item in sorted.take(_ringMax))
-      item.id > 0 && seenIds.contains(item.id),
+    for (final item in sorted.take(_ringMax)) seenIds.contains(item.id),
   ];
 }
 
 int newsUnreadCount(Iterable<DuyuruItem> items, Set<int> seenIds) {
   var n = 0;
   for (final item in items) {
-    if (!(item.id > 0 && seenIds.contains(item.id))) n++;
+    if (!seenIds.contains(item.id)) n++;
   }
   return n;
 }
@@ -245,11 +503,14 @@ class NewsCategoryBar extends StatelessWidget {
                 final item = _items[i];
                 final matched = _for(item.id);
                 final showPhoto = item.id != kNewsMainTumu;
+                final cover = showPhoto
+                    ? newsCategoryCoverItem(matched, seenIds)
+                    : null;
                 return _StoryRingCat(
                   key: ValueKey('news-ring-${item.id}'),
                   item: item,
                   live: item.id == kNewsMainSon,
-                  coverUrl: showPhoto ? newsCategoryCoverUrl(matched) : null,
+                  cover: cover,
                   readFlags: newsRingReadFlags(matched, seenIds),
                   unread: newsUnreadCount(matched, seenIds),
                   slotWidth: itemExtent,
@@ -270,7 +531,7 @@ class _StoryRingCat extends StatelessWidget {
     super.key,
     required this.item,
     required this.live,
-    required this.coverUrl,
+    required this.cover,
     required this.readFlags,
     required this.unread,
     required this.slotWidth,
@@ -280,7 +541,7 @@ class _StoryRingCat extends StatelessWidget {
 
   final NewsPortalCategory item;
   final bool live;
-  final String? coverUrl;
+  final DuyuruItem? cover;
   final List<bool> readFlags;
   final int unread;
   final double slotWidth;
@@ -300,7 +561,13 @@ class _StoryRingCat extends StatelessWidget {
         child: Icon(item.icon, size: 26, color: _green),
       ),
     );
-    final photo = coverUrl == null ? icon : imageBuilder(coverUrl!, icon);
+    final coverUrl = cover == null ? null : _coverUrlOf(cover!);
+    final photo = coverUrl == null
+        ? icon
+        : KeyedSubtree(
+            key: ValueKey('ring-cover-${cover!.id}'),
+            child: imageBuilder(coverUrl, icon),
+          );
     return Semantics(
       button: true,
       label: spoken,

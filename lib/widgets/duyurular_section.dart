@@ -372,6 +372,27 @@ class _DuyurularSectionState extends State<DuyurularSection> {
     await _reload(silent: true);
   }
 
+  void _openRingPlaylist(
+    List<DuyuruItem> items,
+    int startIndex,
+    List<String> ringCategories,
+  ) {
+    if (items.isEmpty || startIndex < 0 || startIndex >= items.length) return;
+    _showDuyuruStoryViewer(
+      context: context,
+      items: items,
+      item: items[startIndex],
+      startIndex: startIndex,
+      ringCategories: ringCategories,
+      isAdmin: _isAdmin,
+      onSeen: _onStorySeen,
+      onDelete: _confirmDelete,
+      onEdit: _isAdmin ? (it) => _openAdminForm(edit: it) : null,
+    ).then((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
   Future<void> _openViewer(
     DuyuruItem item, {
     List<DuyuruItem>? scope,
@@ -387,6 +408,19 @@ class _DuyurularSectionState extends State<DuyurularSection> {
       onEdit: _isAdmin ? (it) => _openAdminForm(edit: it) : null,
     );
     if (mounted) setState(() {});
+  }
+
+  List<DuyuruItem> get _ringFeed {
+    final now = DateTime.now();
+    final cutoff = now.subtract(const Duration(days: 30));
+    bool shown(DuyuruItem item) =>
+        item.isVisibleNow(now) && !item.isPopup && !isDidYouKnowDuyuru(item);
+    final own = _items.where((item) {
+      if (!shown(item)) return false;
+      final at = item.publishAt ?? item.createdAt;
+      return !at.isBefore(cutoff);
+    });
+    return [..._newsStories.where(shown), ...own];
   }
 
   List<DuyuruItem> get _mansetNewsItems {
@@ -406,9 +440,11 @@ class _DuyurularSectionState extends State<DuyurularSection> {
         onManageHeroSlides: widget.onManageHeroSlides,
         newsItems: _mansetNewsItems,
         feedItems: _visibleForStrip,
+        ringItems: _ringFeed,
         seenIds: _seen,
         isAdmin: _isAdmin,
         onOpenNews: (item, scope) => _openViewer(item, scope: scope),
+        onOpenRing: _openRingPlaylist,
         onEditNews: _isAdmin
             ? (item) {
                 if (item.id <= 0) return;
@@ -610,9 +646,11 @@ class _HaberManseti extends StatefulWidget {
     required this.onManageHeroSlides,
     required this.newsItems,
     required this.feedItems,
+    required this.ringItems,
     required this.seenIds,
     required this.isAdmin,
     required this.onOpenNews,
+    required this.onOpenRing,
     required this.onEditNews,
     required this.onOpenAll,
     required this.onAddDuyuru,
@@ -624,9 +662,15 @@ class _HaberManseti extends StatefulWidget {
   final VoidCallback? onManageHeroSlides;
   final List<DuyuruItem> newsItems;
   final List<DuyuruItem> feedItems;
+  final List<DuyuruItem> ringItems;
   final Set<int> seenIds;
   final bool isAdmin;
   final void Function(DuyuruItem item, List<DuyuruItem> scope) onOpenNews;
+  final void Function(
+    List<DuyuruItem> items,
+    int startIndex,
+    List<String> ringCategories,
+  ) onOpenRing;
   final ValueChanged<DuyuruItem>? onEditNews;
   final VoidCallback onOpenAll;
   final VoidCallback? onAddDuyuru;
@@ -645,10 +689,15 @@ class _HaberMansetiState extends State<_HaberManseti> {
   DateTime? _manualCooldownUntil;
   int _lastSlideCount = 0;
 
-  List<DuyuruItem> _itemsForPortal(String id) => [
-        for (final n in widget.feedItems)
-          if (newsMatchesPortal(n, mainId: id)) n,
-      ];
+  List<DuyuruItem> _itemsForPortal(String id) {
+    final matched = [
+      for (final n in widget.ringItems)
+        if (newsMatchesPortal(n, mainId: id)) n,
+    ];
+    final sorted = sortDuyurularByDate(matched);
+    if (id == kNewsMainTumu) return sorted;
+    return sorted.take(12).toList();
+  }
 
   List<_MansetEntry> get _slides => [
         for (final h in widget.heroSlides) _MansetEntry.hero(h),
@@ -657,8 +706,14 @@ class _HaberMansetiState extends State<_HaberManseti> {
 
   void _openRing(String id) {
     if (id == kNewsMainTumu) return;
-    final items = _itemsForPortal(id);
-    if (items.isEmpty) {
+    final seen = Set<int>.from(widget.seenIds);
+    final pages = newsRingPlaylist(
+      categoryIds: newsRingCategoryIds(),
+      itemsFor: _itemsForPortal,
+      seenIds: seen,
+    );
+    final start = newsRingStartIndex(pages, id);
+    if (start < 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           duration: Duration(seconds: 2),
@@ -667,14 +722,11 @@ class _HaberMansetiState extends State<_HaberManseti> {
       );
       return;
     }
-    var start = items.first;
-    for (final n in items) {
-      if (!(n.id > 0 && widget.seenIds.contains(n.id))) {
-        start = n;
-        break;
-      }
-    }
-    widget.onOpenNews(start, items);
+    widget.onOpenRing(
+      [for (final page in pages) page.item],
+      start,
+      [for (final page in pages) page.categoryId],
+    );
   }
 
   String _chromeDate(List<_MansetEntry> slides) {
@@ -829,7 +881,7 @@ class _HaberMansetiState extends State<_HaberManseti> {
       button: true,
       label: semantics,
       child: GestureDetector(
-        onTap: () => widget.onOpenNews(item, _itemsForPortal(kNewsMainTumu)),
+        onTap: () => widget.onOpenNews(item, widget.feedItems),
         onLongPress: widget.onEditNews == null
             ? null
             : () {
@@ -1106,9 +1158,11 @@ Future<void> _showDuyuruStoryViewer({
   required ValueChanged<DuyuruItem> onSeen,
   Future<void> Function(DuyuruItem current)? onDelete,
   Future<void> Function(DuyuruItem current)? onEdit,
+  int? startIndex,
+  List<String>? ringCategories,
 }) async {
   if (items.isEmpty) return;
-  var start = items.indexWhere((d) => d.id == item.id);
+  var start = startIndex ?? items.indexWhere((d) => d.id == item.id);
   if (start < 0) start = 0;
 
   await showGeneralDialog<void>(
@@ -1121,6 +1175,7 @@ Future<void> _showDuyuruStoryViewer({
       return _DuyuruFullscreen(
         items: items,
         initialIndex: start,
+        ringCategories: ringCategories,
         isAdmin: isAdmin,
         onClose: () => Navigator.of(ctx).pop(),
         onSeen: onSeen,
@@ -1408,6 +1463,7 @@ Uint8List? _cachedDataImageBytes(String src) {
 
 class _DuyuruImage extends StatelessWidget {
   const _DuyuruImage({
+    super.key,
     required this.source,
     this.width,
     this.height,
@@ -1535,6 +1591,7 @@ class _DuyuruFullscreen extends StatefulWidget {
     required this.initialIndex,
     required this.onClose,
     required this.onSeen,
+    this.ringCategories,
     this.isAdmin = false,
     this.onDelete,
     this.onEdit,
@@ -1542,6 +1599,7 @@ class _DuyuruFullscreen extends StatefulWidget {
 
   final List<DuyuruItem> items;
   final int initialIndex;
+  final List<String>? ringCategories;
   final VoidCallback onClose;
   final ValueChanged<DuyuruItem> onSeen;
   final bool isAdmin;
@@ -1759,10 +1817,28 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
     return uri.host.startsWith('www.') ? uri.host.substring(4) : uri.host;
   }
 
-  Widget _readerTopBar(DuyuruItem pageItem) {
+  bool get _ringNav => widget.ringCategories != null;
+
+  String? _ringIdAt(int index) {
+    final ids = widget.ringCategories;
+    if (ids == null || index < 0 || index >= ids.length) return null;
+    return ids[index];
+  }
+
+  void _onRingTapUp(TapUpDetails details) {
+    final width = MediaQuery.sizeOf(context).width;
+    if (details.globalPosition.dx <= width * 0.30) {
+      _goPrev();
+    } else {
+      _goNext();
+    }
+  }
+
+  Widget _readerTopBar(DuyuruItem pageItem, {String? ringCategoryId}) {
     final dt = pageItem.publishAt ?? pageItem.createdAt;
     final host = _sourceHost(pageItem);
-    final name = newsPortalLabel(pageItem.category);
+    final labelSource = ringCategoryId ?? portalMainIdOfItem(pageItem);
+    final name = newsPortalLabel(labelSource);
     final sourceLine = [
       if (host.isNotEmpty) host,
       _mansetDateLabel(dt),
@@ -1780,7 +1856,7 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
               shape: BoxShape.circle,
             ),
             child: Icon(
-              newsPortalIcon(pageItem.category),
+              newsPortalIcon(labelSource),
               color: const Color(0xFF15573E),
               size: 20,
             ),
@@ -1874,24 +1950,43 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
     setState(() => _dragY = 0);
   }
 
-  Widget _progressRow({required Color track, required Color fill}) {
+  Widget _progressRow({
+    required int pageIndex,
+    required Color track,
+    required Color fill,
+  }) {
+    final ringId = _ringIdAt(pageIndex);
+    final slots = <int>[];
+    if (ringId == null) {
+      for (var i = 0; i < widget.items.length; i++) {
+        slots.add(i);
+      }
+    } else {
+      final ids = widget.ringCategories!;
+      for (var i = 0; i < ids.length; i++) {
+        if (ids[i] == ringId) slots.add(i);
+      }
+    }
+    final pos = slots.indexOf(pageIndex);
     return AnimatedBuilder(
       animation: _progress,
       builder: (context, _) {
         return Row(
           children: [
-            for (var i = 0; i < widget.items.length; i++) ...[
+            for (var i = 0; i < slots.length; i++) ...[
               if (i > 0) const SizedBox(width: 3),
               Expanded(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(99),
                   child: LinearProgressIndicator(
                     minHeight: 3,
-                    value: i < _index
+                    value: i < pos
                         ? 1
-                        : i > _index
+                        : i > pos
                             ? 0
-                            : (_autoAdvanceOn ? _progress.value : 1),
+                            : (pageIndex == _index && _autoAdvanceOn
+                                ? _progress.value
+                                : 1),
                     backgroundColor: track,
                     color: fill,
                   ),
@@ -2021,7 +2116,7 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
                   itemCount: widget.items.length,
                   itemBuilder: (context, i) {
                     return Center(
-                      child: _storyCard(context, widget.items[i]),
+                      child: _storyCard(context, widget.items[i], i),
                     );
                   },
                 ),
@@ -2033,7 +2128,7 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
     );
   }
 
-  Widget _storyCard(BuildContext context, DuyuruItem pageItem) {
+  Widget _storyCard(BuildContext context, DuyuruItem pageItem, int pageIndex) {
     final body = pageItem.body.trim();
     final ig = pageItem.isInstagramEmbed;
     final hasBody = !ig && body.isNotEmpty;
@@ -2065,6 +2160,7 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
                     child: _progressRow(
+                      pageIndex: pageIndex,
                       track: Colors.white24,
                       fill: Colors.white,
                     ),
@@ -2113,17 +2209,37 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
               )
             : Column(
                 children: [
-                  _readerTopBar(pageItem),
+                  _readerTopBar(
+                    pageItem,
+                    ringCategoryId: _ringIdAt(pageIndex),
+                  ),
                   SizedBox(
                     height: screenH * 0.32,
                     width: double.infinity,
-                    child: _DuyuruImage(
-                      source: pageItem.imageUrl,
-                      fit: BoxFit.cover,
-                    ),
+                    child: _ringNav
+                        ? GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTapUp: _onRingTapUp,
+                            child: IgnorePointer(
+                              child: _DuyuruImage(
+                                key: ValueKey(
+                                  'reader-${pageItem.id}-$pageIndex',
+                                ),
+                                source: pageItem.imageUrl,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          )
+                        : _DuyuruImage(
+                            source: pageItem.imageUrl,
+                            fit: BoxFit.cover,
+                          ),
                   ),
                   Expanded(
-                    child: SingleChildScrollView(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTapUp: _ringNav ? _onRingTapUp : null,
+                      child: SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2138,7 +2254,10 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: L10nText(
-                              newsPortalLabel(pageItem.category),
+                              newsPortalLabel(
+                                _ringIdAt(pageIndex) ??
+                                    portalMainIdOfItem(pageItem),
+                              ),
                               style: GoogleFonts.nunito(
                                 color: const Color(0xFF15573E),
                                 fontSize: 12,
@@ -2171,6 +2290,7 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
                             ),
                           ],
                         ],
+                      ),
                       ),
                     ),
                   ),
