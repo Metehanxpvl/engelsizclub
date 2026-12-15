@@ -70,6 +70,8 @@ ForumPost forumPostFromRow(
     ownerEmail: (json['owner_email']?.toString() ?? '').toLowerCase(),
     photos: photos,
     views: (json['views'] as num?)?.toInt() ?? 0,
+    lastActivityAt:
+        DateTime.tryParse(json['last_activity_at']?.toString() ?? ''),
   );
 }
 
@@ -221,7 +223,7 @@ Future<List<ForumPost>> loadForumPosts() async {
       client
           .from('forum_posts')
           .select()
-          .order('created_at', ascending: false)
+          .order('last_activity_at', ascending: false)
           .limit(100),
     );
     final list = (rows as List)

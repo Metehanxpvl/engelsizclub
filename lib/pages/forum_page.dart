@@ -536,7 +536,12 @@ class ForumPageState extends State<ForumPage> {
       if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
       switch (_sort) {
         case _ForumSort.newest:
-          return cmpDate(a, b, ascending: false);
+          // Cevap yazılan gönderi listenin başına çıkar
+          final da = a.lastActivityAt ?? a.createdAt;
+          final db = b.lastActivityAt ?? b.createdAt;
+          if (da == null || db == null) return cmpDate(a, b, ascending: false);
+          final c = db.compareTo(da);
+          return c != 0 ? c : cmpDate(a, b, ascending: false);
         case _ForumSort.oldest:
           return cmpDate(a, b, ascending: true);
         case _ForumSort.mostComments:
@@ -968,7 +973,10 @@ class ForumPageState extends State<ForumPage> {
         postId: post.id,
       );
       if (!mounted) return;
-      final updated = post.copyWith(comments: post.comments + 1);
+      final updated = post.copyWith(
+        comments: post.comments + 1,
+        lastActivityAt: DateTime.now(),
+      );
       setState(() {
         final already = _postComments.any((x) => x.id == c.id && c.id > 0);
         if (!already) {

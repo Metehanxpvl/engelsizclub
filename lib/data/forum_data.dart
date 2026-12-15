@@ -22,6 +22,7 @@ class ForumPost {
     this.ownerEmail = '',
     this.photos = const [],
     this.views = 0,
+    this.lastActivityAt,
   });
 
   final int id;
@@ -45,6 +46,9 @@ class ForumPost {
   final List<String> photos;
   final int views;
 
+  /// Son yorum zamanı; yorum yoksa gönderinin kendi tarihi.
+  final DateTime? lastActivityAt;
+
   bool get isAnonymous =>
       anon || author.trim().toLowerCase() == 'anonim';
 
@@ -63,6 +67,7 @@ class ForumPost {
     DateTime? createdAt,
     List<String>? tags,
     int? views,
+    DateTime? lastActivityAt,
   }) =>
       ForumPost(
         id: id,
@@ -85,6 +90,7 @@ class ForumPost {
         ownerEmail: ownerEmail,
         photos: photos ?? this.photos,
         views: views ?? this.views,
+        lastActivityAt: lastActivityAt ?? this.lastActivityAt,
       );
 }
 
