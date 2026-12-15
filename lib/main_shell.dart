@@ -576,6 +576,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         unawaited(_enforceGuestSession());
         unawaited(_openPendingDestek());
         unawaited(KesfetStore.instance.prefetchApprovedFeed());
+        unawaited(loadAllIlanlar(preferEmail: widget.user.email));
+        unawaited(prefetchForumFeed(widget.user.email));
       });
       return;
     }
@@ -1382,7 +1384,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       }
     }
     if (t == MetoTab.ilanlar && !_isGuest) {
-      unawaited(loadAllIlanlar(preferEmail: widget.user.email).then((_) {
+      unawaited(loadAllIlanlar(
+        preferEmail: widget.user.email,
+        skipIfFresh: true,
+      ).then((_) {
         if (mounted) setState(() {});
       }).catchError((_) {}));
     }
@@ -1445,7 +1450,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     if (t == MetoTab.ilanlar) {
       unawaited(FeedSeenStore.markIlanlarSeen());
       if (!_isGuest) {
-        unawaited(loadAllIlanlar(preferEmail: widget.user.email).then((_) {
+        unawaited(loadAllIlanlar(
+          preferEmail: widget.user.email,
+          skipIfFresh: true,
+        ).then((_) {
           if (mounted) setState(() {});
         }).catchError((_) {}));
       }
@@ -3198,7 +3206,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             onOpenKartlar: () => _goToTab(MetoTab.kartlar),
           ),
         ),
-        IlanlarPage(
+        _KeepAliveTab(
+          child: IlanlarPage(
           key: _ilanlarPageKey,
           userKredi: _userKredi,
           userEmail: widget.user.email,
@@ -3206,6 +3215,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           userType: _role,
           profilFoto: _profilFoto,
           isGuest: _isGuest,
+          isTabActive: _activeTab == MetoTab.ilanlar && !_showMesajlar,
           onRequireLogin: () => _requireLogin(),
           onKrediHarca: _harcaBirKredi,
           onUnreadChange: (n) {
@@ -3221,6 +3231,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           openEditIlanKind: _openEditIlanKind,
           openEditIlanId: _openEditIlanId,
           openEditIlanToken: _openEditIlanToken,
+          ),
         ),
         _KeepAliveTab(
           child: KesfetPage(
@@ -3236,18 +3247,21 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                 : null,
           ),
         ),
-        ForumPage(
+        _KeepAliveTab(
+          child: ForumPage(
           key: _forumPageKey,
           userName: widget.user.name,
           userEmail: widget.user.email,
           userType: _role,
           profilFoto: _profilFoto,
           isGuest: _isGuest,
+          isTabActive: _activeTab == MetoTab.forum && !_showMesajlar,
           onRequireLogin: () => _requireLogin(),
           openPostId: _openForumPostId,
           openCommentId: _openForumCommentId,
           openPostToken: _openForumToken,
           onMarketPuanChanged: (n) => setState(() => _iyilikMarketPuan = n),
+          ),
         ),
       ],
     );

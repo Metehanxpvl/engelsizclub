@@ -827,9 +827,23 @@ Future<void> _loadRemainingIlanlarPages({String? preferEmail}) async {
 /// Concurrent callers share one in-flight request.
 ///
 /// Returns true if the first network page was applied.
+DateTime? _ilanlarNetworkAt;
+
+/// Hesap değişince 5 dakikalık “liste taze” işaretini siler.
+void forgetIlanlarFreshness() {
+  _ilanlarNetworkAt = null;
+}
+
 Future<bool> loadAllIlanlar({
   String? preferEmail,
+  bool skipIfFresh = false,
 }) async {
+  if (skipIfFresh &&
+      _ilanlarNetworkAt != null &&
+      DateTime.now().difference(_ilanlarNetworkAt!) <
+          const Duration(minutes: 5)) {
+    return hasRuntimeIlanlar;
+  }
   final existing = _inFlightListLoad;
   if (existing != null) {
     try {
@@ -855,6 +869,7 @@ Future<bool> loadAllIlanlar({
       applied = false;
     }
     if (applied) {
+      _ilanlarNetworkAt = DateTime.now();
       try {
         await enrichRuntimeIlanAvatars(ownEmail: preferEmail);
       } catch (_) {}

@@ -56,6 +56,7 @@ class ForumPage extends StatefulWidget {
     this.userType = 'aile',
     this.profilFoto,
     this.isGuest = false,
+    this.isTabActive = false,
     this.onRequireLogin,
     this.openPostId,
     this.openCommentId,
@@ -71,6 +72,7 @@ class ForumPage extends StatefulWidget {
   /// data:image… profil fotoğrafı (varsa paylaşımlarda kullanılır).
   final String? profilFoto;
   final bool isGuest;
+  final bool isTabActive;
   final VoidCallback? onRequireLogin;
   /// Bildirimden açılacak gönderi / yorum.
   final int? openPostId;
@@ -111,6 +113,9 @@ class ForumPageState extends State<ForumPage> {
   String _uzmanMeslek = uzmanMeslekler.first;
   bool _koseYazisi = false;
   bool _loading = true;
+  bool _forumDirty = false;
+  DateTime? _forumLoadedAt;
+  int _forumChannelGen = 0;
   String? _loadError;
   bool _publishing = false;
   bool _commentSending = false;
@@ -334,32 +339,48 @@ class ForumPageState extends State<ForumPage> {
       if (mounted) unawaited(_tryOpenPostFromShell());
     });
     unawaited(_loadFollows());
-    _forumChannel = Supabase.instance.client.channel('forum-feed');
-    _forumChannel!
+    unawaited(_restartForumChannel());
+  }
+
+  Future<void> _restartForumChannel() async {
+    final gen = ++_forumChannelGen;
+    final old = _forumChannel;
+    _forumChannel = null;
+    await unsubscribeRealtime(old);
+    if (!mounted || gen != _forumChannelGen) return;
+    final channel = Supabase.instance.client.channel('forum-feed');
+    channel
       ..onPostgresChanges(
         event: PostgresChangeEvent.all,
         schema: 'public',
         table: 'forum_posts',
-        callback: (_) {
-          if (mounted) unawaited(_loadPosts());
-        },
+        callback: (_) => _onForumRemoteChange(comments: false),
       )
       ..onPostgresChanges(
         event: PostgresChangeEvent.all,
         schema: 'public',
         table: 'forum_comments',
-        callback: (_) {
-          if (!mounted) return;
-          // Gönderim sırasında lokal ekleme + realtime çift liste yapmasın
-          if (_commentSending) return;
-          if (_selectedPost != null) {
-            unawaited(_openPost(_selectedPost!));
-          } else {
-            unawaited(_loadPosts());
-          }
-        },
+        callback: (_) => _onForumRemoteChange(comments: true),
       )
       ..subscribe();
+    if (!mounted || gen != _forumChannelGen) {
+      unawaited(unsubscribeRealtime(channel));
+      return;
+    }
+    _forumChannel = channel;
+  }
+
+  void _onForumRemoteChange({required bool comments}) {
+    if (!mounted || _commentSending) return;
+    if (!widget.isTabActive) {
+      _forumDirty = true;
+      return;
+    }
+    if (comments && _selectedPost != null) {
+      unawaited(_openPost(_selectedPost!));
+      return;
+    }
+    unawaited(_loadPosts());
   }
 
   @override
@@ -375,11 +396,14 @@ class ForumPageState extends State<ForumPage> {
     super.dispose();
   }
 
-  Future<void> _loadPosts() async {
-    setState(() {
-      _loading = true;
-      _loadError = null;
-    });
+  Future<void> _loadPosts({bool silent = false}) async {
+    final keepList = silent && _cloudPosts.isNotEmpty;
+    if (!keepList) {
+      setState(() {
+        _loading = true;
+        _loadError = null;
+      });
+    }
     try {
       unawaited(loadBlockedEmails());
       final posts = await withNetworkTimeout(loadForumPosts());
@@ -403,6 +427,8 @@ class ForumPageState extends State<ForumPage> {
       ];
       if (!mounted) return;
       rememberForumFeed(widget.userEmail, enriched);
+      _forumLoadedAt = DateTime.now();
+      _forumDirty = false;
       setState(() {
         _cloudPosts = enriched;
         _loading = false;
@@ -414,6 +440,10 @@ class ForumPageState extends State<ForumPage> {
       });
     } catch (e) {
       if (!mounted) return;
+      if (keepList) {
+        _forumDirty = true;
+        return;
+      }
       setState(() {
         _loadError = e is NetworkTimeoutException
             ? e.message
@@ -553,18 +583,119 @@ class ForumPageState extends State<ForumPage> {
   @override
   void didUpdateWidget(covariant ForumPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.userEmail != oldWidget.userEmail ||
+        widget.isGuest != oldWidget.isGuest) {
+      _resetForAccountChange();
+    }
+    if (!oldWidget.isTabActive && widget.isTabActive) {
+      unawaited(_onTabReturned());
+    }
     if (widget.openPostToken != oldWidget.openPostToken) {
       unawaited(_tryOpenPostFromShell());
     }
     if (widget.openCategoryToken != oldWidget.openCategoryToken) {
-      _applyOpenCategoryFromShell();
+      unawaited(_applyOpenCategoryFromShell());
     }
   }
 
-  void _applyOpenCategoryFromShell({bool notify = true}) {
+  void _resetForAccountChange() {
+    _searchController.clear();
+    _titleController.clear();
+    _contentController.clear();
+    _commentController.clear();
+    _formPhotos.clear();
+    setState(() {
+      _selectedPost = null;
+      _newPost = false;
+      _editingPost = null;
+      _searchQuery = '';
+      _activeCategory = 'Tümü';
+      _filterTag = null;
+      _sort = _ForumSort.newest;
+      _listPage = 0;
+      _cloudPosts = const [];
+      _postComments = const [];
+      _followedCats = {};
+      _forumDirty = false;
+      _forumLoadedAt = null;
+      _loading = true;
+      _loadError = null;
+    });
+    unawaited(_restartForumChannel());
+    unawaited(_loadPosts());
+    unawaited(_loadFollows());
+  }
+
+  Future<void> _onTabReturned() async {
+    unawaited(_loadFollows());
+    final at = _forumLoadedAt;
+    final stale = at == null ||
+        DateTime.now().difference(at) >= const Duration(minutes: 5);
+    if (!_forumDirty && !stale) return;
+    _forumDirty = false;
+    await _loadPosts(silent: _cloudPosts.isNotEmpty);
+    if (!mounted) return;
+    final open = _selectedPost;
+    if (open != null) {
+      try {
+        await _reloadCommentsOnly(open);
+      } catch (_) {}
+    }
+  }
+
+  bool get _hasUnsavedForumDraft =>
+      _commentController.text.trim().isNotEmpty ||
+      _formPhotos.isNotEmpty ||
+      (_newPost &&
+          (_titleController.text.trim().isNotEmpty ||
+              _contentController.text.trim().isNotEmpty));
+
+  Future<bool> _confirmLeaveForumDraft() async {
+    if (!_hasUnsavedForumDraft) return true;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const L10nText('Yarım kalan yazı'),
+        content: const L10nText(
+          'Yarım kalan yazı silinsin mi?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 48),
+            ),
+            child: const L10nText('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(48, 48),
+            ),
+            child: const L10nText('Sil'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) {
+      _titleController.clear();
+      _contentController.clear();
+      _commentController.clear();
+      setState(() {
+        _newPost = false;
+        _editingPost = null;
+        _formPhotos.clear();
+      });
+    }
+    return ok == true;
+  }
+
+  Future<void> _applyOpenCategoryFromShell({bool notify = true}) async {
     final cat = widget.openCategory?.trim() ?? '';
     if (cat.isEmpty) return;
     if (!_feedCategories.contains(cat)) return;
+    if (notify && !await _confirmLeaveForumDraft()) return;
+    if (!mounted) return;
     _selectedPost = null;
     _newPost = false;
     _activeCategory = cat;
@@ -574,6 +705,8 @@ class ForumPageState extends State<ForumPage> {
   Future<void> _tryOpenPostFromShell() async {
     final id = widget.openPostId;
     if (id == null || id <= 0) return;
+    if (!await _confirmLeaveForumDraft()) return;
+    if (!mounted) return;
     ForumPost? found;
     for (final p in _cloudPosts) {
       if (p.id == id) {
