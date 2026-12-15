@@ -16,6 +16,7 @@ class DuyuruItem {
     this.isPopup = false,
     this.publishAt,
     this.expiresAt,
+    this.category = '',
   });
 
   final int id;
@@ -32,6 +33,8 @@ class DuyuruItem {
   final DateTime? publishAt;
   /// Yayın bitiş (null = süresiz).
   final DateTime? expiresAt;
+  /// Portal ana kategorisi. Boşsa yalnız "Tümü"de görünür.
+  final String category;
 
   /// Şu an normal kullanıcıya gösterilebilir mi?
   bool isVisibleNow([DateTime? now]) {
@@ -81,6 +84,7 @@ class DuyuruItem {
     DateTime? expiresAt,
     bool clearPublishAt = false,
     bool clearExpiresAt = false,
+    String? category,
   }) =>
       DuyuruItem(
         id: id,
@@ -93,6 +97,7 @@ class DuyuruItem {
         isPopup: isPopup ?? this.isPopup,
         publishAt: clearPublishAt ? null : (publishAt ?? this.publishAt),
         expiresAt: clearExpiresAt ? null : (expiresAt ?? this.expiresAt),
+        category: category ?? this.category,
       );
 }
 

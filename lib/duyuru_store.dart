@@ -79,6 +79,7 @@ DuyuruItem duyuruFromRow(Map<String, dynamic> json) {
     isPopup: json['is_popup'] == true,
     publishAt: publishAt,
     expiresAt: expiresAt,
+    category: json['category']?.toString().trim() ?? '',
   );
 }
 
