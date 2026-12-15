@@ -1408,6 +1408,9 @@ class _DuyuruImage extends StatelessWidget {
         filterQuality: FilterQuality.medium,
         cacheWidth: cacheW,
         cacheHeight: cacheH,
+        // Web: haber sitelerinin görselleri CORS izni vermediği için
+        // <img> elemanıyla yüklenir (mobilde etkisi yok).
+        webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
         frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
           if (wasSynchronouslyLoaded || frame != null) return child;
           return ColoredBox(
