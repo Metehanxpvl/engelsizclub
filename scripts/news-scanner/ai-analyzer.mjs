@@ -34,8 +34,11 @@ export function extractJson(text) {
   if (!raw) return null;
   const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const body = (fenced ? fenced[1] : raw).trim();
-  const start = body.indexOf('{');
-  const end = body.lastIndexOf('}');
+  const arrAt = body.indexOf('[');
+  const objAt = body.indexOf('{');
+  const useArray = arrAt >= 0 && (objAt < 0 || arrAt < objAt);
+  const start = useArray ? arrAt : objAt;
+  const end = useArray ? body.lastIndexOf(']') : body.lastIndexOf('}');
   if (start < 0 || end <= start) return null;
   try {
     return JSON.parse(body.slice(start, end + 1));
@@ -129,6 +132,85 @@ async function generateOnce(apiKey, model, prompt) {
     .join('\n')
     .trim();
   return text || '';
+}
+
+export function buildNewsBatchPrompt(items) {
+  const lines = items
+    .map(
+      (item, index) =>
+        `#${index}\nKaynak: ${item.source_name}\nBaşlık: ${item.title}\nMetin: ${String(item.summary || '').slice(0, 500)}`,
+    )
+    .join('\n\n');
+  return `Engelsiz Club, Türkiye'de engelli / özel gereksinimli bireyler ve aileleri için bir topluluk uygulamasıdır.
+
+Her kayıt onlar için anlamlı mı? Engellilikle ilgisi olmayan genel spor, sağlık veya kültür haberini alma.
+
+Kategori id: gundem, spor, haklar, saglik, teknoloji, egitim, istihdam, sosyal, kultur, yasam
+
+${lines}
+
+Yalnız JSON dizi:
+[{"index":0,"is_relevant":true,"relevance_score":60,"category":"gundem","summary":"...","reason":"...","affected_users":["Engelli bireyler"]}]`;
+}
+
+export async function analyzeNewsBatch(apiKey, items, timeoutMs = 30000) {
+  const prompt = buildNewsBatchPrompt(items);
+  let lastErr;
+  for (const model of MODELS) {
+    try {
+      const url =
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent` +
+        `?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.15,
+            maxOutputTokens: 4000,
+            responseMimeType: 'application/json',
+          },
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = new Error(json?.error?.message || `Gemini HTTP ${res.status}`);
+        err.status = res.status;
+        throw err;
+      }
+      const text = json?.candidates?.[0]?.content?.parts
+        ?.map((p) => p.text)
+        .filter(Boolean)
+        .join('\n')
+        .trim();
+      const parsed = extractJson(text);
+      const list = Array.isArray(parsed) ? parsed : parsed?.items;
+      if (!Array.isArray(list)) throw new Error('AI JSON yok');
+      const out = new Array(items.length).fill(null);
+      for (const row of list) {
+        const index = Number(row?.index);
+        if (!Number.isInteger(index) || index < 0 || index >= items.length) continue;
+        const norm = normalizeAiResult({
+          ...row,
+          category: row.category,
+          categories: [row.category],
+        });
+        const portal = String(row.category || '').trim().toLowerCase();
+        if (norm && ['gundem', 'spor', 'haklar', 'saglik', 'teknoloji', 'egitim', 'istihdam', 'sosyal', 'kultur', 'yasam'].includes(portal)) {
+          norm.portal_category = portal;
+        }
+        out[index] = norm;
+      }
+      return out;
+    } catch (e) {
+      lastErr = e;
+      if (e.status === 429) throw e;
+      if (e.status && e.status !== 404 && e.status !== 503) break;
+    }
+  }
+  throw lastErr || new Error('AI başarısız');
 }
 
 export async function analyzeNewsItem(apiKey, item) {

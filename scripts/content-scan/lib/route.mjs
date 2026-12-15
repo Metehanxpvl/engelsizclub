@@ -1,3 +1,5 @@
+import { isActionableSupport, resolvePortalCategory } from './categories.mjs';
+
 const SUB_TO_USEFUL = {
   burs: 'burs',
   hibe: 'firsat',
@@ -36,27 +38,38 @@ export function heuristicCategory(item) {
   return 'haber';
 }
 
+function isScience(item, category) {
+  return category === 'bilim' || item.group === 'science' || item.kind === 'science';
+}
+
 export function routeRecord(item) {
-  const category = String(item.category || heuristicCategory(item)).toLowerCase();
+  const explicit = String(item.category || '').toLowerCase();
   const sub = String(item.subcategory || '').toLowerCase();
-  if (category === 'bilim') {
+  const category = explicit || heuristicCategory(item);
+  if (isScience(item, category)) {
     return { table: 'scientific_researches', category: 'bilim', usefulCategory: null };
   }
-  if (category === 'firsat' || ['burs', 'hibe', 'istihdam', 'egitim', 'etkinlik'].includes(sub)) {
+  const opportunity =
+    explicit === 'firsat' ||
+    explicit === 'destek' ||
+    ['burs', 'hibe', 'mevzuat', 'etkinlik'].includes(sub) ||
+    (!explicit && isActionableSupport(item));
+  if (opportunity && (explicit === 'firsat' || sub === 'burs' || sub === 'hibe' || sub === 'etkinlik' || (!explicit && isActionableSupport(item) && category === 'firsat'))) {
     return {
       table: 'useful_content',
       category: 'firsat',
       usefulCategory: SUB_TO_USEFUL[sub] || 'firsat',
     };
   }
-  if (category === 'destek' || ['mevzuat', 'saglik', 'tedavi', 'cihaz'].includes(sub)) {
+  if (opportunity) {
     return {
       table: 'useful_content',
       category: 'destek',
       usefulCategory: SUB_TO_USEFUL[sub] || (sub === 'mevzuat' ? 'hak' : 'destek'),
     };
   }
-  return { table: 'news_candidates', category: 'haber', usefulCategory: null };
+  const portal = resolvePortalCategory(item) || 'gundem';
+  return { table: 'news_candidates', category: portal, usefulCategory: null };
 }
 
 export function newsCategoryLabel(item) {

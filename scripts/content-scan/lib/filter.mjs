@@ -1,3 +1,4 @@
+import { blockedByHardDrop, lacksDisabilityContext } from './categories.mjs';
 import { foldTr } from './normalize.mjs';
 
 const CORE = [
@@ -57,7 +58,8 @@ export function extraConditionNeedles(conditions) {
 export function passesKeywordFilter(item, conditions = []) {
   const hay = haystack(item);
   if (!hay) return false;
-  if (HARD_DROP.some((k) => hay.includes(k))) return false;
+  if (blockedByHardDrop(hay, item.title || '', HARD_DROP)) return false;
+  if (lacksDisabilityContext(item)) return false;
   if (CORE.some((k) => hay.includes(k))) return true;
   const extra = extraConditionNeedles(conditions);
   if (extra.some((k) => k.length > 2 && hay.includes(k))) return true;

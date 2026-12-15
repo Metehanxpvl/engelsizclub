@@ -9,6 +9,7 @@ import {
   remember,
   titleSimilarity,
 } from './duplicate.mjs';
+import { classifyTitle } from '../content-scan/lib/categories.mjs';
 import { passesKeywordFilter } from './filter.mjs';
 import { isWithinWindow, lookbackSinceMs, parseRssOrAtom } from './parser.mjs';
 import { NEWS_SOURCES, enabledSources } from './sources.mjs';
@@ -59,6 +60,28 @@ test('keyword filter keeps ÖTV and evde bakım without engelli', () => {
     passesKeywordFilter({
       title: 'Süper Lig maç sonucu Galatasaray kazandı',
       summary: 'Gol dakikaları.',
+    }),
+    false,
+  );
+});
+
+test('zorunlu kalır, spor ve istihdam ayrılır, lig elenir', () => {
+  assert.equal(
+    passesKeywordFilter({
+      title: 'Engelli araçlarda zorunlu sigorta değişti',
+      summary: '',
+    }),
+    true,
+  );
+  assert.equal(
+    classifyTitle('Tekerlekli sandalye basketbol takımı şampiyon oldu'),
+    'spor',
+  );
+  assert.equal(classifyTitle('Engelli personel alımı yapılacak'), 'istihdam');
+  assert.equal(
+    passesKeywordFilter({
+      title: 'Galatasaray Süper Lig maç sonucu 3-1',
+      summary: 'Gol dakikaları',
     }),
     false,
   );
