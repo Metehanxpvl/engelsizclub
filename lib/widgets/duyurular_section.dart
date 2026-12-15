@@ -405,6 +405,7 @@ class _DuyurularSectionState extends State<DuyurularSection> {
         heroSlideBuilder: widget.heroSlideBuilder,
         onManageHeroSlides: widget.onManageHeroSlides,
         newsItems: _mansetNewsItems,
+        feedItems: _visibleForStrip,
         seenIds: _seen,
         isAdmin: _isAdmin,
         onOpenNews: (item, scope) => _openViewer(item, scope: scope),
@@ -608,6 +609,7 @@ class _HaberManseti extends StatefulWidget {
     required this.heroSlideBuilder,
     required this.onManageHeroSlides,
     required this.newsItems,
+    required this.feedItems,
     required this.seenIds,
     required this.isAdmin,
     required this.onOpenNews,
@@ -621,6 +623,7 @@ class _HaberManseti extends StatefulWidget {
   final Widget Function(HomeHeroSlide slide)? heroSlideBuilder;
   final VoidCallback? onManageHeroSlides;
   final List<DuyuruItem> newsItems;
+  final List<DuyuruItem> feedItems;
   final Set<int> seenIds;
   final bool isAdmin;
   final void Function(DuyuruItem item, List<DuyuruItem> scope) onOpenNews;
@@ -643,31 +646,26 @@ class _HaberMansetiState extends State<_HaberManseti> {
   DateTime? _manualCooldownUntil;
   int _lastSlideCount = 0;
 
-  List<DuyuruItem> get _filteredNews => [
-        for (final n in widget.newsItems)
-          if (newsMatchesPortal(n, mainId: _portalMain)) n,
+  List<_MansetEntry> get _slides => [
+        for (final h in widget.heroSlides) _MansetEntry.hero(h),
+        for (final n in widget.newsItems) _MansetEntry.news(n),
       ];
 
-  List<_MansetEntry> get _slides {
-    final news = _filteredNews;
-    final heroes =
-        _portalMain == kNewsMainTumu ? widget.heroSlides : const <HomeHeroSlide>[];
-    return [
-      for (final h in heroes) _MansetEntry.hero(h),
-      for (final n in news) _MansetEntry.news(n),
-    ];
-  }
+  List<DuyuruItem> _itemsForPortal(String id) => [
+        for (final n in widget.feedItems)
+          if (newsMatchesPortal(n, mainId: id)) n,
+      ];
 
-  void _selectPortal(String id) {
-    if (id == _portalMain) return;
-    setState(() {
-      _portalMain = id;
-      _page = 0;
-    });
-    if (_pageController.hasClients) {
-      _pageController.jumpToPage(0);
+  void _openPortal(String id) {
+    setState(() => _portalMain = id);
+    final items = _itemsForPortal(id);
+    if (items.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: L10nText('Bu kategoride haber yok')),
+      );
+      return;
     }
-    _restartAutoTimer();
+    widget.onOpenNews(items.first, items);
   }
 
   @override
@@ -812,7 +810,7 @@ class _HaberMansetiState extends State<_HaberManseti> {
       button: true,
       label: semantics,
       child: GestureDetector(
-        onTap: () => widget.onOpenNews(item, _filteredNews),
+        onTap: () => widget.onOpenNews(item, widget.feedItems),
         onLongPress: widget.onEditNews == null
             ? null
             : () {
@@ -932,7 +930,7 @@ class _HaberMansetiState extends State<_HaberManseti> {
       _page = slides.length - 1;
     }
 
-    final notices = _filteredNews.take(4).toList();
+    final notices = widget.feedItems.take(4).toList();
     final ticker = [
       for (final n in widget.newsItems.take(8)) n.title,
     ];
@@ -943,7 +941,7 @@ class _HaberMansetiState extends State<_HaberManseti> {
         NewsTickerStrip(titles: ticker),
         NewsCategoryBar(
           mainId: _portalMain,
-          onSelect: _selectPortal,
+          onSelect: _openPortal,
         ),
         SizedBox(
           height: 240,
@@ -1066,12 +1064,11 @@ class _HaberMansetiState extends State<_HaberManseti> {
               ),
             ),
           ),
-        if (notices.isEmpty &&
-            (_portalMain != kNewsMainTumu || slides.isEmpty))
+        if (notices.isEmpty && slides.isEmpty)
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 4, 16, 12),
             child: L10nText(
-              'Bu kategoride haber yok',
+              'Şu an görüntülenecek duyuru yok.',
               style: TextStyle(
                 color: Color(0xFF15573E),
                 fontWeight: FontWeight.w700,
@@ -1083,7 +1080,7 @@ class _HaberMansetiState extends State<_HaberManseti> {
             NewsNoticeRow(
               item: n,
               unseen: n.id > 0 && !widget.seenIds.contains(n.id),
-              onTap: () => widget.onOpenNews(n, _filteredNews),
+              onTap: () => widget.onOpenNews(n, widget.feedItems),
             ),
       ],
     );
@@ -1748,8 +1745,8 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
   Widget _readerTopBar(DuyuruItem pageItem) {
     final dt = pageItem.publishAt ?? pageItem.createdAt;
     final host = _sourceHost(pageItem);
-    final meta = [
-      newsPortalLabel(pageItem.category),
+    final name = newsPortalLabel(pageItem.category);
+    final sourceLine = [
       if (host.isNotEmpty) host,
       _mansetDateLabel(dt),
     ].join(' · ');
@@ -1758,16 +1755,46 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
       padding: const EdgeInsets.fromLTRB(12, 6, 4, 4),
       child: Row(
         children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: const BoxDecoration(
+              color: Color(0xFFE6F0EC),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              newsPortalIcon(pageItem.category),
+              color: const Color(0xFF15573E),
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 8),
           Expanded(
-            child: L10nText(
-              meta,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.nunito(
-                color: const Color(0xFF15573E),
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                L10nText(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.nunito(
+                    color: const Color(0xFF15573E),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                if (sourceLine.isNotEmpty)
+                  Text(
+                    sourceLine,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.nunito(
+                      color: const Color(0xFF15573E).withValues(alpha: 0.72),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+              ],
             ),
           ),
           if (current && _canSendBildirim) _bildirimButton(),
