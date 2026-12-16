@@ -46,6 +46,113 @@ import '../widgets/ugc_terms_gate.dart';
 import '../l10n/l10n_text.dart';
 import '../utils/price_format.dart';
 
+enum _IlanSort {
+  newest,
+  oldest,
+  priceAsc,
+  priceDesc,
+}
+
+extension on _IlanSort {
+  String get label => switch (this) {
+        _IlanSort.newest => 'En yeni',
+        _IlanSort.oldest => 'En eski',
+        _IlanSort.priceAsc => 'Fiyat düşükten yükseğe',
+        _IlanSort.priceDesc => 'Fiyat yüksekten düşüğe',
+      };
+
+  bool get isPrice =>
+      this == _IlanSort.priceAsc || this == _IlanSort.priceDesc;
+}
+
+/// İlan sıralaması için fiyat metnini sayıya çevirir. Fiyatsız → null.
+/// `priceInputDigits` değiştirilmez; yalnızca sıralama için kullanılır.
+double? parseIlanSortPrice(String? raw) {
+  final t = (raw ?? '').trim();
+  if (t.isEmpty || t == '—' || t == '-') return null;
+
+  var core = t
+      .replaceAll('₺', ' ')
+      .replaceAll(RegExp(r'\bTRY\b', caseSensitive: false), ' ')
+      .replaceAll(RegExp(r'\bTL\b', caseSensitive: false), ' ')
+      .replaceAll(RegExp(r'[–—−]'), '-')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
+  if (core.isEmpty || !RegExp(r'\d').hasMatch(core)) return null;
+
+  // Aralık ("500-1000", "500 1000") → ilk sayı
+  final m = RegExp(r'\d[\d.,]*').firstMatch(core);
+  if (m == null) return null;
+
+  final value = _parseTrGroupedNumberToDouble(m.group(0)!);
+  if (value == null || value == 0) return null;
+  return value;
+}
+
+double? _parseTrGroupedNumberToDouble(String raw) {
+  final hasComma = raw.contains(',');
+  final hasDot = raw.contains('.');
+
+  String intPart;
+  String? fracPart;
+
+  if (hasComma && hasDot) {
+    if (raw.lastIndexOf(',') > raw.lastIndexOf('.')) {
+      final parts = raw.split(',');
+      intPart = parts.first.replaceAll('.', '');
+      fracPart = parts.length > 1 ? parts.sublist(1).join() : null;
+    } else {
+      final parts = raw.split('.');
+      intPart = parts.first.replaceAll(',', '');
+      fracPart = parts.length > 1 ? parts.sublist(1).join() : null;
+    }
+  } else if (hasComma) {
+    final parts = raw.split(',');
+    if (parts.length == 2 && parts[1].length <= 2) {
+      intPart = parts[0].replaceAll(RegExp(r'[^\d]'), '');
+      fracPart = parts[1];
+    } else {
+      intPart = raw.replaceAll(RegExp(r'[^\d]'), '');
+      fracPart = null;
+    }
+  } else if (hasDot) {
+    final parts = raw.split('.');
+    if (parts.length == 2 && parts[1].length <= 2 && parts[0].length <= 3) {
+      intPart = parts[0].replaceAll(RegExp(r'[^\d]'), '');
+      fracPart = parts[1];
+    } else {
+      intPart = raw.replaceAll(RegExp(r'[^\d]'), '');
+      fracPart = null;
+    }
+  } else {
+    intPart = raw.replaceAll(RegExp(r'[^\d]'), '');
+    fracPart = null;
+  }
+
+  if (intPart.isEmpty) return null;
+  if (fracPart == null || fracPart.isEmpty) {
+    return double.tryParse(intPart);
+  }
+  return double.tryParse('$intPart.$fracPart');
+}
+
+/// Fiyat sıralaması: null (fiyatsız) sonda; eşit fiyatta yeni id önce.
+int compareIlanSortByPrice({
+  required double? priceA,
+  required double? priceB,
+  required int idA,
+  required int idB,
+  required bool ascending,
+}) {
+  if (priceA == null && priceB == null) return idB.compareTo(idA);
+  if (priceA == null) return 1;
+  if (priceB == null) return -1;
+  final c = ascending ? priceA.compareTo(priceB) : priceB.compareTo(priceA);
+  if (c != 0) return c;
+  return idB.compareTo(idA);
+}
+
 String ikincielAltDisplayLabel(String category) {
   final alt = ikincielAltKategoriOf(
     category,
@@ -228,6 +335,7 @@ class IlanlarPageState extends State<IlanlarPage> {
   String _uzmanlikFilter = 'Tümü';
   /// 'Tümü' | Medikal Malzemeler | Diğer (canonical TR keys)
   String _ikincielAltFilter = 'Tümü';
+  _IlanSort _sort = _IlanSort.newest;
   int _listPage = 0;
   bool _loadingFeed = !hasRuntimeIlanlar;
   bool _loadingMore = false;
@@ -1528,7 +1636,7 @@ class IlanlarPageState extends State<IlanlarPage> {
 
   List<UzmanIlani> get _filteredUzman {
     final demo = CatalogAdapters.showDemoIlanlar() ? uzmanIlanlar : const <UzmanIlani>[];
-    return [...runtimeUzmanIlanlar, ...demo]
+    final filtered = [...runtimeUzmanIlanlar, ...demo]
         .where((u) {
           if (!_canViewSeekListing(u.id)) return false;
           if (!_matchesLoc(u.city, u.district, countryCode: u.countryCode)) {
@@ -1544,16 +1652,26 @@ class IlanlarPageState extends State<IlanlarPage> {
           return true;
         })
         .toList();
+    return _sortedCopy(
+      filtered,
+      priceRawOf: (u) => u.budget,
+      idOf: (u) => u.id,
+    );
   }
 
   List<BakiciIlani> get _filteredBakici {
     final demo = CatalogAdapters.showDemoIlanlar() ? bakiciIlanlar : const <BakiciIlani>[];
-    return [...runtimeBakiciIlanlar, ...demo]
+    final filtered = [...runtimeBakiciIlanlar, ...demo]
         .where((b) =>
             _canViewSeekListing(b.id) &&
             _matchesLoc(b.city, b.district, countryCode: b.countryCode) &&
             (bakiciKm[b.id] ?? 50) <= _kmFilter)
         .toList();
+    return _sortedCopy(
+      filtered,
+      priceRawOf: (b) => b.budget,
+      idOf: (b) => b.id,
+    );
   }
 
   List<IkincielIlani> get _baseIkinciel {
@@ -1565,11 +1683,53 @@ class IlanlarPageState extends State<IlanlarPage> {
   }
 
   List<IkincielIlani> get _allIkinciel {
-    return _baseIkinciel
+    final filtered = _baseIkinciel
         .where((i) =>
             _matchesIkincielDurum(i.condition) &&
             _matchesIkincielAlt(i.category))
         .toList();
+    return _sortedCopy(
+      filtered,
+      priceRawOf: (i) => i.price,
+      idOf: (i) => i.id,
+    );
+  }
+
+  _IlanSort get _effectiveSort {
+    if (_seciliHubKart == null && _sort.isPrice) return _IlanSort.newest;
+    return _sort;
+  }
+
+  List<_IlanSort> get _availableSorts => _seciliHubKart == null
+      ? const [_IlanSort.newest, _IlanSort.oldest]
+      : _IlanSort.values;
+
+  /// Filtre sonrası sıralama; kaynak listeyi mutasyona uğratmaz.
+  List<T> _sortedCopy<T>(
+    List<T> source, {
+    required String Function(T) priceRawOf,
+    required int Function(T) idOf,
+  }) {
+    final list = List<T>.of(source);
+    final sort = _effectiveSort;
+    list.sort((a, b) {
+      switch (sort) {
+        case _IlanSort.newest:
+          return idOf(b).compareTo(idOf(a));
+        case _IlanSort.oldest:
+          return idOf(a).compareTo(idOf(b));
+        case _IlanSort.priceAsc:
+        case _IlanSort.priceDesc:
+          return compareIlanSortByPrice(
+            priceA: parseIlanSortPrice(priceRawOf(a)),
+            priceB: parseIlanSortPrice(priceRawOf(b)),
+            idA: idOf(a),
+            idB: idOf(b),
+            ascending: sort == _IlanSort.priceAsc,
+          );
+      }
+    });
+    return list;
   }
 
   bool _matchesIkincielAlt(String category) {
@@ -1589,6 +1749,7 @@ class IlanlarPageState extends State<IlanlarPage> {
     _hubIkincielGeneralOnly = false;
     _uzmanlikFilter = 'Tümü';
     _ikincielDurumFilter = 'Tümü';
+    if (_sort.isPrice) _sort = _IlanSort.newest;
     _listPage = 0;
   }
 
@@ -1654,7 +1815,7 @@ class IlanlarPageState extends State<IlanlarPage> {
     });
   }
 
-  /// Tüm kategoriler birleşik; id azalan ≈ en yeni önce.
+  /// Tüm kategoriler birleşik; sıralama filtre sonrası kopyada (id yeni/eski).
   List<({String kind, int id, Object ilan})> get _mergedAllIlans {
     final items = <({String kind, int id, Object ilan})>[];
     final uzmanDemo =
@@ -1676,7 +1837,10 @@ class IlanlarPageState extends State<IlanlarPage> {
     for (final i in [...runtimeIkincielIlanlar, ...ikincielDemo]) {
       items.add((kind: 'ikinciel', id: i.id, ilan: i));
     }
-    items.sort((a, b) => b.id.compareTo(a.id));
+    final sort = _effectiveSort;
+    items.sort((a, b) => sort == _IlanSort.oldest
+        ? a.id.compareTo(b.id)
+        : b.id.compareTo(a.id));
     return items;
   }
 
@@ -2375,25 +2539,36 @@ class IlanlarPageState extends State<IlanlarPage> {
                   children: [
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(
-                            child: L10nText(
-                              _seciliHubKart == null
-                                  ? 'Tüm ilanlar'
-                                  : _hubListTitle,
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                                color: MetoColors.foreground,
+                          Row(
+                            children: [
+                              Expanded(
+                                child: L10nText(
+                                  _seciliHubKart == null
+                                      ? 'Tüm ilanlar'
+                                      : _hubListTitle,
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                    color: MetoColors.foreground,
+                                  ),
+                                ),
                               ),
-                            ),
+                              if (_seciliHubKart != null)
+                                TextButton(
+                                  onPressed: () =>
+                                      setState(_clearHubSelection),
+                                  child: const L10nText('Tümü'),
+                                ),
+                            ],
                           ),
-                          if (_seciliHubKart != null)
-                            TextButton(
-                              onPressed: () => setState(_clearHubSelection),
-                              child: const L10nText('Tümü'),
-                            ),
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: _buildIlanSortMenu(),
+                          ),
                         ],
                       ),
                     ),
@@ -3509,6 +3684,54 @@ class IlanlarPageState extends State<IlanlarPage> {
       IlanKategori.bakici => _filteredBakici.length,
       IlanKategori.ikinciel => _allIkinciel.length,
     };
+  }
+
+  Widget _buildIlanSortMenu() {
+    final sorts = _availableSorts;
+    final value =
+        sorts.contains(_effectiveSort) ? _effectiveSort : _IlanSort.newest;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 260),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: MetoColors.card,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: MetoColors.border),
+        ),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<_IlanSort>(
+            value: value,
+            isExpanded: true,
+            borderRadius: BorderRadius.circular(12),
+            icon: Icon(Icons.keyboard_arrow_down, color: MetoColors.primary),
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: MetoColors.foreground,
+            ),
+            items: [
+              for (final s in sorts)
+                DropdownMenuItem(
+                  value: s,
+                  child: Text(
+                    s.label,
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
+                  ),
+                ),
+            ],
+            onChanged: (v) {
+              if (v == null) return;
+              setState(() {
+                _sort = v;
+                _listPage = 0;
+              });
+            },
+          ),
+        ),
+      ),
+    );
   }
 
   List<T> _pageSlice<T>(List<T> items) {
