@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data/centers_data.dart';
 import 'iyilik_market_store.dart';
 import 'kredi_store.dart';
+import 'services/r2_config.dart';
 import 'user_cloud_store.dart';
 import 'utils/async_timeout.dart';
 
@@ -30,6 +31,22 @@ bool haritaNoteFotoUrlOk(String url) {
   return true;
 }
 
+/// Göreli R2 object key → public HTTPS; zaten https ise olduğu gibi.
+String haritaNormalizePhotoUrl(String raw) {
+  final s = raw.trim();
+  if (s.isEmpty) return '';
+  if (s.startsWith('https://')) return s;
+  if (s.contains('://')) return '';
+  final key = s.replaceFirst(RegExp(r'^/+'), '');
+  if (key.isEmpty || key.contains('..') || key.contains(' ')) return '';
+  if (key.startsWith('map-photos/') ||
+      key.startsWith('ilanlar/') ||
+      key.contains('/')) {
+    return R2Config.publicObjectUrl(key);
+  }
+  return '';
+}
+
 String haritaEncodeErisimNote(
   Iterable<String> selected,
   String extra, {
@@ -42,7 +59,7 @@ String haritaEncodeErisimNote(
   ];
   if (tags.isNotEmpty) parts.add('Erişim: ${tags.join(', ')}');
   for (final raw in photoUrls) {
-    final url = raw.trim();
+    final url = haritaNormalizePhotoUrl(raw);
     if (haritaNoteFotoUrlOk(url)) parts.add('Foto: $url');
   }
   final extraTrim = extra.trim();
@@ -76,7 +93,7 @@ List<String> haritaParseFotoUrls(String note) {
   return [
     for (final line in note.split('\n'))
       if (line.trim().toLowerCase().startsWith('foto:'))
-        line.trim().substring(5).trim(),
+        haritaNormalizePhotoUrl(line.trim().substring(5).trim()),
   ].where(haritaNoteFotoUrlOk).toList();
 }
 
@@ -111,6 +128,20 @@ String haritaYerSourceKey({
       '${lng.toStringAsFixed(5)}';
 }
 
+void _mergeIndexedNotePhotos(String key, Iterable<String> urls) {
+  final next = [
+    for (final u in urls) haritaNormalizePhotoUrl(u),
+  ].where(haritaNoteFotoUrlOk).toList();
+  if (next.isEmpty) return;
+  final prev = haritaIndexedNotePhotos[key] ?? const <String>[];
+  final seen = {...prev};
+  final merged = [...prev];
+  for (final u in next) {
+    if (seen.add(u)) merged.add(u);
+  }
+  haritaIndexedNotePhotos[key] = merged;
+}
+
 void indexHaritaNotePhotos(HaritaYerBildirim item) {
   final urls = haritaParseFotoUrls(item.note);
   final key = haritaYerSourceKey(
@@ -123,6 +154,17 @@ void indexHaritaNotePhotos(HaritaYerBildirim item) {
     return;
   }
   haritaIndexedNotePhotos[key] = urls;
+}
+
+/// Bildirim sonrası Google/katalog pin anahtarına da Foto URL'lerini yazar.
+void indexHaritaNotePhotosAtCoords({
+  required String name,
+  required double lat,
+  required double lng,
+  required Iterable<String> photoUrls,
+}) {
+  final key = haritaYerSourceKey(name: name, lat: lat, lng: lng);
+  _mergeIndexedNotePhotos(key, photoUrls);
 }
 
 final Map<int, HaritaYerBildirim> haritaUyeYerByCenterId = {};
@@ -245,11 +287,10 @@ HaritaYerBildirim? findHaritaYerForCenter(MetoCenter center) {
 void indexHaritaNotePhotosForPlace(MetoCenter place, HaritaYerBildirim item) {
   final urls = haritaParseFotoUrls(item.note);
   if (urls.isEmpty) return;
-  haritaIndexedNotePhotos[haritaYerSourceKey(
-    name: place.name,
-    lat: place.lat,
-    lng: place.lng,
-  )] = urls;
+  _mergeIndexedNotePhotos(
+    haritaYerSourceKey(name: place.name, lat: place.lat, lng: place.lng),
+    urls,
+  );
 }
 
 /// Google/katalog detayına üyenin rampa/WC/not/fotoğrafını işler.
@@ -793,6 +834,9 @@ class HaritaSonBildirilenYer {
   String get relativeTime => haritaRelativeTimeTr(createdAt);
 
   List<String> get accessTags => haritaParseErisimTags(note);
+
+  /// Note içindeki `Foto: https://…` satırları (normalize edilmiş).
+  List<String> get photoUrls => haritaParseFotoUrls(note);
 
   String get placeLine {
     final n = name.trim().isEmpty ? 'Yer' : name.trim();

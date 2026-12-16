@@ -1522,6 +1522,7 @@ class _MerkezlerPageState extends State<MerkezlerPage> {
                   center: center,
                   isGuest: widget.isGuest,
                   onRequireLogin: widget.onRequireLogin,
+                  refreshToken: _sonBildirimRefresh,
                 ),
                 if (reportCount > 0) ...[
                   const SizedBox(height: 12),

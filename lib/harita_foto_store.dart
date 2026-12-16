@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data/centers_data.dart';
 import 'harita_yer_store.dart';
 import 'services/image_optimize_service.dart';
+import 'services/r2_config.dart';
 import 'services/r2_storage_service.dart';
 import 'utils/async_timeout.dart';
 
@@ -27,7 +28,7 @@ String haritaPlaceSourceKeyParts({
 }
 
 bool isPublicHaritaPhotoUrl(String url) {
-  final raw = url.trim();
+  final raw = haritaNormalizePhotoUrl(url);
   final uri = Uri.tryParse(raw);
   if (uri == null || uri.scheme != 'https') return false;
   if (raw.contains(' ') || raw.contains('..')) return false;
@@ -35,7 +36,30 @@ bool isPublicHaritaPhotoUrl(String url) {
   final host = uri.host.toLowerCase();
   return host.endsWith('.r2.dev') ||
       host.endsWith('.r2.cloudflarestorage.com') ||
-      host.endsWith('.engelsizclub.com');
+      host.endsWith('.engelsizclub.com') ||
+      host.endsWith('.supabase.co');
+}
+
+/// Gösterim URL'si: göreli key → public R2; https kalır.
+String resolveHaritaPhotoDisplayUrl(String? source) {
+  final raw = haritaNormalizePhotoUrl(source ?? '');
+  if (raw.isEmpty) return '';
+  if (!isPublicHaritaPhotoUrl(raw)) return '';
+  return raw;
+}
+
+/// Note index + yer bildirimleri birleşik Foto URL parmak izi (galeri yenileme).
+String haritaNotePhotoFingerprint(MetoCenter center) {
+  final urls = <String>{};
+  for (final key in haritaPhotoLookupKeys(center)) {
+    final listed = haritaIndexedNotePhotos[key];
+    if (listed != null) urls.addAll(listed);
+  }
+  for (final item in haritaYerBildirimleriForCenter(center)) {
+    urls.addAll(haritaParseFotoUrls(item.note));
+  }
+  final sorted = urls.toList()..sort();
+  return sorted.join('|');
 }
 
 class HaritaPlacePhoto {
@@ -87,26 +111,37 @@ List<HaritaPlacePhoto> _mergeNotePhotos(
     haritaPlaceSourceKey(center),
     ...haritaPhotoLookupKeys(center),
   };
-  final fromNote = <String>[
+  final fromNote = <String>{
     for (final key in keys) ...?haritaIndexedNotePhotos[key],
-  ];
+    for (final item in haritaYerBildirimleriForCenter(center))
+      ...haritaParseFotoUrls(item.note),
+  };
   if (fromNote.isEmpty) return fromRpc;
-  final seen = {for (final p in fromRpc) p.photoUrl};
+  final seen = {
+    for (final p in fromRpc) resolveHaritaPhotoDisplayUrl(p.photoUrl),
+  }..removeWhere((u) => u.isEmpty);
   final mineNote = haritaYerSahibiMi(
     center.id,
     Supabase.instance.client.auth.currentUser?.email ?? '',
   );
-  return [
-    ...fromRpc,
-    for (var i = 0; i < fromNote.length; i++)
-      if (!seen.contains(fromNote[i]) && isPublicHaritaPhotoUrl(fromNote[i]))
-        HaritaPlacePhoto(
-          id: -1 - i,
-          photoUrl: fromNote[i],
-          thumbnailUrl: fromNote[i],
-          isMine: mineNote,
-        ),
-  ];
+  final extras = <HaritaPlacePhoto>[];
+  var i = 0;
+  for (final raw in fromNote) {
+    final url = resolveHaritaPhotoDisplayUrl(raw);
+    if (url.isEmpty || seen.contains(url)) continue;
+    seen.add(url);
+    extras.add(
+      HaritaPlacePhoto(
+        id: -1 - i,
+        photoUrl: url,
+        thumbnailUrl: url,
+        isMine: mineNote,
+      ),
+    );
+    i++;
+  }
+  if (extras.isEmpty) return fromRpc;
+  return [...fromRpc, ...extras];
 }
 
 List<String> haritaPhotoLookupKeys(MetoCenter center) {
@@ -141,7 +176,17 @@ Future<List<HaritaPlacePhoto>> loadHaritaPlacePhotos(MetoCenter center) async {
           if (row is! Map) continue;
           final photo =
               HaritaPlacePhoto.fromJson(Map<String, dynamic>.from(row));
-          if (seen.add(photo.photoUrl)) fromRpc.add(photo);
+          final display = resolveHaritaPhotoDisplayUrl(photo.photoUrl);
+          if (display.isEmpty) continue;
+          final thumb = resolveHaritaPhotoDisplayUrl(photo.thumbnailUrl);
+          final normalized = HaritaPlacePhoto(
+            id: photo.id,
+            photoUrl: display,
+            thumbnailUrl: thumb.isEmpty ? display : thumb,
+            altText: photo.altText,
+            isMine: photo.isMine,
+          );
+          if (seen.add(normalized.photoUrl)) fromRpc.add(normalized);
         }
       } catch (_) {}
     }
@@ -182,22 +227,32 @@ Future<HaritaStagedPhoto> stageHaritaPlacePhoto(Uint8List bytes) async {
       'R2 yükleme alınamadı. Worker /sign veya R2 dart-define kontrol edin.',
     );
   }
-  if (!isPublicHaritaPhotoUrl(photoPut.publicUrl)) {
+  final publicUrl = resolveHaritaPhotoDisplayUrl(
+        photoPut.publicUrl.isNotEmpty
+            ? photoPut.publicUrl
+            : R2Config.publicObjectUrl(photoPut.key),
+      );
+  if (publicUrl.isEmpty || !isPublicHaritaPhotoUrl(publicUrl)) {
     throw StateError('R2 public URL geçersiz.');
   }
 
-  var thumbUrl = photoPut.publicUrl;
+  var thumbUrl = publicUrl;
   final thumbPut = await R2StorageService.uploadPresigned(
     bytes: pair.thumb.bytes,
     contentType: pair.thumb.contentType,
     purpose: 'map-photo',
     variant: 'thumb',
   );
-  if (thumbPut != null && isPublicHaritaPhotoUrl(thumbPut.publicUrl)) {
-    thumbUrl = thumbPut.publicUrl;
+  if (thumbPut != null) {
+    final t = resolveHaritaPhotoDisplayUrl(
+      thumbPut.publicUrl.isNotEmpty
+          ? thumbPut.publicUrl
+          : R2Config.publicObjectUrl(thumbPut.key),
+    );
+    if (t.isNotEmpty && isPublicHaritaPhotoUrl(t)) thumbUrl = t;
   }
   return HaritaStagedPhoto(
-    publicUrl: photoPut.publicUrl,
+    publicUrl: publicUrl,
     thumbUrl: thumbUrl,
     objectKey: photoPut.key,
     bytesEst: pair.photo.bytes.lengthInBytes,

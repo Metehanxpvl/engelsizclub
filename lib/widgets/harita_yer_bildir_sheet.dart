@@ -161,6 +161,28 @@ class _HaritaYerBildirSheetState extends State<HaritaYerBildirSheet> {
         );
       }
       final center = result.item.toCenter();
+      final fotoUrls = haritaParseFotoUrls(result.item.note);
+      // Google/katalog pin anahtarı ≠ üye pin adı olabiliyor; her ikisine indexle.
+      if (fotoUrls.isNotEmpty) {
+        final placeName = (widget.initialName.trim().isNotEmpty
+                ? widget.initialName
+                : result.item.name)
+            .trim();
+        if (placeName.isNotEmpty) {
+          indexHaritaNotePhotosAtCoords(
+            name: placeName,
+            lat: widget.lat != 0 ? widget.lat : result.item.lat,
+            lng: widget.lng != 0 ? widget.lng : result.item.lng,
+            photoUrls: fotoUrls,
+          );
+        }
+        indexHaritaNotePhotosAtCoords(
+          name: result.item.name,
+          lat: result.item.lat,
+          lng: result.item.lng,
+          photoUrls: fotoUrls,
+        );
+      }
       for (final s in staged) {
         try {
           await confirmHaritaPlacePhoto(center: center, staged: s);

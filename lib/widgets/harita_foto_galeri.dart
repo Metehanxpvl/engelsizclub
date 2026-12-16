@@ -2,14 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:photo_view/photo_view.dart';
 
 import '../data/centers_data.dart';
 import '../harita_foto_store.dart';
 import '../l10n/l10n_text.dart';
 import '../meto_theme.dart';
+import 'fullscreen_photo_viewer.dart';
 import 'guest_gate.dart';
-import 'photo_gallery_lightbox.dart' show resolveIlanPhotoUrl;
 
 /// Mekan detayında R2 fotoğraf şeridi (metadata Postgres, dosya R2).
 class HaritaFotoGaleri extends StatefulWidget {
@@ -18,11 +17,15 @@ class HaritaFotoGaleri extends StatefulWidget {
     required this.center,
     required this.isGuest,
     this.onRequireLogin,
+    this.refreshToken = 0,
   });
 
   final MetoCenter center;
   final bool isGuest;
   final VoidCallback? onRequireLogin;
+
+  /// Yer bildirimi / düzenleme sonrası artırılır; liste yeniden yüklenir.
+  final int refreshToken;
 
   @override
   State<HaritaFotoGaleri> createState() => _HaritaFotoGaleriState();
@@ -33,6 +36,7 @@ class _HaritaFotoGaleriState extends State<HaritaFotoGaleri> {
   bool _loading = true;
   bool _uploading = false;
   int? _deletingId;
+  String _noteFp = '';
 
   @override
   void initState() {
@@ -43,10 +47,13 @@ class _HaritaFotoGaleriState extends State<HaritaFotoGaleri> {
   @override
   void didUpdateWidget(covariant HaritaFotoGaleri oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.center.id != widget.center.id ||
+    final nextFp = haritaNotePhotoFingerprint(widget.center);
+    final placeChanged = oldWidget.center.id != widget.center.id ||
         oldWidget.center.name != widget.center.name ||
         oldWidget.center.lat != widget.center.lat ||
-        oldWidget.center.lng != widget.center.lng) {
+        oldWidget.center.lng != widget.center.lng;
+    final tokenChanged = oldWidget.refreshToken != widget.refreshToken;
+    if (placeChanged || tokenChanged || nextFp != _noteFp) {
       _reload();
     }
   }
@@ -57,6 +64,7 @@ class _HaritaFotoGaleriState extends State<HaritaFotoGaleri> {
     if (!mounted) return;
     setState(() {
       _photos = rows;
+      _noteFp = haritaNotePhotoFingerprint(widget.center);
       _loading = false;
     });
   }
@@ -95,6 +103,7 @@ class _HaritaFotoGaleriState extends State<HaritaFotoGaleri> {
       setState(() {
         _photos = [added, ..._photos];
         _uploading = false;
+        _noteFp = haritaNotePhotoFingerprint(widget.center);
       });
     } catch (e) {
       if (!mounted) return;
@@ -145,6 +154,7 @@ class _HaritaFotoGaleriState extends State<HaritaFotoGaleri> {
             .where((p) => p.photoUrl != photo.photoUrl && p.id != photo.id)
             .toList();
         _deletingId = null;
+        _noteFp = haritaNotePhotoFingerprint(widget.center);
       });
     } catch (e) {
       if (!mounted) return;
@@ -156,24 +166,44 @@ class _HaritaFotoGaleriState extends State<HaritaFotoGaleri> {
   }
 
   void _openFull(HaritaPlacePhoto photo) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (ctx) => Scaffold(
-          backgroundColor: Colors.black,
-          appBar: AppBar(
-            backgroundColor: Colors.black,
-            foregroundColor: Colors.white,
-            title: L10nText(photo.altText.isEmpty ? widget.center.name : photo.altText),
-          ),
-          body: PhotoView(
-            imageProvider: NetworkImage(
-              resolveIlanPhotoUrl(photo.photoUrl) ?? photo.photoUrl,
-            ),
-            backgroundDecoration: const BoxDecoration(color: Colors.black),
-            minScale: PhotoViewComputedScale.contained,
-            maxScale: PhotoViewComputedScale.covered * 2.4,
-          ),
+    final url = resolveHaritaPhotoDisplayUrl(photo.photoUrl);
+    if (url.isEmpty) return;
+    openFullscreenPhotoViewer(
+      context,
+      image: Image.network(
+        url,
+        fit: BoxFit.contain,
+        webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+        errorBuilder: (_, __, ___) => const Center(
+          child: Icon(Icons.broken_image_outlined, color: Colors.white70, size: 48),
         ),
+      ),
+    );
+  }
+
+  Widget _thumb(HaritaPlacePhoto p) {
+    final url = resolveHaritaPhotoDisplayUrl(p.previewUrl);
+    if (url.isEmpty) {
+      return Container(
+        width: 120,
+        height: 92,
+        color: MetoColors.muted,
+        alignment: Alignment.center,
+        child: const Icon(Icons.broken_image_outlined),
+      );
+    }
+    return Image.network(
+      url,
+      width: 120,
+      height: 92,
+      fit: BoxFit.cover,
+      webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+      errorBuilder: (_, __, ___) => Container(
+        width: 120,
+        height: 92,
+        color: MetoColors.muted,
+        alignment: Alignment.center,
+        child: const Icon(Icons.broken_image_outlined),
       ),
     );
   }
@@ -263,19 +293,7 @@ class _HaritaFotoGaleriState extends State<HaritaFotoGaleri> {
                           borderRadius: BorderRadius.circular(12),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(12),
-                            child: Image.network(
-                              resolveIlanPhotoUrl(p.previewUrl) ?? p.previewUrl,
-                              width: 120,
-                              height: 92,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Container(
-                                width: 120,
-                                height: 92,
-                                color: MetoColors.muted,
-                                alignment: Alignment.center,
-                                child: const Icon(Icons.broken_image_outlined),
-                              ),
-                            ),
+                            child: _thumb(p),
                           ),
                         ),
                         if (mine)

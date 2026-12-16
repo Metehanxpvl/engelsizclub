@@ -26,6 +26,13 @@ void main() {
     expect(isPublicHaritaPhotoUrl('javascript:alert(1)'), isFalse);
   });
 
+  test('relative map-photos key becomes public HTTPS display URL', () {
+    final url = resolveHaritaPhotoDisplayUrl('map-photos/2026/03/a.jpg');
+    expect(url.startsWith('https://'), isTrue);
+    expect(url.contains('map-photos/2026/03/a.jpg'), isTrue);
+    expect(isPublicHaritaPhotoUrl(url), isTrue);
+  });
+
   test('note photo urls can be dropped one by one', () {
     const a =
         'https://pub-b37e9c19660c4a9994f5f75493eda814.r2.dev/map-photos/a.jpg';
