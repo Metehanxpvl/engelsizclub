@@ -23,7 +23,6 @@ class _MarketTickerBarState extends State<MarketTickerBar>
   static const _copies = 4;
 
   List<MarketRateItem> _items = const [];
-  bool _loading = true;
 
   final ScrollController _controller = ScrollController();
   final GlobalKey _segmentKey = GlobalKey();
@@ -43,10 +42,7 @@ class _MarketTickerBarState extends State<MarketTickerBar>
     try {
       final snap = await MarketRatesService.instance.load();
       if (!mounted) return;
-      setState(() {
-        _items = snap.items;
-        _loading = false;
-      });
+      setState(() => _items = snap.items);
       WidgetsBinding.instance.addPostFrameCallback((_) => _measureLoop());
       if (snap.fromCache) {
         final fresh =
@@ -58,8 +54,7 @@ class _MarketTickerBarState extends State<MarketTickerBar>
         }
       }
     } catch (_) {
-      if (!mounted) return;
-      setState(() => _loading = false);
+      // Şerit yerinde kalır; önbellek/boş satır gösterilir.
     }
   }
 
@@ -131,74 +126,88 @@ class _MarketTickerBarState extends State<MarketTickerBar>
         children: [
           for (var i = 0; i < _items.length; i++) ...[
             if (i > 0)
-              const VerticalDivider(
-                width: 16,
-                thickness: 1,
-                indent: 8,
-                endIndent: 8,
-                color: Color(0xFFD5DAD6),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8),
+                child: Text(
+                  '|',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFFD5DAD6),
+                    height: 1.1,
+                  ),
+                ),
               ),
             _TickerChip(item: _items[i]),
           ],
-          const VerticalDivider(
-            width: 16,
-            thickness: 1,
-            indent: 8,
-            endIndent: 8,
-            color: Color(0xFFD5DAD6),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8),
+            child: Text(
+              '|',
+              style: TextStyle(
+                fontSize: 11,
+                color: Color(0xFFD5DAD6),
+                height: 1.1,
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 
+  Widget _shell({required Widget child}) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: Color(0xFFF7F8F7),
+        border: Border(
+          bottom: BorderSide(color: Color(0xFFD5DAD6), width: 1),
+        ),
+      ),
+      child: SizedBox(
+        height: MarketTickerBar.height,
+        child: child,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (_loading && _items.isEmpty) {
-      return const SizedBox(
-        height: MarketTickerBar.height,
-        child: ColoredBox(color: Color(0xFFF7F8F7)),
-      );
-    }
     if (_items.isEmpty) {
-      return const SizedBox.shrink();
+      // Yüklenirken veya önbellek yokken şerit kaybolmasın.
+      return _shell(child: const SizedBox.expand());
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) => _measureLoop());
 
-    return ColoredBox(
-      color: const Color(0xFFF7F8F7),
-      child: SizedBox(
-        height: MarketTickerBar.height,
-        child: Listener(
-          onPointerDown: (_) => _pause(),
-          onPointerUp: (_) => _resume(),
-          onPointerCancel: (_) => _resume(),
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (n) {
-              if (n is ScrollStartNotification && n.dragDetails != null) {
-                _pause();
-              } else if (n is ScrollEndNotification) {
-                _resume();
-              }
-              return false;
-            },
-            child: SingleChildScrollView(
-              controller: _controller,
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (var i = 0; i < _copies; i++)
-                    _buildSegment(
-                      key: i == 0
-                          ? _segmentKey
-                          : ValueKey('ticker-copy-$i'),
-                    ),
-                ],
-              ),
+    return _shell(
+      child: Listener(
+        onPointerDown: (_) => _pause(),
+        onPointerUp: (_) => _resume(),
+        onPointerCancel: (_) => _resume(),
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (n) {
+            if (n is ScrollStartNotification && n.dragDetails != null) {
+              _pause();
+            } else if (n is ScrollEndNotification) {
+              _resume();
+            }
+            return false;
+          },
+          child: SingleChildScrollView(
+            controller: _controller,
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < _copies; i++)
+                  _buildSegment(
+                    key: i == 0
+                        ? _segmentKey
+                        : ValueKey('ticker-copy-$i'),
+                  ),
+              ],
             ),
           ),
         ),
@@ -246,7 +255,7 @@ class _TickerChip extends StatelessWidget {
         ),
         const SizedBox(width: 6),
         Text(
-          _kMarketPriceFmt.format(item.priceTry),
+          '₺${_kMarketPriceFmt.format(item.priceTry)}',
           style: const TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w700,

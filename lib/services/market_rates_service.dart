@@ -137,14 +137,14 @@ class MarketRatesService {
     final items = <MarketRateItem>[
       MarketRateItem(
         id: 'usd',
-        label: 'Dolar',
+        label: 'USD',
         priceTry: fx.usd,
         isGold: false,
         changePercent: fx.usdChange,
       ),
       MarketRateItem(
         id: 'eur',
-        label: 'Euro',
+        label: 'EUR',
         priceTry: fx.eur,
         isGold: false,
         changePercent: fx.eurChange,
@@ -152,7 +152,7 @@ class MarketRatesService {
       if (gram != null)
         MarketRateItem(
           id: 'gram_altin',
-          label: 'Gram Altın',
+          label: 'Gram',
           priceTry: gram,
           isGold: true,
           changePercent: gramChange,
@@ -160,7 +160,7 @@ class MarketRatesService {
       if (ceyrek != null)
         MarketRateItem(
           id: 'ceyrek_altin',
-          label: 'Çeyrek Altın',
+          label: 'Çeyrek',
           priceTry: ceyrek,
           isGold: true,
           changePercent: ceyrekChange,

@@ -32,7 +32,6 @@ class NewsPortalCategory {
 
 const kNewsPortalCategories = <NewsPortalCategory>[
   NewsPortalCategory('gundem', 'Gündem', Icons.newspaper_rounded),
-  NewsPortalCategory('spor', 'Spor', Icons.sports_soccer_rounded),
   NewsPortalCategory('haklar', 'Haklar & Mevzuat', Icons.balance_rounded),
   NewsPortalCategory('saglik', 'Sağlık', Icons.medical_services_rounded),
   NewsPortalCategory('teknoloji', 'Teknoloji', Icons.accessibility_new_outlined),
@@ -41,6 +40,7 @@ const kNewsPortalCategories = <NewsPortalCategory>[
   NewsPortalCategory('sosyal', 'Sosyal Destek', Icons.volunteer_activism_outlined),
   NewsPortalCategory('kultur', 'Kültür', Icons.theater_comedy_outlined),
   NewsPortalCategory('yasam', 'Yaşam', Icons.home_outlined),
+  NewsPortalCategory('spor', 'Spor', Icons.sports_soccer_rounded),
 ];
 
 String foldNewsLabel(String raw) {
