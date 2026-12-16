@@ -120,4 +120,65 @@ void main() {
     await tester.pump();
     expect(find.text('Dernekler (Pasif)'), findsOneWidget);
   });
+
+  testWidgets('admin sees edit and delete on each card; member does not',
+      (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: DerneklerHomeSection(
+              userEmail: 'sakir.caykara@gmail.com',
+              previewSectionActive: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byIcon(Icons.edit_outlined), findsNWidgets(2));
+    expect(find.byIcon(Icons.delete_outline), findsNWidgets(2));
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: DerneklerHomeSection(
+              userEmail: '',
+              previewSectionActive: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byIcon(Icons.edit_outlined), findsNothing);
+    expect(find.byIcon(Icons.delete_outline), findsNothing);
+  });
+
+  testWidgets('card delete shows confirm dialog before removing',
+      (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: DerneklerHomeSection(
+              userEmail: 'sakir.caykara@gmail.com',
+              previewSectionActive: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.delete_outline).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Kutucuğu sil?'), findsOneWidget);
+    expect(find.text('Vazgeç'), findsOneWidget);
+    expect(find.text('Sil'), findsOneWidget);
+    await tester.tap(find.text('Vazgeç'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kutucuğu sil?'), findsNothing);
+    expect(find.text('SERÇEV'), findsOneWidget);
+  });
 }

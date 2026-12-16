@@ -156,6 +156,22 @@ class _DerneklerHomeSectionState extends State<DerneklerHomeSection> {
     }
   }
 
+  Future<void> _confirmAndDelete(DernekItem item) async {
+    if (!_isAdmin) return;
+    final ok = await _confirmDernekDelete(context, title: item.title);
+    if (ok != true || !mounted) return;
+    try {
+      await deleteDernek(id: item.id, adminEmail: widget.userEmail);
+      if (!mounted) return;
+      await _load(force: true);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Silinemedi: $e')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!derneklerSectionVisible(
@@ -283,6 +299,7 @@ class _DerneklerHomeSectionState extends State<DerneklerHomeSection> {
                     isAdmin: false,
                     onTap: () => _openLink(items[i]),
                     onEdit: () {},
+                    onDelete: null,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -328,6 +345,7 @@ class _DerneklerHomeSectionState extends State<DerneklerHomeSection> {
                   isAdmin: _isAdmin,
                   onTap: () => _openLink(item),
                   onEdit: () => _edit(item: item),
+                  onDelete: () => _confirmAndDelete(item),
                 ),
               ),
               const SizedBox(height: 8),
@@ -394,18 +412,55 @@ TextStyle _nunito({
   }
 }
 
+Future<bool> _confirmDernekDelete(
+  BuildContext context, {
+  String? title,
+}) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: L10nText(
+        'Kutucuğu sil?',
+        style: _nunito(fontWeight: FontWeight.w800),
+      ),
+      content: L10nText(
+        (title != null && title.trim().isNotEmpty)
+            ? '"${title.trim()}" kalıcı olarak silinecek.'
+            : 'Bu kutucuk kalıcı olarak silinecek.',
+        style: _nunito(fontSize: 14),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const L10nText('Vazgeç'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+          child: const L10nText('Sil'),
+        ),
+      ],
+    ),
+  );
+  return ok == true;
+}
+
 class _DernekBox extends StatelessWidget {
   const _DernekBox({
     required this.coverUrl,
     required this.isAdmin,
     required this.onTap,
     required this.onEdit,
+    this.onDelete,
   });
 
   final String coverUrl;
   final bool isAdmin;
   final VoidCallback onTap;
   final VoidCallback onEdit;
+  final VoidCallback? onDelete;
 
   bool get _hasCover => coverUrl.trim().isNotEmpty;
 
@@ -481,25 +536,53 @@ class _DernekBox extends StatelessWidget {
                 Positioned(
                   top: 6,
                   right: 6,
-                  child: Material(
-                    color: Colors.white.withValues(alpha: 0.92),
-                    shape: const CircleBorder(),
-                    clipBehavior: Clip.antiAlias,
-                    child: IconButton(
-                      tooltip: S.auto('Düzenle'),
-                      visualDensity: VisualDensity.compact,
-                      constraints: const BoxConstraints(
-                        minWidth: 36,
-                        minHeight: 36,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (onDelete != null) ...[
+                        Material(
+                          color: Colors.white.withValues(alpha: 0.92),
+                          shape: const CircleBorder(),
+                          clipBehavior: Clip.antiAlias,
+                          child: IconButton(
+                            tooltip: S.auto('Sil'),
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints(
+                              minWidth: 36,
+                              minHeight: 36,
+                            ),
+                            padding: EdgeInsets.zero,
+                            onPressed: onDelete,
+                            icon: const Icon(
+                              Icons.delete_outline,
+                              size: 18,
+                              color: Color(0xFFDC2626),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      Material(
+                        color: Colors.white.withValues(alpha: 0.92),
+                        shape: const CircleBorder(),
+                        clipBehavior: Clip.antiAlias,
+                        child: IconButton(
+                          tooltip: S.auto('Düzenle'),
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints(
+                            minWidth: 36,
+                            minHeight: 36,
+                          ),
+                          padding: EdgeInsets.zero,
+                          onPressed: onEdit,
+                          icon: Icon(
+                            Icons.edit_outlined,
+                            size: 18,
+                            color: MetoColors.primary,
+                          ),
+                        ),
                       ),
-                      padding: EdgeInsets.zero,
-                      onPressed: onEdit,
-                      icon: Icon(
-                        Icons.edit_outlined,
-                        size: 18,
-                        color: MetoColors.primary,
-                      ),
-                    ),
+                    ],
                   ),
                 ),
               ],
@@ -619,6 +702,11 @@ class _DernekEditSheetState extends State<_DernekEditSheet> {
 
   Future<void> _delete() async {
     final id = widget.edit?.id ?? 0;
+    final ok = await _confirmDernekDelete(
+      context,
+      title: widget.edit?.title ?? _title.text,
+    );
+    if (ok != true || !mounted) return;
     setState(() => _deleting = true);
     try {
       await deleteDernek(id: id, adminEmail: widget.adminEmail);
