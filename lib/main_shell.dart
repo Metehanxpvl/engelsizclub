@@ -64,6 +64,7 @@ import 'pages/etkinlikler_page.dart';
 import 'pages/gezi_rehberi_page.dart';
 import 'pages/kampanyalar_page.dart';
 import 'services/broadcast_push_service.dart';
+import 'services/push_open_router.dart';
 import 'widgets/admin_did_you_know_sheet.dart';
 import 'widgets/admin_more_menu_sheet.dart';
 import 'widgets/taramalar_group_sheet.dart';
@@ -2049,130 +2050,145 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   void _listenPushOpens() {
     if (_isGuest) return;
-    final pending = PushNotificationService.instance.takePendingOpenData();
-    if (pending != null && pending.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _openPushData(pending);
-      });
-    }
+    // Background / foreground tap → aynı merkezi open
     _pushOpenSub = PushNotificationService.instance.onOpenedData.listen((data) {
       if (!mounted || data.isEmpty) return;
       _openPushData(data);
     });
+    // Terminated: Navigator hazır (post-frame) sonra getInitialMessage
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_consumeColdStartPush());
+    });
+  }
+
+  Future<void> _consumeColdStartPush() async {
+    if (!mounted || _isGuest) return;
+    // Shell öncesi yerel tap (pending) veya terminated FCM/local launch.
+    final pending = PushNotificationService.instance.takePendingOpenData();
+    final initial =
+        await PushNotificationService.instance.consumeInitialMessage();
+    final data =
+        (pending != null && pending.isNotEmpty) ? pending : initial;
+    if (!mounted || data == null || data.isEmpty) return;
+    _openPushData(data);
   }
 
   void _openPushData(Map<String, String> data) {
-    if (_isGuest) return;
-    final type = (data['type'] ?? '').trim().toLowerCase();
-    final id = int.tryParse((data['id'] ?? data['ilan_id'] ?? '').trim());
-    final sohbetKey = (data['sohbet_key'] ?? '').trim();
-    var actorEmail = (data['actor_email'] ?? '').trim().toLowerCase();
+    if (_isGuest || !mounted || data.isEmpty) return;
+    try {
+      final type = PushOpenRouter.typeOf(data);
+      final id = PushOpenRouter.parseId(data);
+      if (PushOpenRouter.requiresPositiveId(type) && id == null) {
+        // Geçersiz/eksik id → ana sayfada kal, çökme yok
+        return;
+      }
+      final sohbetKey = (data['sohbet_key'] ?? '').trim();
+      var actorEmail = (data['actor_email'] ?? '').trim().toLowerCase();
 
-    if (type == 'etkinlik_oneri') {
-      unawaited(
-        EtkinliklerPage.open(
-          context,
-          userEmail: widget.user.email,
-          openPending: true,
-        ),
-      );
-      return;
-    }
+      if (type == 'etkinlik_oneri') {
+        unawaited(
+          EtkinliklerPage.open(
+            context,
+            userEmail: widget.user.email,
+            openPending: true,
+          ),
+        );
+        return;
+      }
 
-    if (type == 'uzman_onay') {
-      unawaited(
-        AdminUzmanCvPage.open(
-          context,
-          adminEmail: widget.user.email,
-        ),
-      );
-      return;
-    }
+      if (type == 'uzman_onay') {
+        unawaited(
+          AdminUzmanCvPage.open(
+            context,
+            adminEmail: widget.user.email,
+          ),
+        );
+        return;
+      }
 
-    if (type == 'uzman_kosesi') {
-      final ownerId = (data['owner_id'] ?? '').trim();
-      final ownerEmail = (data['owner_email'] ?? '').trim();
-      unawaited(
-        UzmanKosesCvDetailPage.open(
-          context,
-          ownerId: ownerId.isEmpty ? null : ownerId,
-          ownerEmail: ownerEmail.isEmpty ? null : ownerEmail,
-        ),
-      );
-      return;
-    }
+      if (type == 'uzman_kosesi') {
+        final ownerId = (data['owner_id'] ?? '').trim();
+        final ownerEmail = (data['owner_email'] ?? '').trim();
+        unawaited(
+          UzmanKosesCvDetailPage.open(
+            context,
+            ownerId: ownerId.isEmpty ? null : ownerId,
+            ownerEmail: ownerEmail.isEmpty ? null : ownerEmail,
+          ),
+        );
+        return;
+      }
 
-    if (type == 'kampanya') {
-      unawaited(
-        KampanyalarPage.open(context, userEmail: widget.user.email),
-      );
-      return;
-    }
-    if (type == 'etkinlik') {
-      unawaited(
-        EtkinliklerPage.open(context, userEmail: widget.user.email),
-      );
-      return;
-    }
-    if (type == 'gezi') {
-      unawaited(
-        GeziRehberiPage.open(context, userEmail: widget.user.email),
-      );
-      return;
-    }
-    if (type == 'kariyer') {
-      unawaited(
-        EngelsizKariyerPage.open(context, userEmail: widget.user.email),
-      );
-      return;
-    }
-    if (type == 'uzman') {
-      unawaited(
-        UzmanKosesPage.open(
-          context,
-          userEmail: widget.user.email,
-          viewMode: UzmanKosesViewMode.uzmanOnly,
-        ),
-      );
-      return;
-    }
-    if (type == 'kurum_ilan') {
-      unawaited(
-        UzmanKosesPage.open(
-          context,
-          userEmail: widget.user.email,
-          viewMode: UzmanKosesViewMode.kurumOnly,
-        ),
-      );
-      return;
-    }
+      if (type == 'kampanya') {
+        unawaited(
+          KampanyalarPage.open(context, userEmail: widget.user.email),
+        );
+        return;
+      }
+      if (type == 'etkinlik') {
+        unawaited(
+          EtkinliklerPage.open(context, userEmail: widget.user.email),
+        );
+        return;
+      }
+      if (type == 'gezi') {
+        unawaited(
+          GeziRehberiPage.open(context, userEmail: widget.user.email),
+        );
+        return;
+      }
+      if (type == 'kariyer') {
+        unawaited(
+          EngelsizKariyerPage.open(context, userEmail: widget.user.email),
+        );
+        return;
+      }
+      if (type == 'uzman') {
+        unawaited(
+          UzmanKosesPage.open(
+            context,
+            userEmail: widget.user.email,
+            viewMode: UzmanKosesViewMode.uzmanOnly,
+          ),
+        );
+        return;
+      }
+      if (type == 'kurum_ilan') {
+        unawaited(
+          UzmanKosesPage.open(
+            context,
+            userEmail: widget.user.email,
+            viewMode: UzmanKosesViewMode.kurumOnly,
+          ),
+        );
+        return;
+      }
 
-    if (type == 'duyuru' || type == 'haber') {
-      unawaited(
-        openDuyuruFromPush(context, userEmail: widget.user.email, id: id),
-      );
-      return;
-    }
-    if (type == 'gelisim') {
-      unawaited(
-        GelisimEtkinlikleriPage.open(
-          context,
-          adminEmail: widget.user.email,
-          isGuest: _isGuest,
-        ),
-      );
-      return;
-    }
+      if (type == 'duyuru' || type == 'haber') {
+        unawaited(
+          openDuyuruFromPush(context, userEmail: widget.user.email, id: id),
+        );
+        return;
+      }
+      if (type == 'gelisim') {
+        unawaited(
+          GelisimEtkinlikleriPage.open(
+            context,
+            adminEmail: widget.user.email,
+            isGuest: _isGuest,
+          ),
+        );
+        return;
+      }
 
-    if (type == kDidYouKnowType || type == 'did_you_know') {
-      final text = (data['text'] ?? data['body'] ?? '').trim();
-      if (text.isEmpty) return;
-      unawaited(_showDidYouKnow(text));
-      return;
-    }
+      if (type == kDidYouKnowType || type == 'did_you_know') {
+        final text = (data['text'] ?? data['body'] ?? '').trim();
+        if (text.isEmpty) return;
+        unawaited(_showDidYouKnow(text));
+        return;
+      }
 
-    if (type.startsWith('forum')) {
-      if (id != null && id > 0) {
+      if (type.startsWith('forum')) {
         setState(() {
           _showMesajlar = false;
           _showBildirimler = false;
@@ -2181,61 +2197,63 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           _openForumCommentId = parseForumCommentRef(sohbetKey);
           _openForumToken++;
         });
-      }
-      _goToTab(MetoTab.forum);
-      return;
-    }
-
-    if (type == 'mesaj' || type == 'teklif') {
-      if (actorEmail.isEmpty && sohbetKey.contains('|')) {
-        final me = widget.user.email.trim().toLowerCase();
-        for (final part in sohbetKey.split('|')) {
-          final e = part.trim().toLowerCase();
-          if (e.isNotEmpty && e != me) {
-            actorEmail = e;
-            break;
-          }
-        }
-      }
-      if (actorEmail.isEmpty) {
-        _openMesajlar();
+        _goToTab(MetoTab.forum);
         return;
       }
-      final name = _peerDisplayName(actorEmail);
-      final kisi = SohbetKisi(
-        ad: name,
-        avatar: contactAvatarLetter(name),
-        avatarColor: MetoColors.primary,
-        isOnline: _peerOnline[actorEmail] == true,
-        peerEmail: actorEmail,
-        ilanId: id,
-      );
-      Navigator.of(context)
-          .push(
-        MaterialPageRoute<void>(
-          builder: (_) => SohbetPage(
-            kisi: kisi,
-            myEmail: widget.user.email,
-            myDisplayName: _publicDisplayName,
-            sohbetKey: sohbetKey.isEmpty ? null : sohbetKey,
-          ),
-        ),
-      )
-          .then((_) {
-        if (sohbetKey.isNotEmpty) {
-          markSohbetMesajlariOkundu(sohbetKey);
-        }
-        _loadSohbetOzetleri();
-      });
-      return;
-    }
 
-    if ((type == 'ilan' || type == 'ilan_destek') && id != null && id > 0) {
-      var kind = (data['kind'] ?? '').trim();
-      if (kind.isEmpty && sohbetKey.contains(':')) {
-        kind = sohbetKey.split(':').first.trim();
+      if (type == 'mesaj' || type == 'teklif') {
+        if (actorEmail.isEmpty && sohbetKey.contains('|')) {
+          final me = widget.user.email.trim().toLowerCase();
+          for (final part in sohbetKey.split('|')) {
+            final e = part.trim().toLowerCase();
+            if (e.isNotEmpty && e != me) {
+              actorEmail = e;
+              break;
+            }
+          }
+        }
+        if (actorEmail.isEmpty) {
+          _openMesajlar();
+          return;
+        }
+        final name = _peerDisplayName(actorEmail);
+        final kisi = SohbetKisi(
+          ad: name,
+          avatar: contactAvatarLetter(name),
+          avatarColor: MetoColors.primary,
+          isOnline: _peerOnline[actorEmail] == true,
+          peerEmail: actorEmail,
+          ilanId: id,
+        );
+        Navigator.of(context)
+            .push(
+          MaterialPageRoute<void>(
+            builder: (_) => SohbetPage(
+              kisi: kisi,
+              myEmail: widget.user.email,
+              myDisplayName: _publicDisplayName,
+              sohbetKey: sohbetKey.isEmpty ? null : sohbetKey,
+            ),
+          ),
+        )
+            .then((_) {
+          if (sohbetKey.isNotEmpty) {
+            markSohbetMesajlariOkundu(sohbetKey);
+          }
+          _loadSohbetOzetleri();
+        });
+        return;
       }
-      _openIlanDetay(kind: kind.isEmpty ? 'uzman' : kind, id: id);
+
+      if (type == 'ilan' || type == 'ilan_destek') {
+        var kind = (data['kind'] ?? '').trim();
+        if (kind.isEmpty && sohbetKey.contains(':')) {
+          kind = sohbetKey.split(':').first.trim();
+        }
+        _openIlanDetay(kind: kind.isEmpty ? 'uzman' : kind, id: id!);
+      }
+    } catch (e, st) {
+      debugPrint('Push open hata: $e\n$st');
     }
   }
 
