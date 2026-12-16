@@ -12,7 +12,7 @@
 # iOS: Dart Firebase options are in firebase_options.dart.
 #
 # Shorebird (OTA):
-# - Put SHOREBIRD_TOKEN in Codemagic group "shorebird" (secure).
+# - Put SHOREBIRD_TOKEN in Codemagic group "env_group" (secure).
 # - Manual: ios-shorebird-release (first store binary with Shorebird)
 # - Manual: shorebird-ota-patch (Dart-only OTA after a Shorebird release)
 
@@ -289,7 +289,7 @@ workflows:
       xcode: latest
       cocoapods: default
       groups:
-        - shorebird
+        - env_group
       vars:
         APP_STORE_CONNECT_ALTOOL_ADDITIONAL_ARGUMENTS: "--use-old-altool --apple-id 6799422264"
       ios_signing:
@@ -378,7 +378,7 @@ workflows:
             exit 1
           fi
           if [ -z "${SHOREBIRD_TOKEN:-}" ]; then
-            echo "ERROR: SHOREBIRD_TOKEN missing. Codemagic → Team → Global variables → group shorebird."
+            echo "ERROR: SHOREBIRD_TOKEN missing. Codemagic → Team → Global variables → group env_group."
             exit 1
           fi
           echo "==== Code signing identities in keychain ===="
@@ -427,7 +427,7 @@ workflows:
       xcode: latest
       cocoapods: default
       groups:
-        - shorebird
+        - env_group
       vars:
         APP_STORE_CONNECT_ALTOOL_ADDITIONAL_ARGUMENTS: "--use-old-altool --apple-id 6799422264"
       ios_signing:
@@ -484,7 +484,7 @@ workflows:
           #!/usr/bin/env sh
           set -e
           if [ -z "${SHOREBIRD_TOKEN:-}" ]; then
-            echo "ERROR: SHOREBIRD_TOKEN missing. Codemagic → Team → Global variables → group shorebird."
+            echo "ERROR: SHOREBIRD_TOKEN missing. Codemagic → Team → Global variables → group env_group."
             exit 1
           fi
           RELEASE_VERSION="${{ inputs.release_version }}"
