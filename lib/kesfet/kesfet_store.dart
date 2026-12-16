@@ -37,6 +37,12 @@ class KesfetStore {
   KesfetStore._();
   static final KesfetStore instance = KesfetStore._();
 
+  /// Keşfet akışı API paket boyutu (10'ar video).
+  static const int feedPackSize = 10;
+
+  /// Paket sonundan bu kadar önce sonraki 10 sessizce çekilir (index 7 / 10).
+  static const int feedPrefetchLead = 3;
+
   SupabaseClient get _c => Supabase.instance.client;
 
   List<KesfetKeyword>? _keywordCache;
@@ -62,7 +68,7 @@ class KesfetStore {
     _prefetchDone = false;
   }
 
-  /// Ana sayfa göründükten sonra: onaylı liste + ilk 3 kapak.
+  /// Ana sayfa göründükten sonra: ilk 10 onaylı video + ilk 3 kapak.
   /// Oynatıcı, izlenme ve misafir süresi burada başlamaz.
   Future<void> prefetchApprovedFeed() async {
     final key = _viewerKey;
@@ -78,7 +84,7 @@ class KesfetStore {
     final gen = ++_prefetchGen;
     _prefetchUserKey = key;
     _prefetched = null;
-    final future = fetchApproved();
+    final future = fetchApproved(offset: 0, limit: feedPackSize);
     _prefetching = future;
     try {
       final list = await future;
@@ -219,10 +225,15 @@ class KesfetStore {
     );
   }
 
+  /// Onaylı videoları [offset]/[limit] aralığında çeker (varsayılan 10'luk paket).
   Future<List<KesfetVideo>> fetchApproved({
     String category = 'sana-ozel',
     bool savedOnly = false,
+    int offset = 0,
+    int limit = feedPackSize,
   }) async {
+    final safeOffset = offset < 0 ? 0 : offset;
+    final safeLimit = limit < 1 ? feedPackSize : limit;
     try {
       if (savedOnly) {
         final user = _c.auth.currentUser;
@@ -233,7 +244,7 @@ class KesfetStore {
               .select('video_id, kesfet_videos(*)')
               .eq('owner_id', user.id)
               .order('created_at', ascending: false)
-              .limit(80),
+              .range(safeOffset, safeOffset + safeLimit - 1),
         );
         final videos = <KesfetVideo>[];
         for (final e in (rows as List).whereType<Map>()) {
@@ -254,7 +265,9 @@ class KesfetStore {
         q = q.eq('category', category);
       }
       final rows = await withNetworkTimeout(
-        q.order('published_at', ascending: false).limit(80),
+        q
+            .order('published_at', ascending: false)
+            .range(safeOffset, safeOffset + safeLimit - 1),
       );
       final list = [
         for (final e in (rows as List).whereType<Map>())
