@@ -4,30 +4,47 @@ const MODELS = [
   'gemini-flash-lite-latest',
 ];
 
-const CATEGORIES = [
-  'Engelli Hakları',
-  'Sosyal Yardım',
-  'Ekonomik Destek',
-  'Evde Bakım',
-  'Engelli Aylığı',
-  'Eğitim',
-  'Özel Eğitim',
-  'Sağlık',
-  'Rehabilitasyon',
-  'İstihdam',
-  'EKPSS',
-  'Erişilebilirlik',
-  'Ulaşım',
-  'Araç / ÖTV',
-  'Medikal Cihaz',
-  'Ortez / Protez',
-  'Belediyeler',
-  'Kamu Hizmetleri',
-  'Çocuk / Aile',
-  'Sosyal Yaşam',
-  'Farkındalık',
-  'Diğer',
+const PORTAL_IDS = [
+  'gundem',
+  'spor',
+  'haklar',
+  'saglik',
+  'teknoloji',
+  'egitim',
+  'istihdam',
+  'sosyal',
+  'kultur',
+  'yasam',
 ];
+
+const PORTAL_SET = new Set(PORTAL_IDS);
+
+/** Eski AI etiketleri → portal id (halka ile uyum). */
+const LEGACY_TO_PORTAL = {
+  'Engelli Hakları': 'haklar',
+  'Sosyal Yardım': 'sosyal',
+  'Ekonomik Destek': 'sosyal',
+  'Evde Bakım': 'sosyal',
+  'Engelli Aylığı': 'haklar',
+  Eğitim: 'egitim',
+  'Özel Eğitim': 'egitim',
+  Sağlık: 'saglik',
+  Rehabilitasyon: 'saglik',
+  İstihdam: 'istihdam',
+  EKPSS: 'istihdam',
+  Erişilebilirlik: 'teknoloji',
+  Ulaşım: 'teknoloji',
+  'Araç / ÖTV': 'haklar',
+  'Medikal Cihaz': 'teknoloji',
+  'Ortez / Protez': 'teknoloji',
+  Belediyeler: 'sosyal',
+  'Kamu Hizmetleri': 'haklar',
+  'Çocuk / Aile': 'yasam',
+  'Sosyal Yaşam': 'yasam',
+  Farkındalık: 'gundem',
+  Diğer: 'gundem',
+  Haber: 'gundem',
+};
 
 export function extractJson(text) {
   const raw = String(text ?? '').trim();
@@ -54,15 +71,28 @@ function importanceFromScore(score) {
   return 'drop';
 }
 
+export function toPortalCategory(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return 'gundem';
+  const lower = text.toLowerCase();
+  if (PORTAL_SET.has(lower)) return lower;
+  if (LEGACY_TO_PORTAL[text]) return LEGACY_TO_PORTAL[text];
+  for (const [label, id] of Object.entries(LEGACY_TO_PORTAL)) {
+    if (label.toLowerCase() === lower) return id;
+  }
+  return 'gundem';
+}
+
 function pickCategory(raw, list) {
-  const known = new Set(CATEGORIES);
-  const cats = (Array.isArray(list) ? list : [raw])
-    .map((v) => String(v || '').trim())
-    .filter((v) => known.has(v));
-  const primary = known.has(String(raw || '').trim())
-    ? String(raw).trim()
-    : cats[0] || 'Diğer';
-  return { category: primary, categories: cats.length ? cats : [primary] };
+  const values = (Array.isArray(list) ? list : [raw]).map((v) =>
+    toPortalCategory(v),
+  );
+  const primary = toPortalCategory(raw);
+  const cats = [...new Set(values.filter((id) => PORTAL_SET.has(id)))];
+  return {
+    category: primary,
+    categories: cats.length ? cats : [primary],
+  };
 }
 
 export function normalizeAiResult(parsed) {
@@ -96,6 +126,7 @@ export function normalizeAiResult(parsed) {
     importance_level: importanceFromScore(clamped),
     category,
     categories,
+    portal_category: category,
     title,
     summary,
     reason,
@@ -145,7 +176,7 @@ export function buildNewsBatchPrompt(items) {
 
 Her kayıt onlar için anlamlı mı? Engellilikle ilgisi olmayan genel spor, sağlık veya kültür haberini alma.
 
-Kategori id: gundem, spor, haklar, saglik, teknoloji, egitim, istihdam, sosyal, kultur, yasam
+Kategori id: ${PORTAL_IDS.join(', ')}
 
 ${lines}
 
@@ -192,16 +223,11 @@ export async function analyzeNewsBatch(apiKey, items, timeoutMs = 30000) {
       for (const row of list) {
         const index = Number(row?.index);
         if (!Number.isInteger(index) || index < 0 || index >= items.length) continue;
-        const norm = normalizeAiResult({
+        out[index] = normalizeAiResult({
           ...row,
           category: row.category,
           categories: [row.category],
         });
-        const portal = String(row.category || '').trim().toLowerCase();
-        if (norm && ['gundem', 'spor', 'haklar', 'saglik', 'teknoloji', 'egitim', 'istihdam', 'sosyal', 'kultur', 'yasam'].includes(portal)) {
-          norm.portal_category = portal;
-        }
-        out[index] = norm;
       }
       return out;
     } catch (e) {
@@ -230,6 +256,8 @@ SKOR:
 70-89 high: belediye/eğitim/erişilebilirlik/sağlık/burs/ulaşım desteği
 50-69 informational: farkındalık, sosyal proje, başarı hikayesi
 
+Kategori yalnız şu id'lerden biri: ${PORTAL_IDS.join(', ')}
+
 Özet en fazla 3-4 cümle, Türkçe, kaynakta olmayan bilgi ekleme.
 
 Kaynak: ${item.source_name}
@@ -239,7 +267,7 @@ Başlık: ${item.title}
 Metin: ${String(item.summary || '').slice(0, 900)}
 
 Yalnız JSON:
-{"is_relevant":true,"relevance_score":0,"importance_level":"very_high|high|informational","category":"Engelli Hakları","categories":["Engelli Hakları"],"title":"...","summary":"...","reason":"...","affected_users":["Engelli bireyler"]}`;
+{"is_relevant":true,"relevance_score":0,"importance_level":"very_high|high|informational","category":"haklar","categories":["haklar"],"title":"...","summary":"...","reason":"...","affected_users":["Engelli bireyler"]}`;
 
   let lastErr;
   for (const model of MODELS) {

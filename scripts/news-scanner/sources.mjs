@@ -128,9 +128,9 @@ export const NEWS_SOURCES = [
   {
     source_name: 'DHA',
     source_url: 'https://www.dha.com.tr',
-    rss_url: '',
+    rss_url: 'https://www.dha.com.tr/rss',
     search_url: '',
-    enabled: false,
+    enabled: true,
   },
   {
     source_name: 'Türkiye Gazetesi',
@@ -170,16 +170,16 @@ export const NEWS_SOURCES = [
   {
     source_name: 'BirGün',
     source_url: 'https://www.birgun.net',
-    rss_url: '',
+    rss_url: 'https://www.birgun.net/rss',
     search_url: '',
-    enabled: false,
+    enabled: true,
   },
   {
     source_name: 'T24',
     source_url: 'https://t24.com.tr',
-    rss_url: '',
+    rss_url: 'https://t24.com.tr/rss',
     search_url: '',
-    enabled: false,
+    enabled: true,
   },
   {
     source_name: 'Gazete Duvar',

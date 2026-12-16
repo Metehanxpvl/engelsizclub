@@ -158,7 +158,7 @@ test('AI JSON below 50 is dropped', () => {
   assert.equal(norm.importance_level, 'drop');
 });
 
-test('AI JSON 94 is very_high', () => {
+test('AI JSON 94 is very_high and maps legacy → portal id', () => {
   const norm = normalizeAiResult({
     is_relevant: true,
     relevance_score: 94,
@@ -171,5 +171,22 @@ test('AI JSON 94 is very_high', () => {
   });
   assert.equal(norm.is_relevant, true);
   assert.equal(norm.importance_level, 'very_high');
-  assert.equal(norm.category, 'Engelli Hakları');
+  assert.equal(norm.category, 'haklar');
+  assert.equal(norm.portal_category, 'haklar');
+  assert.deepEqual(norm.categories, ['haklar', 'sosyal']);
+});
+
+test('AI portal id gundem stays portal id', () => {
+  const norm = normalizeAiResult({
+    is_relevant: true,
+    relevance_score: 70,
+    category: 'gundem',
+    categories: ['gundem'],
+    title: 't',
+    summary: 's',
+    reason: 'r',
+    affected_users: [],
+  });
+  assert.equal(norm.category, 'gundem');
+  assert.equal(norm.portal_category, 'gundem');
 });

@@ -82,6 +82,7 @@ class DailyNewsRepository {
       adminEmail: email,
       isActive: true,
       isPopup: false,
+      category: item.category.trim(),
       viaSection: SectionKey.haberler,
     );
     await withNetworkTimeout(

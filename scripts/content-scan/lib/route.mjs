@@ -49,12 +49,19 @@ export function routeRecord(item) {
   if (isScience(item, category)) {
     return { table: 'scientific_researches', category: 'bilim', usefulCategory: null };
   }
+  // Burs / hibe / başvuru → Fırsatlar (useful_content); haber halkalarına düşmesin.
+  if (isActionableSupport(item) && explicit !== 'bilim') {
+    return {
+      table: 'useful_content',
+      category: 'firsat',
+      usefulCategory: SUB_TO_USEFUL[sub] || 'firsat',
+    };
+  }
   const opportunity =
     explicit === 'firsat' ||
     explicit === 'destek' ||
-    ['burs', 'hibe', 'mevzuat', 'etkinlik'].includes(sub) ||
-    (!explicit && isActionableSupport(item));
-  if (opportunity && (explicit === 'firsat' || sub === 'burs' || sub === 'hibe' || sub === 'etkinlik' || (!explicit && isActionableSupport(item) && category === 'firsat'))) {
+    ['burs', 'hibe', 'mevzuat', 'etkinlik'].includes(sub);
+  if (opportunity && (explicit === 'firsat' || sub === 'burs' || sub === 'hibe' || sub === 'etkinlik')) {
     return {
       table: 'useful_content',
       category: 'firsat',

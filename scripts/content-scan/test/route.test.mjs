@@ -8,10 +8,27 @@ import { normalizeEnrichment } from '../lib/enrich.mjs';
 
 test('haber / fırsat / destek / bilim doğru tabloya gider', () => {
   assert.equal(routeRecord({ category: 'haber' }).table, 'news_candidates');
+  assert.equal(routeRecord({ category: 'haber' }).category, 'gundem');
   assert.equal(routeRecord({ category: 'firsat', subcategory: 'burs' }).table, 'useful_content');
   assert.equal(routeRecord({ category: 'firsat', subcategory: 'burs' }).usefulCategory, 'burs');
   assert.equal(routeRecord({ category: 'destek', subcategory: 'mevzuat' }).usefulCategory, 'hak');
   assert.equal(routeRecord({ category: 'bilim' }).table, 'scientific_researches');
+  // Burs/başvuru Fırsatlar'da kalır (haber kategorisi yazılsa bile)
+  assert.equal(
+    routeRecord({
+      category: 'haber',
+      title: 'Engelli burs başvurusu açıldı',
+    }).table,
+    'useful_content',
+  );
+  assert.equal(
+    routeRecord({
+      category: 'haber',
+      title: 'Paralimpik sporcu madalya kazandı',
+      portal_category: 'spor',
+    }).category,
+    'spor',
+  );
 });
 
 test('heuristic burs and maaş routing', () => {
