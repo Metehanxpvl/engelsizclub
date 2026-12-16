@@ -1,5 +1,6 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:intl/intl.dart';
 
 import '../services/market_rates_service.dart';
@@ -8,6 +9,7 @@ final _kMarketPriceFmt = NumberFormat('#,##0.00', 'tr_TR');
 final _kMarketPctFmt = NumberFormat('+0.00;-0.00', 'tr_TR');
 
 /// AppBar altı ince döviz / altın bandı (~32px). Sağ→sol sürekli marquee.
+/// İlk boyamada asla boş değildir (yerleşik yedek / önbellek).
 class MarketTickerBar extends StatefulWidget {
   const MarketTickerBar({super.key});
 
@@ -17,44 +19,54 @@ class MarketTickerBar extends StatefulWidget {
   State<MarketTickerBar> createState() => _MarketTickerBarState();
 }
 
-class _MarketTickerBarState extends State<MarketTickerBar>
-    with SingleTickerProviderStateMixin {
-  static const _pixelsPerSecond = 36.0;
+class _MarketTickerBarState extends State<MarketTickerBar> {
   static const _copies = 4;
+  static const _tickMs = 30;
 
-  List<MarketRateItem> _items = const [];
+  /// Senkron yerleşik yedek — SharedPreferences gelene kadar boş şerit yok.
+  List<MarketRateItem> _items =
+      List<MarketRateItem>.from(MarketRatesService.builtInFallback);
 
   final ScrollController _controller = ScrollController();
   final GlobalKey _segmentKey = GlobalKey();
-  late final Ticker _ticker;
-  Duration _lastTick = Duration.zero;
+  Timer? _timer;
   bool _paused = false;
   double _loopWidth = 0;
 
   @override
   void initState() {
     super.initState();
-    _ticker = createTicker(_onTick)..start();
-    _load();
+    _timer = Timer.periodic(
+      const Duration(milliseconds: _tickMs),
+      (_) => _onTick(),
+    );
+    _bootstrap();
   }
 
-  Future<void> _load() async {
+  Future<void> _bootstrap() async {
+    // 1) Önbellek / yerleşik (ağ yok) — hızlı güncelle.
     try {
       final snap = await MarketRatesService.instance.load();
       if (!mounted) return;
-      setState(() => _items = snap.items);
-      WidgetsBinding.instance.addPostFrameCallback((_) => _measureLoop());
-      if (snap.fromCache) {
-        final fresh =
-            await MarketRatesService.instance.load(forceRefresh: true);
-        if (!mounted) return;
-        if (!fresh.isEmpty) {
-          setState(() => _items = fresh.items);
-          WidgetsBinding.instance.addPostFrameCallback((_) => _measureLoop());
-        }
+      if (!snap.isEmpty) {
+        setState(() => _items = snap.items);
+        WidgetsBinding.instance.addPostFrameCallback((_) => _measureLoop());
       }
     } catch (_) {
-      // Şerit yerinde kalır; önbellek/boş satır gösterilir.
+      // Yerleşik yedek zaten ekranda; kaydırmaya devam.
+    }
+
+    // 2) Canlı yenileme — hata olursa mevcut veri kalsın.
+    try {
+      final fresh =
+          await MarketRatesService.instance.load(forceRefresh: true);
+      if (!mounted) return;
+      if (!fresh.isEmpty) {
+        setState(() => _items = fresh.items);
+        WidgetsBinding.instance.addPostFrameCallback((_) => _measureLoop());
+      }
+    } catch (_) {
+      // Mevcut (yedek/önbellek) veri ve marquee aynen devam eder.
     }
   }
 
@@ -72,25 +84,16 @@ class _MarketTickerBarState extends State<MarketTickerBar>
     }
   }
 
-  void _onTick(Duration elapsed) {
+  void _onTick() {
     if (!mounted ||
         _paused ||
         !_controller.hasClients ||
         _items.isEmpty ||
         _loopWidth <= 0) {
-      _lastTick = elapsed;
       return;
     }
-    if (_lastTick == Duration.zero) {
-      _lastTick = elapsed;
-      return;
-    }
-    final dt = (elapsed - _lastTick).inMicroseconds / 1e6;
-    _lastTick = elapsed;
-    if (dt <= 0 || dt > 0.1) return;
-
     final loop = _loopWidth;
-    var next = _controller.offset + _pixelsPerSecond * dt;
+    var next = _controller.offset + 1.0;
     final maxKeep = loop * (_copies - 1);
     final minKeep = loop * 0.5;
     while (next >= maxKeep) {
@@ -102,50 +105,48 @@ class _MarketTickerBarState extends State<MarketTickerBar>
     _controller.jumpTo(next);
   }
 
-  void _pause() {
-    _paused = true;
-  }
+  void _pause() => _paused = true;
 
-  void _resume() {
-    _paused = false;
-    _lastTick = Duration.zero;
-  }
+  void _resume() => _paused = false;
 
   @override
   void dispose() {
-    _ticker.dispose();
+    _timer?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
-  Widget _buildSegment({Key? key}) {
+  Widget _buildSegment({
+    required List<MarketRateItem> items,
+    Key? key,
+  }) {
     return KeyedSubtree(
       key: key,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (var i = 0; i < _items.length; i++) ...[
+          for (var i = 0; i < items.length; i++) ...[
             if (i > 0)
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: Text(
                   '|',
                   style: TextStyle(
                     fontSize: 11,
-                    color: Color(0xFFD5DAD6),
+                    color: Colors.grey[400],
                     height: 1.1,
                   ),
                 ),
               ),
-            _TickerChip(item: _items[i]),
+            _TickerChip(item: items[i]),
           ],
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Text(
               '|',
               style: TextStyle(
                 fontSize: 11,
-                color: Color(0xFFD5DAD6),
+                color: Colors.grey[400],
                 height: 1.1,
               ),
             ),
@@ -155,59 +156,48 @@ class _MarketTickerBarState extends State<MarketTickerBar>
     );
   }
 
-  Widget _shell({required Widget child}) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: Color(0xFFF7F8F7),
-        border: Border(
-          bottom: BorderSide(color: Color(0xFFD5DAD6), width: 1),
-        ),
-      ),
-      child: SizedBox(
-        height: MarketTickerBar.height,
-        child: child,
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    if (_items.isEmpty) {
-      // Yüklenirken veya önbellek yokken şerit kaybolmasın.
-      return _shell(child: const SizedBox.expand());
-    }
+    final items = _items.isEmpty
+        ? MarketRatesService.builtInFallback
+        : _items;
 
     WidgetsBinding.instance.addPostFrameCallback((_) => _measureLoop());
 
-    return _shell(
-      child: Listener(
-        onPointerDown: (_) => _pause(),
-        onPointerUp: (_) => _resume(),
-        onPointerCancel: (_) => _resume(),
-        child: NotificationListener<ScrollNotification>(
-          onNotification: (n) {
-            if (n is ScrollStartNotification && n.dragDetails != null) {
-              _pause();
-            } else if (n is ScrollEndNotification) {
-              _resume();
-            }
-            return false;
-          },
-          child: SingleChildScrollView(
-            controller: _controller,
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var i = 0; i < _copies; i++)
-                  _buildSegment(
-                    key: i == 0
-                        ? _segmentKey
-                        : ValueKey('ticker-copy-$i'),
-                  ),
-              ],
+    return ColoredBox(
+      color: const Color(0xFFF7F8F7),
+      child: SizedBox(
+        height: MarketTickerBar.height,
+        child: Listener(
+          onPointerDown: (_) => _pause(),
+          onPointerUp: (_) => _resume(),
+          onPointerCancel: (_) => _resume(),
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (n) {
+              if (n is ScrollStartNotification && n.dragDetails != null) {
+                _pause();
+              } else if (n is ScrollEndNotification) {
+                _resume();
+              }
+              return false;
+            },
+            child: SingleChildScrollView(
+              controller: _controller,
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < _copies; i++)
+                    _buildSegment(
+                      items: items,
+                      key: i == 0
+                          ? _segmentKey
+                          : ValueKey('ticker-copy-$i'),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -226,7 +216,7 @@ class _TickerChip extends StatelessWidget {
     final change = item.changePercent;
     final up = change != null && change >= 0;
     final changeColor = change == null
-        ? const Color(0xFF9AA39C)
+        ? Colors.grey[700]!
         : (up ? const Color(0xFF1B8A4C) : const Color(0xFFC62828));
     final arrow = change == null ? '' : (up ? '▲' : '▼');
     final changeText = change == null
@@ -237,19 +227,19 @@ class _TickerChip extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (item.isGold) ...[
-          const Icon(
+          Icon(
             Icons.monetization_on,
             size: 14,
-            color: Color(0xFFC9A227),
+            color: Colors.amber[700],
           ),
           const SizedBox(width: 4),
         ],
         Text(
           item.label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w500,
-            color: Color(0xFF8A938C),
+            color: Colors.grey[700],
             height: 1.1,
           ),
         ),
@@ -259,7 +249,7 @@ class _TickerChip extends StatelessWidget {
           style: const TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF1A221C),
+            color: Colors.black87,
             height: 1.1,
           ),
         ),

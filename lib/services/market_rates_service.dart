@@ -4,12 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Kaynak seçimi (anahtar yok):
-/// - Dolar / Euro: Frankfurter ECB (`api.frankfurter.app`) — ücretsiz, API key yok.
-/// - Gram / Çeyrek altın: Truncgil v4 public JSON (`finans.truncgil.com/v4/today.json`)
-///   — ücretsiz, API key yok; Türkiye piyasa fiyatı + günlük değişim.
-/// - Altın Truncgil düşerse yedek: gold-api.com XAU (USD/ons) × USDTRY → gram;
-///   çeyrek ≈ 1.75 g × 22/24 ayar. Değişim önceki önbellekten hesaplanır.
+/// Tek bir döviz / altın satırı.
 class MarketRateItem {
   const MarketRateItem({
     required this.id,
@@ -58,33 +53,82 @@ class MarketRatesSnapshot {
   bool get isEmpty => items.isEmpty;
 }
 
-/// Döviz / altın bandı — ağ hatasında çökmez; son başarılı sonucu önbellekten gösterir.
+/// Döviz / altın bandı.
+///
+/// Kaynaklar (anahtarsız, web CORS dostu):
+/// - FX: `open.er-api.com/v6/latest/USD` (yedek: Frankfurter USD/EUR→TRY)
+/// - Altın: `data-asg.goldprice.org/dbXRates/TRY`
+///   gram = ons / 31.1035, çeyrek ≈ gram * 1.635
+///
+/// Ağ hatasında çökmez; mevcut / önbellek / yerleşik yedek gösterilir.
+/// `load` asla boş liste dönmez.
 class MarketRatesService {
   MarketRatesService._();
   static final MarketRatesService instance = MarketRatesService._();
 
   static const _cacheKey = 'market_rates_v1';
   static const _timeout = Duration(seconds: 8);
-  static const _troyOzGrams = 31.1034768;
-  /// Türkiye çeyrek: ~1.75 g 22 ayar → saf altın eşdeğeri.
-  static const _ceyrekGrams22k = 1.75;
-  static const _ayar22 = 22 / 24;
+  static const _troyOzGrams = 31.1035;
+  static const _ceyrekFactor = 1.635;
 
-  static const _frankfurterBase = 'https://api.frankfurter.app';
-  static const _truncgilUrl = 'https://finans.truncgil.com/v4/today.json';
-  static const _goldApiUrl = 'https://api.gold-api.com/price/XAU';
+  static const _erApiUrl = 'https://open.er-api.com/v6/latest/USD';
+  static const _frankfurterUsd =
+      'https://api.frankfurter.app/latest?from=USD&to=TRY';
+  static const _frankfurterEur =
+      'https://api.frankfurter.app/latest?from=EUR&to=TRY';
+  static const _goldPriceUrl = 'https://data-asg.goldprice.org/dbXRates/TRY';
+
+  /// İlk boyamada senkron kullanılacak yerleşik yedek (boş şerit olmasın).
+  static const List<MarketRateItem> builtInFallback = [
+    MarketRateItem(
+      id: 'usd',
+      label: 'USD',
+      priceTry: 51.25,
+      isGold: false,
+    ),
+    MarketRateItem(
+      id: 'eur',
+      label: 'EUR',
+      priceTry: 55.00,
+      isGold: false,
+    ),
+    MarketRateItem(
+      id: 'gram_altin',
+      label: 'Gram',
+      priceTry: 5950.00,
+      isGold: true,
+    ),
+    MarketRateItem(
+      id: 'ceyrek_altin',
+      label: 'Çeyrek',
+      priceTry: 9730.00,
+      isGold: true,
+    ),
+  ];
 
   MarketRatesSnapshot? _memory;
 
+  static MarketRatesSnapshot fallbackSnapshot() => MarketRatesSnapshot(
+        items: List<MarketRateItem>.from(builtInFallback),
+        fetchedAt: DateTime.fromMillisecondsSinceEpoch(0),
+        fromCache: true,
+      );
+
+  /// Asla boş dönmez. Önbellek / bellek / yerleşik yedek → isteğe bağlı canlı.
   Future<MarketRatesSnapshot> load({bool forceRefresh = false}) async {
     if (!forceRefresh && _memory != null && !_memory!.isEmpty) {
       return _memory!;
     }
 
     final cached = await _readCache();
-    if (!forceRefresh && cached != null && !cached.isEmpty) {
-      _memory = cached;
-      return cached;
+    if (!forceRefresh) {
+      if (cached != null && !cached.isEmpty) {
+        _memory = cached;
+        return cached;
+      }
+      final fb = fallbackSnapshot();
+      _memory = fb;
+      return fb;
     }
 
     try {
@@ -98,76 +142,122 @@ class MarketRatesService {
       debugPrint('MarketRatesService fetch: $e\n$st');
     }
 
+    if (_memory != null && !_memory!.isEmpty) return _memory!;
     if (cached != null && !cached.isEmpty) {
       _memory = cached;
       return cached;
     }
-    if (_memory != null && !_memory!.isEmpty) return _memory!;
-    return MarketRatesSnapshot(
-      items: const [],
-      fetchedAt: DateTime.now(),
-      fromCache: true,
-    );
+    final fb = fallbackSnapshot();
+    _memory = fb;
+    return fb;
   }
 
   Future<MarketRatesSnapshot> _fetchLive() async {
-    final fx = await _fetchFrankfurterPair();
+    double? usd;
+    double? eur;
+    double? usdChange;
+    double? eurChange;
+
+    try {
+      final fx = await _fetchOpenErApi();
+      usd = fx.usd;
+      eur = fx.eur;
+    } catch (e) {
+      debugPrint('MarketRatesService open.er-api: $e');
+    }
+
+    if (usd == null || eur == null) {
+      try {
+        final fx = await _fetchFrankfurter();
+        usd ??= fx.usd;
+        eur ??= fx.eur;
+      } catch (e) {
+        debugPrint('MarketRatesService frankfurter: $e');
+      }
+    }
+
+    // Değişim: önceki önbelleğe göre (varsa).
+    final prev = await _readCache();
+    double? prevUsd;
+    double? prevEur;
+    double? prevGram;
+    double? prevCeyrek;
+    if (prev != null) {
+      for (final it in prev.items) {
+        switch (it.id) {
+          case 'usd':
+            prevUsd = it.priceTry;
+          case 'eur':
+            prevEur = it.priceTry;
+          case 'gram_altin':
+            prevGram = it.priceTry;
+          case 'ceyrek_altin':
+            prevCeyrek = it.priceTry;
+        }
+      }
+    }
+    if (usd != null) usdChange = _pct(usd, prevUsd);
+    if (eur != null) eurChange = _pct(eur, prevEur);
 
     double? gram;
     double? ceyrek;
     double? gramChange;
     double? ceyrekChange;
     try {
-      final trunc = await _fetchTruncgilGold();
-      gram = trunc.gram;
-      ceyrek = trunc.ceyrek;
-      gramChange = trunc.gramChange;
-      ceyrekChange = trunc.ceyrekChange;
+      final gold = await _fetchGoldPriceOrg();
+      gram = gold.gram;
+      ceyrek = gold.ceyrek;
+      gramChange = _pct(gram, prevGram);
+      ceyrekChange = _pct(ceyrek, prevCeyrek);
     } catch (e) {
-      debugPrint('MarketRatesService truncgil: $e');
+      debugPrint('MarketRatesService goldprice: $e');
     }
-    if (gram == null && ceyrek == null) {
-      final fallback = await _fetchGoldApiFallback(usdTry: fx.usd);
-      gram = fallback.gram;
-      ceyrek = fallback.ceyrek;
-      gramChange = fallback.gramChange;
-      ceyrekChange = fallback.ceyrekChange;
+
+    // Kısmi başarı: eksik alanları mevcut bellek / önbellek / yedekten doldur.
+    final base = _memory?.items ?? prev?.items ?? builtInFallback;
+    double pick(String id, double? live) {
+      if (live != null && live > 0) return live;
+      for (final it in base) {
+        if (it.id == id && it.priceTry > 0) return it.priceTry;
+      }
+      for (final it in builtInFallback) {
+        if (it.id == id) return it.priceTry;
+      }
+      return 0;
     }
 
     final items = <MarketRateItem>[
       MarketRateItem(
         id: 'usd',
         label: 'USD',
-        priceTry: fx.usd,
+        priceTry: pick('usd', usd),
         isGold: false,
-        changePercent: fx.usdChange,
+        changePercent: usdChange,
       ),
       MarketRateItem(
         id: 'eur',
         label: 'EUR',
-        priceTry: fx.eur,
+        priceTry: pick('eur', eur),
         isGold: false,
-        changePercent: fx.eurChange,
+        changePercent: eurChange,
       ),
-      if (gram != null)
-        MarketRateItem(
-          id: 'gram_altin',
-          label: 'Gram',
-          priceTry: gram,
-          isGold: true,
-          changePercent: gramChange,
-        ),
-      if (ceyrek != null)
-        MarketRateItem(
-          id: 'ceyrek_altin',
-          label: 'Çeyrek',
-          priceTry: ceyrek,
-          isGold: true,
-          changePercent: ceyrekChange,
-        ),
-    ];
+      MarketRateItem(
+        id: 'gram_altin',
+        label: 'Gram',
+        priceTry: pick('gram_altin', gram),
+        isGold: true,
+        changePercent: gramChange,
+      ),
+      MarketRateItem(
+        id: 'ceyrek_altin',
+        label: 'Çeyrek',
+        priceTry: pick('ceyrek_altin', ceyrek),
+        isGold: true,
+        changePercent: ceyrekChange,
+      ),
+    ].where((e) => e.priceTry > 0).toList();
 
-    if (items.length < 2) {
+    if (items.isEmpty) {
       throw StateError('Market rates incomplete');
     }
 
@@ -178,153 +268,99 @@ class MarketRatesService {
     );
   }
 
-  Future<({double usd, double eur, double? usdChange, double? eurChange})>
-      _fetchFrankfurterPair() async {
-    final latest = await Future.wait([
-      _frankfurter('USD'),
-      _frankfurter('EUR'),
-    ]);
-    final latestUsd = latest[0];
-    final latestEur = latest[1];
-    final date = latestUsd.date;
-
-    double? usdPrev;
-    double? eurPrev;
-    for (var i = 1; i <= 7; i++) {
-      final prevDay = date.subtract(Duration(days: i));
-      try {
-        final prev = await Future.wait([
-          _frankfurter('USD', on: prevDay),
-          _frankfurter('EUR', on: prevDay),
-        ]);
-        if (prev[0].date.isBefore(date)) {
-          usdPrev = prev[0].rate;
-          eurPrev = prev[1].rate;
-          break;
-        }
-      } catch (_) {
-        // önceki iş günü bulunamazsa değişim boş kalır
-      }
-    }
-
-    return (
-      usd: latestUsd.rate,
-      eur: latestEur.rate,
-      usdChange: _pct(latestUsd.rate, usdPrev),
-      eurChange: _pct(latestEur.rate, eurPrev),
-    );
-  }
-
-  Future<({double rate, DateTime date})> _frankfurter(
-    String from, {
-    DateTime? on,
-  }) async {
-    final path = on == null
-        ? 'latest'
-        : '${on.year.toString().padLeft(4, '0')}-'
-            '${on.month.toString().padLeft(2, '0')}-'
-            '${on.day.toString().padLeft(2, '0')}';
-    final uri = Uri.parse('$_frankfurterBase/$path?from=$from&to=TRY');
-    final res = await http.get(uri).timeout(_timeout);
-    if (res.statusCode != 200) {
-      throw StateError('Frankfurter ${res.statusCode}');
-    }
-    final map = jsonDecode(res.body) as Map<String, dynamic>;
-    final rates = map['rates'] as Map<String, dynamic>?;
-    final rate = (rates?['TRY'] as num?)?.toDouble();
-    if (rate == null || rate <= 0) {
-      throw StateError('Frankfurter TRY missing');
-    }
-    final dateStr = map['date'] as String? ?? '';
-    final date = DateTime.tryParse(dateStr) ?? DateTime.now();
-    return (rate: rate, date: date);
-  }
-
-  Future<
-      ({
-        double? gram,
-        double? ceyrek,
-        double? gramChange,
-        double? ceyrekChange,
-      })> _fetchTruncgilGold() async {
+  Future<({double usd, double eur})> _fetchOpenErApi() async {
     final res = await http
         .get(
-          Uri.parse(_truncgilUrl),
+          Uri.parse(_erApiUrl),
+          headers: const {'Accept': 'application/json'},
+        )
+        .timeout(_timeout);
+    if (res.statusCode != 200) {
+      throw StateError('open.er-api ${res.statusCode}');
+    }
+    final map = jsonDecode(res.body) as Map<String, dynamic>;
+    if (map['result'] != 'success') {
+      throw StateError('open.er-api result=${map['result']}');
+    }
+    final rates = map['rates'] as Map<String, dynamic>?;
+    final usdTry = (rates?['TRY'] as num?)?.toDouble();
+    final eurPerUsd = (rates?['EUR'] as num?)?.toDouble();
+    if (usdTry == null || usdTry <= 0) {
+      throw StateError('open.er-api TRY missing');
+    }
+    if (eurPerUsd == null || eurPerUsd <= 0) {
+      throw StateError('open.er-api EUR missing');
+    }
+    final eurTry = usdTry / eurPerUsd;
+    return (usd: usdTry, eur: eurTry);
+  }
+
+  Future<({double usd, double eur})> _fetchFrankfurter() async {
+    final results = await Future.wait([
+      http
+          .get(
+            Uri.parse(_frankfurterUsd),
+            headers: const {'Accept': 'application/json'},
+          )
+          .timeout(_timeout),
+      http
+          .get(
+            Uri.parse(_frankfurterEur),
+            headers: const {'Accept': 'application/json'},
+          )
+          .timeout(_timeout),
+    ]);
+    final usdRes = results[0];
+    final eurRes = results[1];
+    if (usdRes.statusCode != 200 || eurRes.statusCode != 200) {
+      throw StateError(
+        'frankfurter ${usdRes.statusCode}/${eurRes.statusCode}',
+      );
+    }
+    final usdMap = jsonDecode(usdRes.body) as Map<String, dynamic>;
+    final eurMap = jsonDecode(eurRes.body) as Map<String, dynamic>;
+    final usd =
+        ((usdMap['rates'] as Map<String, dynamic>?)?['TRY'] as num?)
+            ?.toDouble();
+    final eur =
+        ((eurMap['rates'] as Map<String, dynamic>?)?['TRY'] as num?)
+            ?.toDouble();
+    if (usd == null || usd <= 0 || eur == null || eur <= 0) {
+      throw StateError('frankfurter TRY missing');
+    }
+    return (usd: usd, eur: eur);
+  }
+
+  /// goldprice.org: XAU ons fiyatı (TRY). gram = ons/31.1035, çeyrek ≈ gram*1.635
+  Future<({double gram, double ceyrek})> _fetchGoldPriceOrg() async {
+    final res = await http
+        .get(
+          Uri.parse(_goldPriceUrl),
           headers: const {
             'Accept': 'application/json',
-            'User-Agent': 'EngelsizClub/1.0',
           },
         )
         .timeout(_timeout);
     if (res.statusCode != 200) {
-      throw StateError('Truncgil ${res.statusCode}');
+      throw StateError('goldprice ${res.statusCode}');
     }
     final map = jsonDecode(res.body) as Map<String, dynamic>;
-    final gra = map['GRA'] as Map<String, dynamic>?;
-    final cey = map['CEYREKALTIN'] as Map<String, dynamic>?;
-
-    double? pickPrice(Map<String, dynamic>? m) {
-      if (m == null) return null;
-      final selling = (m['Selling'] as num?)?.toDouble();
-      if (selling != null && selling > 0) return selling;
-      final buying = (m['Buying'] as num?)?.toDouble();
-      if (buying != null && buying > 0) return buying;
-      return null;
+    final items = map['items'] as List<dynamic>?;
+    if (items == null || items.isEmpty) {
+      throw StateError('goldprice items empty');
     }
-
-    double? pickChange(Map<String, dynamic>? m) {
-      if (m == null) return null;
-      return (m['Change'] as num?)?.toDouble();
+    final first = items.first;
+    if (first is! Map) {
+      throw StateError('goldprice item shape');
     }
-
-    return (
-      gram: pickPrice(gra),
-      ceyrek: pickPrice(cey),
-      gramChange: pickChange(gra),
-      ceyrekChange: pickChange(cey),
-    );
-  }
-
-  Future<
-      ({
-        double? gram,
-        double? ceyrek,
-        double? gramChange,
-        double? ceyrekChange,
-      })> _fetchGoldApiFallback({required double usdTry}) async {
-    final res = await http.get(Uri.parse(_goldApiUrl)).timeout(_timeout);
-    if (res.statusCode != 200) {
-      throw StateError('gold-api ${res.statusCode}');
+    final row = Map<String, dynamic>.from(first);
+    final xau = (row['xauPrice'] as num?)?.toDouble();
+    if (xau == null || xau <= 0) {
+      throw StateError('goldprice xauPrice missing');
     }
-    final map = jsonDecode(res.body) as Map<String, dynamic>;
-    final xauUsd = (map['price'] as num?)?.toDouble();
-    if (xauUsd == null || xauUsd <= 0 || usdTry <= 0) {
-      return (
-        gram: null,
-        ceyrek: null,
-        gramChange: null,
-        ceyrekChange: null,
-      );
-    }
-    final gram = (xauUsd / _troyOzGrams) * usdTry;
-    final ceyrek = gram * _ceyrekGrams22k * _ayar22;
-
-    final prev = await _readCache();
-    double? prevGram;
-    double? prevCeyrek;
-    if (prev != null) {
-      for (final it in prev.items) {
-        if (it.id == 'gram_altin') prevGram = it.priceTry;
-        if (it.id == 'ceyrek_altin') prevCeyrek = it.priceTry;
-      }
-    }
-
-    return (
-      gram: gram,
-      ceyrek: ceyrek,
-      gramChange: _pct(gram, prevGram),
-      ceyrekChange: _pct(ceyrek, prevCeyrek),
-    );
+    final gram = xau / _troyOzGrams;
+    final ceyrek = gram * _ceyrekFactor;
+    return (gram: gram, ceyrek: ceyrek);
   }
 
   static double? _pct(double current, double? previous) {
