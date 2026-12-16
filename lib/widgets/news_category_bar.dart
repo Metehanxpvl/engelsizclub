@@ -469,12 +469,6 @@ class NewsCategoryBar extends StatelessWidget {
   final ValueChanged<String> onOpenCategory;
   final NewsCoverBuilder imageBuilder;
 
-  static const _items = <NewsPortalCategory>[
-    NewsPortalCategory(kNewsMainTumu, 'Tümü', Icons.grid_view_rounded),
-    NewsPortalCategory(kNewsMainSon, 'Son Dakika', Icons.bolt_rounded),
-    ...kNewsPortalCategories,
-  ];
-
   List<DuyuruItem> _for(String id) => itemsForPortal(id);
 
   @override
@@ -489,27 +483,26 @@ class NewsCategoryBar extends StatelessWidget {
             const minSlot = 74.0;
             final raw = constraints.maxWidth;
             final track = raw.isFinite ? math.max(minSlot, raw - leftPad) : minSlot;
-            final count = _items.length;
+            final items = kNewsPortalCategories;
+            final count = items.length;
             final full = (track / minSlot).floor();
             final itemExtent = (full <= 1 || full >= count)
                 ? minSlot
                 : track / (full - 0.5);
             return ListView.builder(
               scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(leftPad, 2, 0, 0),
               itemExtent: itemExtent,
               itemCount: count,
               itemBuilder: (context, i) {
-                final item = _items[i];
+                final item = items[i];
                 final matched = _for(item.id);
-                final showPhoto = item.id != kNewsMainTumu;
-                final cover = showPhoto
-                    ? newsCategoryCoverItem(matched, seenIds)
-                    : null;
+                final cover = newsCategoryCoverItem(matched, seenIds);
                 return _StoryRingCat(
                   key: ValueKey('news-ring-${item.id}'),
                   item: item,
-                  live: item.id == kNewsMainSon,
+                  live: false,
                   cover: cover,
                   readFlags: newsRingReadFlags(matched, seenIds),
                   unread: newsUnreadCount(matched, seenIds),
