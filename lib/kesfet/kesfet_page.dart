@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -45,6 +46,7 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
   final _store = KesfetStore.instance;
   final _pageCtrl = PageController();
   final _playback = KesfetPlayback();
+  final _playerWindow = KesfetControllerWindow();
   final _focus = FocusNode();
   List<KesfetVideo> _videos = const [];
   bool _loading = true;
@@ -62,6 +64,8 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
   int _loadGen = 0;
   DateTime? _loadedAt;
   bool _silentRefreshing = false;
+  bool _loadingMore = false;
+  bool _hasMore = true;
   final Set<String> _saving = {};
 
   bool get _guestLimited =>
@@ -100,10 +104,12 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
       if (_quotaExhausted) {
         setState(() => _quotaExhausted = false);
       }
+      _syncPlayerWindow();
     }
     if (oldWidget.isTabActive && !widget.isTabActive) {
       unawaited(_playback.pause());
       unawaited(_flushGuestSegment());
+      _syncPlayerWindow();
     }
     if (oldWidget.userEmail != widget.userEmail ||
         oldWidget.isGuest != widget.isGuest) {
@@ -113,6 +119,7 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
       });
       unawaited(_reload(preferPrefetch: true));
     } else if (!oldWidget.isTabActive && widget.isTabActive) {
+      _syncPlayerWindow();
       unawaited(_silentRefreshIfStale());
     }
     if (widget.isTabActive && _videos.isNotEmpty && !_quotaExhausted) {
@@ -143,9 +150,70 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
       if (ms > 0) unawaited(GuestLimitStore.addKesfetUsedMs(ms));
     }
     setKesfetIframePointerPassthrough(false);
+    _playerWindow.dispose();
     _focus.dispose();
     _pageCtrl.dispose();
     super.dispose();
+  }
+
+  bool get _playersEnabled =>
+      widget.isTabActive &&
+      !_quotaExhausted &&
+      (_guestQuotaReady || !_guestLimited) &&
+      _videos.isNotEmpty;
+
+  void _syncPlayerWindow() {
+    _playerWindow.sync(
+      activeIndex: _index,
+      videoIds: [for (final v in _videos) v.youtubeVideoId],
+      enabled: _playersEnabled,
+      reduceMotion: mounted && MediaQuery.disableAnimationsOf(context),
+      fullPreloadNext: !kIsWeb && KesfetNetwork.isUnmetered,
+      playback: _playback,
+    );
+  }
+
+  /// Paket sonuna 3 kala (ör. 10'luk pakette index 7) sonraki 10'u sessizce ekler.
+  Future<void> _maybePrefetchNextPack() async {
+    if (_loadingMore || !_hasMore || _loading || _videos.isEmpty) return;
+    if (_index < _videos.length - KesfetStore.feedPrefetchLead) return;
+    _loadingMore = true;
+    final gen = _loadGen;
+    final category = _category;
+    final savedOnly = _savedOnly;
+    final offset = _videos.length;
+    try {
+      final next = await _store.fetchApproved(
+        category: category,
+        savedOnly: savedOnly,
+        offset: offset,
+        limit: KesfetStore.feedPackSize,
+      );
+      if (!mounted || gen != _loadGen) return;
+      if (_category != category || _savedOnly != savedOnly) return;
+      if (next.isEmpty) {
+        _hasMore = false;
+        return;
+      }
+      final seen = {for (final v in _videos) v.id};
+      final appended = [for (final v in next) if (!seen.contains(v.id)) v];
+      if (appended.isEmpty) {
+        _hasMore = next.length >= KesfetStore.feedPackSize;
+        return;
+      }
+      setState(() {
+        _videos = [..._videos, ...appended];
+        if (next.length < KesfetStore.feedPackSize) _hasMore = false;
+      });
+      _syncPlayerWindow();
+      if (!savedOnly && category == 'sana-ozel') {
+        _store.rememberPrefetch(_videos);
+      }
+    } catch (_) {
+      // Sessiz prefetch: hata olursa mevcut liste durur; sonra tekrar dener.
+    } finally {
+      _loadingMore = false;
+    }
   }
 
   void _syncWebPointers() {
@@ -163,6 +231,7 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
     if (!_guestLimited) {
       if (mounted && !_guestQuotaReady) {
         setState(() => _guestQuotaReady = true);
+        _syncPlayerWindow();
       }
       return;
     }
@@ -173,7 +242,10 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
       _expireGuestQuota();
       return;
     }
-    if (mounted) setState(() {});
+    if (mounted) {
+      setState(() {});
+      _syncPlayerWindow();
+    }
     _syncGuestTimer();
   }
 
@@ -228,6 +300,7 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
     _guestSegmentStart = null;
     unawaited(_playback.pause());
     setState(() => _quotaExhausted = true);
+    _syncPlayerWindow();
     _syncWebPointers();
   }
 
@@ -239,14 +312,18 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
       _error = null;
       _index = 0;
       _loadedAt = DateTime.now();
+      _hasMore = list.length >= KesfetStore.feedPackSize;
+      _loadingMore = false;
     });
     if (_pageCtrl.hasClients) {
       _pageCtrl.jumpToPage(0);
     }
+    _syncPlayerWindow();
     _syncWebPointers();
     if (widget.isTabActive && list.isNotEmpty) {
       unawaited(_maybeRecordView(0));
     }
+    unawaited(_maybePrefetchNextPack());
   }
 
   Future<void> _reload({bool preferPrefetch = false}) async {
@@ -263,14 +340,21 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
     setState(() {
       _loading = true;
       _error = null;
+      _hasMore = true;
+      _loadingMore = false;
     });
+    _syncPlayerWindow();
     try {
       final List<KesfetVideo> list;
       if (preferPrefetch && !savedOnly && category == 'sana-ozel') {
         await _store.prefetchApprovedFeed();
         if (!mounted || gen != _loadGen) return;
         final cached = await _store.awaitPrefetchedFeed();
-        list = cached ?? await _store.fetchApproved();
+        list = cached ??
+            await _store.fetchApproved(
+              offset: 0,
+              limit: KesfetStore.feedPackSize,
+            );
         if (cached == null && gen == _loadGen) {
           _store.rememberPrefetch(list);
         }
@@ -278,6 +362,8 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
         list = await _store.fetchApproved(
           category: category,
           savedOnly: savedOnly,
+          offset: 0,
+          limit: KesfetStore.feedPackSize,
         );
       }
       if (!mounted || gen != _loadGen) return;
@@ -288,7 +374,9 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
         _loading = false;
         _error = e.toString();
         _videos = const [];
+        _hasMore = false;
       });
+      _syncPlayerWindow();
       _syncWebPointers();
     }
   }
@@ -303,10 +391,16 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
     final savedOnly = _savedOnly;
     final keepId =
         _videos.isEmpty ? null : _videos[_index.clamp(0, _videos.length - 1)].id;
+    final refreshLimit = math.max(
+      _videos.length,
+      KesfetStore.feedPackSize,
+    );
     try {
       final fresh = await _store.fetchApproved(
         category: category,
         savedOnly: savedOnly,
+        offset: 0,
+        limit: refreshLimit,
       );
       if (!mounted || gen != _loadGen) return;
       if (_category != category || _savedOnly != savedOnly) return;
@@ -325,6 +419,7 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
         _index = merged.isEmpty ? 0 : next.clamp(0, merged.length - 1);
         _loadedAt = DateTime.now();
         _error = null;
+        _hasMore = fresh.length >= refreshLimit;
       });
       if (_pageCtrl.hasClients && merged.isNotEmpty) {
         _pageCtrl.jumpToPage(_index);
@@ -332,7 +427,9 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
       if (!savedOnly && category == 'sana-ozel') {
         _store.rememberPrefetch(merged);
       }
+      _syncPlayerWindow();
       _syncWebPointers();
+      unawaited(_maybePrefetchNextPack());
     } catch (_) {
       // Yenileme olmazsa ekrandaki liste durur.
     } finally {
@@ -424,6 +521,10 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
   /// next pass so the same sequence does not restart.
   void _wrapWithNewShuffle() {
     if (_quotaExhausted || _wrapping || _videos.length < 2) return;
+    if (_hasMore) {
+      unawaited(_maybePrefetchNextPack());
+      return;
+    }
     _wrapping = true;
     final currentId = _videos[_index].id;
     final mixed = shuffleKesfetVideos(_videos);
@@ -439,6 +540,7 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
     if (_pageCtrl.hasClients) {
       _pageCtrl.jumpToPage(0);
     }
+    _syncPlayerWindow();
     unawaited(_maybeRecordView(0));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _wrapping = false;
@@ -448,6 +550,10 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
   void _goPage(int delta) {
     if (_quotaExhausted || !_pageCtrl.hasClients || _videos.isEmpty) return;
     if (delta > 0 && _index >= _videos.length - 1) {
+      if (_hasMore) {
+        unawaited(_maybePrefetchNextPack());
+        return;
+      }
       _wrapWithNewShuffle();
       return;
     }
@@ -557,7 +663,9 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
       itemCount: _videos.length,
       onPageChanged: (i) {
         setState(() => _index = i);
+        _syncPlayerWindow();
         unawaited(_maybeRecordView(i));
+        unawaited(_maybePrefetchNextPack());
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _syncWebPointers();
         });
@@ -568,21 +676,21 @@ class _KesfetPageState extends State<KesfetPage> with WidgetsBindingObserver {
             i == _index &&
             !_quotaExhausted &&
             (_guestQuotaReady || !_guestLimited);
-        // Bir sonraki video arka planda hazırlanır (Wi-Fi'de başı da iner).
-        final preload = !kIsWeb &&
-            widget.isTabActive &&
-            i == _index + 1 &&
-            !_quotaExhausted &&
-            (_guestQuotaReady || !_guestLimited);
+        // Kayan pencere: aktif-1..aktif+3 (PageView dışı hub oynatıcıları tutar).
+        final inWindow = i >= _index - KesfetControllerWindow.behind &&
+            i <= _index + KesfetControllerWindow.ahead;
+        final preload = inWindow && !active && _playersEnabled;
         return _KesfetSlide(
           video: v,
           isActive: active,
           preload: preload,
-          fullPreload: KesfetNetwork.isUnmetered,
+          fullPreload: !kIsWeb && KesfetNetwork.isUnmetered && i == _index + 1,
           reduceMotion: reduce,
           pageController: _pageCtrl,
           itemCount: _videos.length,
           playback: _playback,
+          playerWindow: _playerWindow,
+          windowIndex: i,
           onWheel: _onWheel,
           onWrapForward: _wrapWithNewShuffle,
           onRelated: v.hasRelatedArticle
@@ -830,6 +938,8 @@ class _KesfetSlide extends StatelessWidget {
     required this.itemCount,
     required this.playback,
     required this.onWheel,
+    this.playerWindow,
+    this.windowIndex,
     this.onWrapForward,
     this.onRelated,
     this.onToggleSave,
@@ -843,6 +953,8 @@ class _KesfetSlide extends StatelessWidget {
   final PageController pageController;
   final int itemCount;
   final KesfetPlayback playback;
+  final KesfetControllerWindow? playerWindow;
+  final int? windowIndex;
   final void Function(PointerScrollEvent e) onWheel;
   final VoidCallback? onWrapForward;
   final VoidCallback? onRelated;
@@ -870,6 +982,8 @@ class _KesfetSlide extends StatelessWidget {
               reduceMotion: reduceMotion,
               title: video.title,
               playback: playback,
+              playerWindow: playerWindow,
+              windowIndex: windowIndex,
             ),
           ),
           IgnorePointer(

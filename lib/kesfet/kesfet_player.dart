@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -33,10 +34,321 @@ class KesfetPlayback {
   }
 }
 
-/// Aktif slaytta oynatıcı; bir sonraki slaytta ([preload]) önceden hazırlanır.
-/// Wi-Fi'de ([fullPreload]) videonun ilk saniyeleri sessizce indirilip durdurulur,
-/// mobil veride yalnız oynatıcı kurulur. Kaydırınca hazır oynatıcı hemen başlar.
-/// Web'de iframe işaret olaylarını yutmasın diye [PointerEvents.none] + [IgnorePointer].
+/// RAM dostu kayan pencere: aktif + geride 1 + önde 3 oynatıcı.
+/// [activeIndex - 2] ve daha eski slotlar kapatılır; 10 eşzamanlı oynatıcı yok.
+class KesfetControllerWindow extends ChangeNotifier {
+  KesfetControllerWindow();
+
+  static const int ahead = 3;
+  static const int behind = 1;
+
+  final Map<int, _WindowSlot> _slots = {};
+  int _activeIndex = 0;
+  int _epoch = 0;
+  KesfetPlayback? _playback;
+  bool _reduceMotion = false;
+  bool _fullPreloadNext = false;
+
+  int get activeIndex => _activeIndex;
+
+  bool hasPlayer(int index) => _slots.containsKey(index);
+
+  bool hasStarted(int index) => _slots[index]?.started ?? false;
+
+  YoutubePlayerController? controllerAt(int index) => _slots[index]?.controller;
+
+  /// Aktif indeks ve video listesine göre slotları senkronize eder.
+  void sync({
+    required int activeIndex,
+    required List<String> videoIds,
+    required bool enabled,
+    required bool reduceMotion,
+    required bool fullPreloadNext,
+    KesfetPlayback? playback,
+  }) {
+    _activeIndex = activeIndex;
+    _reduceMotion = reduceMotion;
+    _fullPreloadNext = fullPreloadNext;
+    _playback = playback;
+    final epoch = ++_epoch;
+
+    if (!enabled || videoIds.isEmpty) {
+      _disposeAll();
+      _unbindPlayback();
+      notifyListeners();
+      return;
+    }
+
+    final lo = math.max(0, activeIndex - behind);
+    final hi = math.min(videoIds.length - 1, activeIndex + ahead);
+    final keep = <int>{for (var i = lo; i <= hi; i++) i};
+
+    for (final index in _slots.keys.toList()) {
+      if (!keep.contains(index)) _disposeSlot(index);
+    }
+
+    for (final index in keep) {
+      final id = videoIds[index];
+      if (id.trim().isEmpty) continue;
+      final existing = _slots[index];
+      if (existing == null) {
+        _createSlot(index, id, isActive: index == activeIndex);
+      } else if (existing.videoId != id) {
+        _disposeSlot(index);
+        _createSlot(index, id, isActive: index == activeIndex);
+      } else if (index == activeIndex && !existing.wasActive) {
+        _activateSlot(existing);
+      } else if (index != activeIndex && existing.wasActive) {
+        _deactivateSlot(existing);
+      }
+    }
+
+    if (epoch != _epoch) return;
+    final active = _slots[activeIndex];
+    if (active != null) {
+      _playback?.controller = active.controller;
+    } else {
+      _unbindPlayback();
+    }
+    notifyListeners();
+  }
+
+  void markStarted(int index) {
+    final slot = _slots[index];
+    if (slot == null || slot.started) return;
+    slot.started = true;
+    notifyListeners();
+  }
+
+  void _createSlot(int index, String videoId, {required bool isActive}) {
+    try {
+      final bufferAhead =
+          !isActive && _fullPreloadNext && index == _activeIndex + 1;
+      final c = YoutubePlayerController.fromVideoId(
+        videoId: videoId,
+        autoPlay: isActive ? !_reduceMotion : bufferAhead,
+        params: YoutubePlayerParams(
+          mute: bufferAhead,
+          loop: false,
+          showControls: false,
+          showFullscreenButton: false,
+          enableKeyboard: false,
+          strictRelatedVideos: true,
+          enableCaption: true,
+          pointerEvents: PointerEvents.none,
+        ),
+      );
+      final slot = _WindowSlot(
+        index: index,
+        videoId: videoId,
+        controller: c,
+        mutedForPreload: bufferAhead,
+        wasActive: isActive,
+      );
+      slot.sub = c.stream.listen((value) => _onValue(slot, value));
+      _slots[index] = slot;
+      if (!kIsWeb) {
+        unawaited(_initNativeSurface(slot));
+      }
+      if (isActive) {
+        _playback?.controller = c;
+      } else if (!bufferAhead) {
+        // Sessiz cue: oynatma yok, sadece iframe/WebView hazırlansın.
+        unawaited(c.cueVideoById(videoId: videoId));
+      }
+    } catch (_) {}
+  }
+
+  void _activateSlot(_WindowSlot slot) {
+    final c = slot.controller;
+    if (slot.mutedForPreload) {
+      slot.mutedForPreload = false;
+      unawaited(c.unMute());
+    }
+    if (slot.preloadBuffered) {
+      unawaited(c.seekTo(seconds: 0, allowSeekAhead: true));
+    }
+    if (!_reduceMotion) unawaited(c.playVideo());
+    slot.wasActive = true;
+    _playback?.controller = c;
+  }
+
+  void _deactivateSlot(_WindowSlot slot) {
+    slot.bufferTimer?.cancel();
+    slot.bufferTimer = null;
+    if (_playback?.controller == slot.controller) {
+      _playback?.controller = null;
+    }
+    unawaited(slot.controller.pauseVideo());
+    slot.wasActive = false;
+    slot.started = false;
+  }
+
+  void _onValue(_WindowSlot slot, YoutubePlayerValue value) {
+    final playing = value.playerState == PlayerState.playing;
+    if (slot.index == _activeIndex) {
+      if (playing && !slot.started) {
+        slot.started = true;
+        notifyListeners();
+      }
+      return;
+    }
+    if (playing &&
+        slot.mutedForPreload &&
+        !slot.preloadBuffered &&
+        slot.bufferTimer == null) {
+      slot.bufferTimer = Timer(const Duration(seconds: 2), () {
+        slot.bufferTimer = null;
+        if (!_slots.containsKey(slot.index) || slot.index == _activeIndex) {
+          return;
+        }
+        slot.preloadBuffered = true;
+        unawaited(slot.controller.pauseVideo());
+        unawaited(
+          slot.controller.seekTo(seconds: 0, allowSeekAhead: true),
+        );
+      });
+    }
+  }
+
+  Future<void> _initNativeSurface(_WindowSlot slot) async {
+    final c = slot.controller;
+    try {
+      await c.webViewController.setBackgroundColor(Colors.black);
+      await c.initWithParams(params: c.params);
+    } catch (_) {}
+    if (_slots[slot.index] != slot) return;
+    notifyListeners();
+  }
+
+  void _disposeSlot(int index) {
+    final slot = _slots.remove(index);
+    if (slot == null) return;
+    slot.bufferTimer?.cancel();
+    unawaited(slot.sub?.cancel());
+    if (_playback?.controller == slot.controller) {
+      _playback?.controller = null;
+    }
+    unawaited(slot.controller.pauseVideo());
+    unawaited(slot.controller.close());
+  }
+
+  void _disposeAll() {
+    for (final index in _slots.keys.toList()) {
+      _disposeSlot(index);
+    }
+  }
+
+  void _unbindPlayback() {
+    _playback?.controller = null;
+  }
+
+  @override
+  void dispose() {
+    _epoch++;
+    _disposeAll();
+    _unbindPlayback();
+    super.dispose();
+  }
+}
+
+class _WindowSlot {
+  _WindowSlot({
+    required this.index,
+    required this.videoId,
+    required this.controller,
+    required this.mutedForPreload,
+    required this.wasActive,
+  });
+
+  final int index;
+  final String videoId;
+  final YoutubePlayerController controller;
+  StreamSubscription<YoutubePlayerValue>? sub;
+  Timer? bufferTimer;
+  bool mutedForPreload;
+  bool preloadBuffered = false;
+  bool wasActive;
+  bool started = false;
+}
+
+/// Pencere slotundaki denetleyiciyi çizer; kareler gelene kadar HQ kapak üstte kalır.
+class KesfetWindowPlayer extends StatelessWidget {
+  const KesfetWindowPlayer({
+    super.key,
+    required this.window,
+    required this.index,
+    required this.thumbnailUrl,
+    required this.title,
+    required this.isActive,
+  });
+
+  final KesfetControllerWindow window;
+  final int index;
+  final String thumbnailUrl;
+  final String title;
+  final bool isActive;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: window,
+      builder: (context, _) {
+        final c = window.controllerAt(index);
+        final started = window.hasStarted(index);
+        final thumb = KesfetThumb(
+          url: thumbnailUrl,
+          semanticLabel: title,
+          loading: isActive && c != null && !started,
+          showPlayIcon: !isActive || c == null,
+        );
+        if (c == null) return thumb;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            // Kapak altta; iframe siyahken üstteki kapak sıfır siyah ekran sağlar.
+            thumb,
+            _KesfetPlayerSurface(controller: c),
+            if (!started) thumb,
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _KesfetPlayerSurface extends StatelessWidget {
+  const _KesfetPlayerSurface({required this.controller});
+
+  final YoutubePlayerController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    if (kIsWeb) {
+      return ColoredBox(
+        color: Colors.black,
+        child: IgnorePointer(
+          child: YoutubePlayer(
+            controller: controller,
+            aspectRatio: 9 / 16,
+            enableFullScreenOnVerticalDrag: false,
+          ),
+        ),
+      );
+    }
+    return ColoredBox(
+      color: Colors.black,
+      child: WebViewWidget(
+        controller: controller.webViewController,
+        gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{},
+      ),
+    );
+  }
+}
+
+/// Aktif slaytta oynatıcı; [preload] ile öndeki slaytlarda sessizce hazırlanır.
+/// Wi-Fi'de ([fullPreload]) videonun ilk saniyeleri sessizce indirilip durdurulur.
+/// Web + mobil: kareler gelene kadar HQ kapak (siyah ekran yok).
 class KesfetYoutubePlayer extends StatefulWidget {
   const KesfetYoutubePlayer({
     super.key,
@@ -52,7 +364,7 @@ class KesfetYoutubePlayer extends StatefulWidget {
   final String videoId;
   final bool isActive;
 
-  /// Sonraki slayt: oynatıcıyı şimdiden hazırla (görünmez, sessiz).
+  /// Pencere içi: oynatıcıyı şimdiden hazırla (görünmez / sessiz).
   final bool preload;
 
   /// Wi-Fi: ön yüklemede videonun başını da indir.
@@ -81,7 +393,7 @@ class _KesfetYoutubePlayerState extends State<KesfetYoutubePlayer> {
   /// Aktifken oynamaya başladı → kapak resmi kalkar.
   bool _started = false;
 
-  bool get _wanted => widget.isActive || (widget.preload && !kIsWeb);
+  bool get _wanted => widget.isActive || widget.preload;
 
   @override
   void initState() {
@@ -173,7 +485,11 @@ class _KesfetYoutubePlayerState extends State<KesfetYoutubePlayer> {
       );
       _controller = c;
       _sub = c.stream.listen(_onValue);
-      if (widget.isActive) _bind();
+      if (widget.isActive) {
+        _bind();
+      } else if (!bufferAhead) {
+        unawaited(c.cueVideoById(videoId: widget.videoId));
+      }
       // YoutubePlayer widget on Android/iOS lifts the WebView into OverlayPortal,
       // which sits above the Keşfet swipe layer and eats vertical drags.
       if (!kIsWeb) {
@@ -247,9 +563,11 @@ class _KesfetYoutubePlayerState extends State<KesfetYoutubePlayer> {
   Widget _withPlaceholder(Widget player) {
     final ph = widget.placeholder;
     if (ph == null) return player;
+    // Kapak altta + kareler gelene kadar üstte: iframe siyahken boş ekran yok.
     return Stack(
       fit: StackFit.expand,
       children: [
+        ph,
         player,
         if (!widget.isActive || !_started) ph,
       ],
@@ -295,6 +613,7 @@ class KesfetThumb extends StatelessWidget {
     required this.url,
     this.semanticLabel,
     this.loading = false,
+    this.showPlayIcon = true,
   });
 
   final String url;
@@ -302,6 +621,9 @@ class KesfetThumb extends StatelessWidget {
 
   /// Video yüklenirken: oynat ikonu yerine küçük yükleniyor göstergesi.
   final bool loading;
+
+  /// Kapak üstünde oynat ikonu (aktif yüklemede gizlenebilir).
+  final bool showPlayIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -340,7 +662,7 @@ class KesfetThumb extends StatelessWidget {
                   ),
                 ),
               )
-            else
+            else if (showPlayIcon)
               const Center(
                 child: Icon(
                   Icons.play_circle_fill,
@@ -355,7 +677,7 @@ class KesfetThumb extends StatelessWidget {
   }
 }
 
-/// 9:16 alan; aktifken oynatıcı.
+/// 9:16 alan; kayan penceredeki oynatıcı veya yalnız kapak.
 class KesfetStage extends StatelessWidget {
   const KesfetStage({
     super.key,
@@ -367,13 +689,15 @@ class KesfetStage extends StatelessWidget {
     this.playback,
     this.preload = false,
     this.fullPreload = false,
+    this.playerWindow,
+    this.windowIndex,
   });
 
   final String videoId;
   final String thumbnailUrl;
   final bool isActive;
 
-  /// Sonraki slayt: oynatıcı önceden hazırlanır.
+  /// Sonraki slayt(lar): oynatıcı önceden hazırlanır.
   final bool preload;
 
   /// Wi-Fi: ön yüklemede videonun başı da indirilir.
@@ -382,8 +706,14 @@ class KesfetStage extends StatelessWidget {
   final String title;
   final KesfetPlayback? playback;
 
+  /// Varsa PageView dışı kayan pencere denetleyicileri kullanılır.
+  final KesfetControllerWindow? playerWindow;
+  final int? windowIndex;
+
   @override
   Widget build(BuildContext context) {
+    final window = playerWindow;
+    final index = windowIndex;
     return Semantics(
       label: title,
       child: ColoredBox(
@@ -391,26 +721,30 @@ class KesfetStage extends StatelessWidget {
         child: Center(
           child: AspectRatio(
             aspectRatio: 9 / 16,
-            child: (isActive || (preload && !kIsWeb))
-                ? KesfetYoutubePlayer(
-                    videoId: videoId,
+            child: window != null && index != null
+                ? KesfetWindowPlayer(
+                    window: window,
+                    index: index,
+                    thumbnailUrl: thumbnailUrl,
+                    title: title,
                     isActive: isActive,
-                    preload: preload,
-                    fullPreload: fullPreload,
-                    reduceMotion: reduceMotion,
-                    playback: playback,
-                    // Video oynayana kadar siyah ekran yerine kapak resmi.
-                    // Web'de tarayıcı otomatik oynatmayı engelleyebildiği için
-                    // eski davranış korunur (kapak yok).
-                    placeholder: kIsWeb
-                        ? null
-                        : KesfetThumb(
-                            url: thumbnailUrl,
-                            semanticLabel: title,
-                            loading: isActive,
-                          ),
                   )
-                : KesfetThumb(url: thumbnailUrl, semanticLabel: title),
+                : (isActive || preload)
+                    ? KesfetYoutubePlayer(
+                        videoId: videoId,
+                        isActive: isActive,
+                        preload: preload,
+                        fullPreload: fullPreload,
+                        reduceMotion: reduceMotion,
+                        playback: playback,
+                        placeholder: KesfetThumb(
+                          url: thumbnailUrl,
+                          semanticLabel: title,
+                          loading: isActive,
+                          showPlayIcon: !isActive,
+                        ),
+                      )
+                    : KesfetThumb(url: thumbnailUrl, semanticLabel: title),
           ),
         ),
       ),
