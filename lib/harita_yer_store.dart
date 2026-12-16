@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data/centers_data.dart';
 import 'iyilik_market_store.dart';
 import 'kredi_store.dart';
+import 'user_cloud_store.dart';
 import 'utils/async_timeout.dart';
 
 const kHaritaYerBildirimPerOdul = 1;
@@ -735,4 +736,179 @@ Map<String, dynamic>? _asMap(dynamic raw) {
     return Map<String, dynamic>.from(raw.first as Map);
   }
   return null;
+}
+
+/// KVKK: "Şakir Çaykara" → "Ş**** Ç******"; tek ad → "A****"; boş → "Kullanıcı".
+String maskHaritaReporterName(String raw) {
+  final parts = raw
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((p) => p.isNotEmpty)
+      .toList();
+  if (parts.isEmpty) return 'Kullanıcı';
+  String maskWord(String word) {
+    final w = word.trim();
+    if (w.isEmpty) return '****';
+    final first = w[0].toUpperCase();
+    final rest = w.length > 1 ? List.filled(w.length - 1, '*').join() : '';
+    return '$first$rest';
+  }
+  return parts.map(maskWord).join(' ');
+}
+
+String haritaRelativeTimeTr(DateTime? createdAt) {
+  if (createdAt == null) return 'Az önce';
+  final diff = DateTime.now().difference(createdAt.toLocal());
+  if (diff.inMinutes < 1) return 'Az önce';
+  if (diff.inMinutes < 60) return '${diff.inMinutes} dk önce';
+  if (diff.inHours < 24) return '${diff.inHours} saat önce';
+  if (diff.inDays < 7) return '${diff.inDays} gün önce';
+  final d = createdAt.toLocal();
+  return '${d.day}.${d.month}.${d.year}';
+}
+
+class HaritaSonBildirilenYer {
+  const HaritaSonBildirilenYer({
+    required this.id,
+    required this.name,
+    required this.city,
+    this.ilce = '',
+    this.note = '',
+    this.userEmail = '',
+    this.reporterName = '',
+    this.createdAt,
+  });
+
+  final int id;
+  final String name;
+  final String city;
+  final String ilce;
+  final String note;
+  final String userEmail;
+  final String reporterName;
+  final DateTime? createdAt;
+
+  String get maskedReporter => maskHaritaReporterName(reporterName);
+
+  String get relativeTime => haritaRelativeTimeTr(createdAt);
+
+  List<String> get accessTags => haritaParseErisimTags(note);
+
+  String get placeLine {
+    final n = name.trim().isEmpty ? 'Yer' : name.trim();
+    final c = city.trim();
+    final i = ilce.trim();
+    if (c.isEmpty && i.isEmpty) return n;
+    if (i.isEmpty) return '$n • $c';
+    if (c.isEmpty) return '$n • $i';
+    return '$n • $c/$i';
+  }
+}
+
+class HaritaSonBildirilenResult {
+  const HaritaSonBildirilenResult({
+    required this.items,
+    required this.totalCount,
+  });
+
+  final List<HaritaSonBildirilenYer> items;
+  final int totalCount;
+}
+
+Future<int> countHaritaYerBildirimleri() async {
+  try {
+    return await withNetworkTimeout(
+      Supabase.instance.client
+          .from('harita_yer_bildirimleri')
+          .count(CountOption.exact),
+      message: 'Yer bildirimi sayısı alınamadı.',
+    );
+  } catch (_) {
+    return 0;
+  }
+}
+
+/// Son 5 yer bildirimi + toplam sayı (harita listesinin üstü).
+Future<HaritaSonBildirilenResult> loadSonBildirilenYerler({
+  int limit = 5,
+}) async {
+  try {
+    final rowsFuture = withNetworkTimeout(
+      () async {
+        try {
+          return await Supabase.instance.client
+              .from('harita_yer_bildirimleri')
+              .select(
+                'id, name, city, ilce, note, user_email, created_at',
+              )
+              .order('created_at', ascending: false)
+              .limit(limit);
+        } catch (_) {
+          return await Supabase.instance.client
+              .from('harita_yer_bildirimleri')
+              .select('id, name, city, ilce, note, created_at')
+              .order('created_at', ascending: false)
+              .limit(limit);
+        }
+      }(),
+      message: 'Son bildirilen yerler alınamadı.',
+    );
+    final countFuture = countHaritaYerBildirimleri();
+    final results = await Future.wait([rowsFuture, countFuture]);
+    final rows = results[0];
+    final total = results[1] as int;
+    if (rows is! List) {
+      return HaritaSonBildirilenResult(items: const [], totalCount: total);
+    }
+
+    final emails = <String>[];
+    final parsed = <HaritaSonBildirilenYer>[];
+    for (final raw in rows) {
+      if (raw is! Map) continue;
+      final m = Map<String, dynamic>.from(raw);
+      final email = (m['user_email']?.toString() ?? '').trim().toLowerCase();
+      if (email.isNotEmpty) emails.add(email);
+      parsed.add(
+        HaritaSonBildirilenYer(
+          id: (m['id'] as num?)?.toInt() ?? 0,
+          name: m['name']?.toString() ?? '',
+          city: m['city']?.toString() ?? '',
+          ilce: m['ilce']?.toString() ?? '',
+          note: m['note']?.toString() ?? '',
+          userEmail: email,
+          createdAt: DateTime.tryParse(m['created_at']?.toString() ?? ''),
+        ),
+      );
+    }
+
+    Map<String, String> names = const {};
+    if (emails.isNotEmpty) {
+      try {
+        names = await loadUserDisplayNamesByEmail(emails);
+      } catch (_) {
+        names = const {};
+      }
+    }
+
+    final items = [
+      for (final item in parsed)
+        HaritaSonBildirilenYer(
+          id: item.id,
+          name: item.name,
+          city: item.city,
+          ilce: item.ilce,
+          note: item.note,
+          userEmail: item.userEmail,
+          reporterName: names[item.userEmail] ?? '',
+          createdAt: item.createdAt,
+        ),
+    ];
+
+    return HaritaSonBildirilenResult(
+      items: items,
+      totalCount: total > 0 ? total : items.length,
+    );
+  } catch (_) {
+    return const HaritaSonBildirilenResult(items: [], totalCount: 0);
+  }
 }

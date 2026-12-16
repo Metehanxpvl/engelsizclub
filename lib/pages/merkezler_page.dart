@@ -20,6 +20,7 @@ import '../services/google_places_config.dart';
 import '../widgets/guest_gate.dart';
 import '../widgets/harita_foto_galeri.dart';
 import '../widgets/harita_yer_bildir_sheet.dart';
+import '../widgets/son_bildirilen_yerler_section.dart';
 import '../widgets/web_google_map.dart';
 import '../l10n/app_strings.dart';
 import '../l10n/l10n_text.dart';
@@ -84,6 +85,7 @@ class _MerkezlerPageState extends State<MerkezlerPage> {
   final Set<String> _searchHitKeys = <String>{};
   double? _pickedLat;
   double? _pickedLng;
+  int _sonBildirimRefresh = 0;
 
   static String _hitGeoKey(MetoCenter c) =>
       '${c.lat.toStringAsFixed(4)}|${c.lng.toStringAsFixed(4)}';
@@ -164,6 +166,7 @@ class _MerkezlerPageState extends State<MerkezlerPage> {
       _pickedLat = null;
       _pickedLng = null;
       _selectedCenter = center;
+      _sonBildirimRefresh++;
     });
     final balance = result.newBalance;
     if (balance != null) widget.onKrediChanged?.call(balance);
@@ -202,6 +205,7 @@ class _MerkezlerPageState extends State<MerkezlerPage> {
         _memberCenters =
             _memberCenters.where((c) => c.id != centerId).toList();
         if (_selectedCenter?.id == centerId) _selectedCenter = null;
+        _sonBildirimRefresh++;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: L10nText('Yer bildirimi silindi.')),
@@ -1289,6 +1293,7 @@ class _MerkezlerPageState extends State<MerkezlerPage> {
             ),
           ),
           const SizedBox(height: 12),
+          SonBildirilenYerlerSection(refreshToken: _sonBildirimRefresh),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
             child: Builder(
