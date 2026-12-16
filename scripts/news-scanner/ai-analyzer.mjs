@@ -4,38 +4,58 @@ const MODELS = [
   'gemini-flash-lite-latest',
 ];
 
-const CATEGORIES = [
-  'Engelli Hakları',
-  'Sosyal Yardım',
-  'Ekonomik Destek',
-  'Evde Bakım',
-  'Engelli Aylığı',
-  'Eğitim',
-  'Özel Eğitim',
-  'Sağlık',
-  'Rehabilitasyon',
-  'İstihdam',
-  'EKPSS',
-  'Erişilebilirlik',
-  'Ulaşım',
-  'Araç / ÖTV',
-  'Medikal Cihaz',
-  'Ortez / Protez',
-  'Belediyeler',
-  'Kamu Hizmetleri',
-  'Çocuk / Aile',
-  'Sosyal Yaşam',
-  'Farkındalık',
-  'Diğer',
+const PORTAL_IDS = [
+  'gundem',
+  'spor',
+  'haklar',
+  'saglik',
+  'teknoloji',
+  'egitim',
+  'istihdam',
+  'sosyal',
+  'kultur',
+  'yasam',
 ];
+
+const PORTAL_SET = new Set(PORTAL_IDS);
+
+/** Eski AI etiketleri → portal id (halka ile uyum). */
+const LEGACY_TO_PORTAL = {
+  'Engelli Hakları': 'haklar',
+  'Sosyal Yardım': 'sosyal',
+  'Ekonomik Destek': 'sosyal',
+  'Evde Bakım': 'sosyal',
+  'Engelli Aylığı': 'haklar',
+  Eğitim: 'egitim',
+  'Özel Eğitim': 'egitim',
+  Sağlık: 'saglik',
+  Rehabilitasyon: 'saglik',
+  İstihdam: 'istihdam',
+  EKPSS: 'istihdam',
+  Erişilebilirlik: 'teknoloji',
+  Ulaşım: 'teknoloji',
+  'Araç / ÖTV': 'haklar',
+  'Medikal Cihaz': 'teknoloji',
+  'Ortez / Protez': 'teknoloji',
+  Belediyeler: 'sosyal',
+  'Kamu Hizmetleri': 'haklar',
+  'Çocuk / Aile': 'yasam',
+  'Sosyal Yaşam': 'yasam',
+  Farkındalık: 'gundem',
+  Diğer: 'gundem',
+  Haber: 'gundem',
+};
 
 export function extractJson(text) {
   const raw = String(text ?? '').trim();
   if (!raw) return null;
   const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const body = (fenced ? fenced[1] : raw).trim();
-  const start = body.indexOf('{');
-  const end = body.lastIndexOf('}');
+  const arrAt = body.indexOf('[');
+  const objAt = body.indexOf('{');
+  const useArray = arrAt >= 0 && (objAt < 0 || arrAt < objAt);
+  const start = useArray ? arrAt : objAt;
+  const end = useArray ? body.lastIndexOf(']') : body.lastIndexOf('}');
   if (start < 0 || end <= start) return null;
   try {
     return JSON.parse(body.slice(start, end + 1));
@@ -51,15 +71,28 @@ function importanceFromScore(score) {
   return 'drop';
 }
 
+export function toPortalCategory(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return 'gundem';
+  const lower = text.toLowerCase();
+  if (PORTAL_SET.has(lower)) return lower;
+  if (LEGACY_TO_PORTAL[text]) return LEGACY_TO_PORTAL[text];
+  for (const [label, id] of Object.entries(LEGACY_TO_PORTAL)) {
+    if (label.toLowerCase() === lower) return id;
+  }
+  return 'gundem';
+}
+
 function pickCategory(raw, list) {
-  const known = new Set(CATEGORIES);
-  const cats = (Array.isArray(list) ? list : [raw])
-    .map((v) => String(v || '').trim())
-    .filter((v) => known.has(v));
-  const primary = known.has(String(raw || '').trim())
-    ? String(raw).trim()
-    : cats[0] || 'Diğer';
-  return { category: primary, categories: cats.length ? cats : [primary] };
+  const values = (Array.isArray(list) ? list : [raw]).map((v) =>
+    toPortalCategory(v),
+  );
+  const primary = toPortalCategory(raw);
+  const cats = [...new Set(values.filter((id) => PORTAL_SET.has(id)))];
+  return {
+    category: primary,
+    categories: cats.length ? cats : [primary],
+  };
 }
 
 export function normalizeAiResult(parsed) {
@@ -93,6 +126,7 @@ export function normalizeAiResult(parsed) {
     importance_level: importanceFromScore(clamped),
     category,
     categories,
+    portal_category: category,
     title,
     summary,
     reason,
@@ -131,6 +165,80 @@ async function generateOnce(apiKey, model, prompt) {
   return text || '';
 }
 
+export function buildNewsBatchPrompt(items) {
+  const lines = items
+    .map(
+      (item, index) =>
+        `#${index}\nKaynak: ${item.source_name}\nBaşlık: ${item.title}\nMetin: ${String(item.summary || '').slice(0, 500)}`,
+    )
+    .join('\n\n');
+  return `Engelsiz Club, Türkiye'de engelli / özel gereksinimli bireyler ve aileleri için bir topluluk uygulamasıdır.
+
+Her kayıt onlar için anlamlı mı? Engellilikle ilgisi olmayan genel spor, sağlık veya kültür haberini alma.
+
+Kategori id: ${PORTAL_IDS.join(', ')}
+
+${lines}
+
+Yalnız JSON dizi:
+[{"index":0,"is_relevant":true,"relevance_score":60,"category":"gundem","summary":"...","reason":"...","affected_users":["Engelli bireyler"]}]`;
+}
+
+export async function analyzeNewsBatch(apiKey, items, timeoutMs = 30000) {
+  const prompt = buildNewsBatchPrompt(items);
+  let lastErr;
+  for (const model of MODELS) {
+    try {
+      const url =
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent` +
+        `?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.15,
+            maxOutputTokens: 4000,
+            responseMimeType: 'application/json',
+          },
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = new Error(json?.error?.message || `Gemini HTTP ${res.status}`);
+        err.status = res.status;
+        throw err;
+      }
+      const text = json?.candidates?.[0]?.content?.parts
+        ?.map((p) => p.text)
+        .filter(Boolean)
+        .join('\n')
+        .trim();
+      const parsed = extractJson(text);
+      const list = Array.isArray(parsed) ? parsed : parsed?.items;
+      if (!Array.isArray(list)) throw new Error('AI JSON yok');
+      const out = new Array(items.length).fill(null);
+      for (const row of list) {
+        const index = Number(row?.index);
+        if (!Number.isInteger(index) || index < 0 || index >= items.length) continue;
+        out[index] = normalizeAiResult({
+          ...row,
+          category: row.category,
+          categories: [row.category],
+        });
+      }
+      return out;
+    } catch (e) {
+      lastErr = e;
+      if (e.status === 429) throw e;
+      if (e.status && e.status !== 404 && e.status !== 503) break;
+    }
+  }
+  throw lastErr || new Error('AI başarısız');
+}
+
 export async function analyzeNewsItem(apiKey, item) {
   const prompt = `Engelsiz Club, Türkiye'de engelli / özel gereksinimli bireyler ve aileleri için bir topluluk uygulamasıdır.
 
@@ -148,6 +256,8 @@ SKOR:
 70-89 high: belediye/eğitim/erişilebilirlik/sağlık/burs/ulaşım desteği
 50-69 informational: farkındalık, sosyal proje, başarı hikayesi
 
+Kategori yalnız şu id'lerden biri: ${PORTAL_IDS.join(', ')}
+
 Özet en fazla 3-4 cümle, Türkçe, kaynakta olmayan bilgi ekleme.
 
 Kaynak: ${item.source_name}
@@ -157,7 +267,7 @@ Başlık: ${item.title}
 Metin: ${String(item.summary || '').slice(0, 900)}
 
 Yalnız JSON:
-{"is_relevant":true,"relevance_score":0,"importance_level":"very_high|high|informational","category":"Engelli Hakları","categories":["Engelli Hakları"],"title":"...","summary":"...","reason":"...","affected_users":["Engelli bireyler"]}`;
+{"is_relevant":true,"relevance_score":0,"importance_level":"very_high|high|informational","category":"haklar","categories":["haklar"],"title":"...","summary":"...","reason":"...","affected_users":["Engelli bireyler"]}`;
 
   let lastErr;
   for (const model of MODELS) {

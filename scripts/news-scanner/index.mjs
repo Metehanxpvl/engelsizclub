@@ -1,7 +1,17 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { analyzeNewsItem } from './ai-analyzer.mjs';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+import { analyzeNewsBatch } from './ai-analyzer.mjs';
+import {
+  bumpCategory,
+  emptyCategoryStats,
+  isQuotaError,
+  pickBalanced,
+  resolvePortalCategory,
+} from '../content-scan/lib/categories.mjs';
 import {
   emptyExisting,
   contentHash,
@@ -20,11 +30,13 @@ import {
 import { fetchText, looksLikeRssOrAtom } from './fetcher.mjs';
 import { passesKeywordFilter } from './filter.mjs';
 import { isWithinWindow, lookbackSinceMs, parseRssOrAtom } from './parser.mjs';
-import { enabledSources } from './sources.mjs';
+import { enabledSources, sourceFeeds } from './sources.mjs';
 
 const MAX_PER_SOURCE = 40;
-const MAX_AI = 20;
 const SOURCE_DELAY_MS = 400;
+const PIPELINE = JSON.parse(
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'config', 'pipeline.json'), 'utf8'),
+);
 
 function log(msg) {
   console.log(`[NEWS-SCAN] ${msg}`);
@@ -48,8 +60,8 @@ function existingFromRows(rows) {
   return existing;
 }
 
-async function scanSource(source, sinceMs) {
-  const xml = await fetchText(source.rss_url);
+async function scanFeed(rssUrl, sinceMs) {
+  const xml = await fetchText(rssUrl);
   if (!looksLikeRssOrAtom(xml)) {
     throw new Error('RSS/Atom değil');
   }
@@ -66,9 +78,15 @@ export async function runNewsScan({ nowMs = Date.now() } = {}) {
     throw new Error('SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY gerekli.');
   }
   if (!aiKey) {
-    throw new Error('GEMINI_API_KEY (veya AI_API_KEY) gerekli.');
+    log('AI anahtarı yok; kategori kelime kuralıyla yazılacak.');
   }
 
+  const batchSize = Number(PIPELINE.ai_batch_size || 15);
+  const aiTimeoutMs = Number(PIPELINE.ai_timeout_ms || 30000);
+  const budgetMs = Number(PIPELINE.scan_budget_ms || 15 * 60 * 1000);
+  const maxPer = Number(PIPELINE.max_per_category || 8);
+  const deadline = nowMs + budgetMs;
+  const catStats = emptyCategoryStats();
   const lastOk = await loadLastOkRun(url, key);
   const sinceMs = lookbackSinceMs(lastOk, nowMs);
   log(`Window since ${new Date(sinceMs).toISOString()} (last ok: ${lastOk || 'none'})`);
@@ -86,35 +104,54 @@ export async function runNewsScan({ nowMs = Date.now() } = {}) {
     inserted: 0,
     duplicates_skipped: 0,
     ai_skipped_json: 0,
+    ai_requests: 0,
     failed_sources: [],
   };
 
   const keywordHits = [];
   for (const source of sources) {
+    if (Date.now() > deadline) {
+      log('süre doldu, kalan kaynaklar atlandı');
+      break;
+    }
     stats.sources_scanned += 1;
     log(`Source: ${source.source_name}`);
-    try {
-      const { parsed, dated } = await scanSource(source, sinceMs);
-      stats.articles_discovered += parsed;
-      stats.after_date += dated.length;
-      log(`Found: ${parsed}  in-window: ${dated.length}`);
-      let kept = 0;
-      for (const item of dated) {
-        if (!passesKeywordFilter(item)) continue;
-        kept += 1;
-        keywordHits.push({
-          source_name: source.source_name,
-          source_url: source.source_url,
-          ...item,
-        });
+    let sourceFailed = false;
+    for (const feed of sourceFeeds(source)) {
+      if (Date.now() > deadline) break;
+      try {
+        const { parsed, dated } = await scanFeed(feed.rss_url, sinceMs);
+        stats.articles_discovered += parsed;
+        stats.after_date += dated.length;
+        log(`Found: ${parsed}  in-window: ${dated.length}  bolum=${feed.section || 'diger'}`);
+        let kept = 0;
+        for (const item of dated) {
+          const tagged = { ...item, section_category: feed.section || '' };
+          const bucket = resolvePortalCategory(tagged) || 'gundem';
+          bumpCategory(catStats, bucket, 'fetched');
+          if (!passesKeywordFilter(tagged)) {
+            bumpCategory(catStats, bucket, 'dropped');
+            continue;
+          }
+          kept += 1;
+          keywordHits.push({
+            source_name: source.source_name,
+            source_url: source.source_url,
+            section_category: feed.section || '',
+            ...item,
+          });
+        }
+        log(`After filter: ${kept}`);
+      } catch (e) {
+        sourceFailed = true;
+        log(`FAIL ${source.source_name} ${feed.section || 'gundem'}: ${e.message || e}`);
       }
-      log(`After filter: ${kept}`);
-    } catch (e) {
+      await sleep(SOURCE_DELAY_MS);
+    }
+    if (sourceFailed) {
       stats.sources_failed += 1;
       stats.failed_sources.push(source.source_name);
-      log(`FAIL ${source.source_name}: ${e.message || e}`);
     }
-    await sleep(SOURCE_DELAY_MS);
   }
   stats.after_keyword = keywordHits.length;
 
@@ -151,45 +188,35 @@ export async function runNewsScan({ nowMs = Date.now() } = {}) {
   }
   stats.after_duplicate = unique.length;
 
-  const toAi = unique.slice(0, MAX_AI);
-  if (unique.length > MAX_AI) {
-    log(`AI cap ${MAX_AI}/${unique.length}`);
+  const pool = pickBalanced(unique, {
+    maxPer,
+    now: new Date(nowMs),
+    dateOf: (it) => it.publishedAt,
+  });
+  const chosen = new Set(pool);
+  for (const item of unique) {
+    if (!chosen.has(item)) {
+      bumpCategory(catStats, resolvePortalCategory(item) || 'gundem', 'dropped');
+    }
   }
 
-  for (const item of toAi) {
-    let ai;
-    try {
-      ai = await analyzeNewsItem(aiKey, {
-        source_name: item.source_name,
-        published_at: item.publishedAt,
-        article_url: item.articleUrl,
-        title: item.title,
-        summary: item.summary,
-      });
-    } catch (e) {
-      stats.ai_skipped_json += 1;
-      log(`AI skip: ${e.message || e}`);
-      continue;
-    }
-    if (!ai.is_relevant || ai.importance_level === 'drop' || ai.relevance_score < 50) {
-      continue;
-    }
-    stats.ai_relevant += 1;
+  const savePending = async (item, { summary, category, reason, score, importance, affected }) => {
+    const portal = category || resolvePortalCategory(item) || 'gundem';
     const payload = {
       source_name: item.source_name,
       source_url: item.source_url,
       article_url: item.articleUrl,
       canonical_url: item.canonicalUrl,
-      title: ai.title || item.title,
-      summary: ai.summary || item.summary,
+      title: item.title,
+      summary: summary || item.summary || '',
       published_at: item.publishedAt,
       image_url: item.imageUrl || '',
-      category: ai.category,
-      categories: ai.categories,
-      relevance_score: ai.relevance_score,
-      importance_level: ai.importance_level,
-      ai_reason: ai.reason,
-      affected_users: ai.affected_users,
+      category: portal,
+      categories: [portal],
+      relevance_score: score,
+      importance_level: importance,
+      ai_reason: reason,
+      affected_users: affected || [],
       content_hash: item.contentHash,
       title_fingerprint: item.titleFingerprint,
       duplicate_group_id: null,
@@ -208,14 +235,95 @@ export async function runNewsScan({ nowMs = Date.now() } = {}) {
         });
       }
       stats.inserted += 1;
+      bumpCategory(catStats, portal, 'saved');
       log(`Inserted: ${payload.title.slice(0, 80)}`);
     } catch (e) {
       const msg = String(e.message || e);
+      bumpCategory(catStats, portal, 'dropped');
       if (/duplicate|unique|23505/i.test(msg)) {
         stats.duplicates_skipped += 1;
         log('Duplicate skipped (db unique)');
       } else {
         log(`Insert fail: ${msg.slice(0, 200)}`);
+      }
+    }
+  };
+
+  const ready = [];
+  const pendingAi = [];
+  for (const item of pool) {
+    if (resolvePortalCategory(item)) ready.push(item);
+    else pendingAi.push(item);
+  }
+  for (const item of ready) {
+    if (Date.now() > deadline + 60 * 1000) break;
+    await savePending(item, {
+      summary: item.summary,
+      category: resolvePortalCategory(item),
+      reason: 'keyword',
+      score: 60,
+      importance: 'informational',
+      affected: [],
+    });
+  }
+
+  let quotaStopped = !aiKey;
+  for (let i = 0; i < pendingAi.length; i += batchSize) {
+    const chunk = pendingAi.slice(i, i + batchSize);
+    if (quotaStopped || Date.now() > deadline) {
+      for (const item of chunk) {
+        await savePending(item, {
+          summary: item.summary,
+          category: resolvePortalCategory(item) || 'gundem',
+          reason: 'enrich_failed',
+          score: 40,
+          importance: 'informational',
+          affected: [],
+        });
+      }
+      continue;
+    }
+    try {
+      stats.ai_requests += 1;
+      const results = await analyzeNewsBatch(
+        aiKey,
+        chunk.map((item) => ({
+          source_name: item.source_name,
+          title: item.title,
+          summary: item.summary,
+        })),
+        aiTimeoutMs,
+      );
+      for (let n = 0; n < chunk.length; n += 1) {
+        const ai = results[n];
+        const item = chunk[n];
+        if (!ai || !ai.is_relevant || ai.importance_level === 'drop' || ai.relevance_score < 50) {
+          bumpCategory(catStats, resolvePortalCategory(item) || 'gundem', 'dropped');
+          continue;
+        }
+        stats.ai_relevant += 1;
+        await savePending(item, {
+          summary: ai.summary || item.summary,
+          category: resolvePortalCategory(item) || ai.portal_category || 'gundem',
+          reason: ai.reason || 'keyword',
+          score: ai.relevance_score,
+          importance: ai.importance_level,
+          affected: ai.affected_users,
+        });
+      }
+    } catch (e) {
+      stats.ai_skipped_json += chunk.length;
+      if (isQuotaError(e)) quotaStopped = true;
+      log(`AI hata, pending+enrich_failed: ${String(e.message || e).slice(0, 120)}`);
+      for (const item of chunk) {
+        await savePending(item, {
+          summary: item.summary,
+          category: resolvePortalCategory(item) || 'gundem',
+          reason: 'enrich_failed',
+          score: 40,
+          importance: 'informational',
+          affected: [],
+        });
       }
     }
   }
@@ -235,6 +343,12 @@ export async function runNewsScan({ nowMs = Date.now() } = {}) {
   log(`AI relevant: ${stats.ai_relevant}`);
   log(`Inserted as pending: ${stats.inserted}`);
   log(`Duplicates skipped: ${stats.duplicates_skipped}`);
+  log(`AI istek: ${stats.ai_requests}`);
+  log('--- kategori özeti ---');
+  for (const [id, row] of Object.entries(catStats)) {
+    log(`${id}: cekilen=${row.fetched} elenen=${row.dropped} kaydedilen=${row.saved}`);
+  }
+  if (stats.failed_sources.length) log(`hatalı kaynak: ${stats.failed_sources.join(', ')}`);
   return stats;
 }
 

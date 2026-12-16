@@ -1,5 +1,6 @@
+import { columnNamedInError, resolvePortalCategory } from './categories.mjs';
 import { deadlineFlags } from './dates.mjs';
-import { newsCategoryLabel, routeRecord, usefulRowCategory } from './route.mjs';
+import { routeRecord, usefulRowCategory } from './route.mjs';
 import { isTrustedHost } from './config.mjs';
 import { hostOf } from './normalize.mjs';
 
@@ -39,46 +40,25 @@ export async function sb(url, key, path, { method = 'GET', body } = {}) {
   }
 }
 
-const OPTIONAL = [
-  'ai_generated',
-  'risk_flag',
-  'confidence',
-  'enrich_failed',
-  'sources',
-  'disability_type',
-  'target_audience',
-  'amount',
-  'eligibility',
-  'apply_url',
-  'evidence_level',
-  'ai_notes',
-  'date_status',
-  'content_kind',
-  'image_url',
-  'published_at',
-];
-
-async function insertWithOptional(url, key, table, row) {
+export async function insertWithOptional(url, key, table, row, post = sb) {
   const payload = { ...row };
-  try {
-    await sb(url, key, table, { method: 'POST', body: payload });
-    return true;
-  } catch (e) {
-    const msg = String(e.message || e);
-    if (/duplicate|unique|23505|409/i.test(msg)) return false;
-    if (/PGRST204/i.test(msg) || OPTIONAL.some((c) => msg.includes(c))) {
-      for (const col of OPTIONAL) delete payload[col];
-      try {
-        await sb(url, key, table, { method: 'POST', body: payload });
-        return true;
-      } catch (e2) {
-        const msg2 = String(e2.message || e2);
-        if (/duplicate|unique|23505|409/i.test(msg2)) return false;
-        throw e2;
+  const removed = new Set();
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    try {
+      await post(url, key, table, { method: 'POST', body: payload });
+      return true;
+    } catch (e) {
+      const msg = String(e.message || e);
+      if (/duplicate|unique|23505|409/i.test(msg)) return false;
+      const col = columnNamedInError(msg);
+      if (!col || removed.has(col) || !Object.prototype.hasOwnProperty.call(payload, col)) {
+        throw e;
       }
+      delete payload[col];
+      removed.add(col);
     }
-    throw e;
   }
+  throw new Error('isteğe bağlı sütunlar temizlenemedi');
 }
 
 export function shouldAutoApprove(item, sources, pipelineOn) {
@@ -101,13 +81,13 @@ export function newsRow(item, sources) {
     summary: item.summary_tr || item.raw_snippet || '',
     published_at: item.date,
     image_url: '',
-    category: newsCategoryLabel(item),
-    categories: [newsCategoryLabel(item)],
+    category: resolvePortalCategory(item) || 'gundem',
+    categories: [resolvePortalCategory(item) || 'gundem'],
     relevance_score: Math.min(100, Math.max(0, score)),
     importance_level: official && score >= 85 ? 'high' : 'informational',
     ai_reason: item.enrich_failed
       ? 'enrich_failed'
-      : `AI özeti · güven ${score}%${item.risk_flag ? ' · risk' : ''}`,
+      : item.ai_reason || `AI özeti · güven ${score}%${item.risk_flag ? ' · risk' : ''}`,
     affected_users: item.condition || [],
     content_hash: item.content_hash,
     title_fingerprint: item.title_fingerprint || '',

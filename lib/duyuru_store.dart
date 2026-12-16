@@ -247,6 +247,7 @@ Future<DuyuruItem> addDuyuru({
   bool isPopup = false,
   DateTime? publishAt,
   DateTime? expiresAt,
+  String category = '',
   bool bildirimGonder = false,
   // Onay kuyruğundan (Yeni Haberler / Fırsatlar) yayınlarken o bölümün
   // yöneticisi de story ekleyebilsin.
@@ -276,6 +277,7 @@ Future<DuyuruItem> addDuyuru({
     isPopup: isPopup,
     publishAt: publishAt,
     expiresAt: expiresAt,
+    category: category,
     includeCreatedBy: true,
   );
 
@@ -285,24 +287,31 @@ Future<DuyuruItem> addDuyuru({
       await client.from('duyurular').insert(payload).select().single(),
     );
   } catch (_) {
-    // Eski şema: schedule / is_popup / is_active yoksa sırayla düş
-    payload.remove('publish_at');
-    payload.remove('expires_at');
+    // Eski şema: category / schedule / is_popup / is_active yoksa sırayla düş
+    payload.remove('category');
     try {
       row = Map<String, dynamic>.from(
         await client.from('duyurular').insert(payload).select().single(),
       );
     } catch (_) {
-      payload.remove('is_popup');
+      payload.remove('publish_at');
+      payload.remove('expires_at');
       try {
         row = Map<String, dynamic>.from(
           await client.from('duyurular').insert(payload).select().single(),
         );
       } catch (_) {
-        payload.remove('is_active');
-        row = Map<String, dynamic>.from(
-          await client.from('duyurular').insert(payload).select().single(),
-        );
+        payload.remove('is_popup');
+        try {
+          row = Map<String, dynamic>.from(
+            await client.from('duyurular').insert(payload).select().single(),
+          );
+        } catch (_) {
+          payload.remove('is_active');
+          row = Map<String, dynamic>.from(
+            await client.from('duyurular').insert(payload).select().single(),
+          );
+        }
       }
     }
   }
@@ -381,6 +390,7 @@ Map<String, dynamic> _buildDuyuruPayload({
   required bool isPopup,
   DateTime? publishAt,
   DateTime? expiresAt,
+  String category = '',
   required bool includeCreatedBy,
 }) {
   final t = title.trim();
@@ -422,6 +432,7 @@ Map<String, dynamic> _buildDuyuruPayload({
     src = srcRaw.isEmpty ? null : srcRaw;
   }
 
+  final cat = category.trim();
   return <String, dynamic>{
     'title': t.isEmpty && img == kInstagramEmbedMarker ? 'Instagram' : t,
     'body': bodyOut,
@@ -433,6 +444,7 @@ Map<String, dynamic> _buildDuyuruPayload({
     'source_url': src,
     'publish_at': _toIsoOrNull(publishAt ?? DateTime.now()),
     'expires_at': _toIsoOrNull(expiresAt),
+    if (cat.isNotEmpty) 'category': cat,
   };
 }
 

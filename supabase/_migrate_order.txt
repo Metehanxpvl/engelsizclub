@@ -39,6 +39,7 @@ duyurular_is_active.sql
 duyurular_is_popup.sql
 duyurular_schedule.sql
 duyurular_guest_read.sql
+duyurular_category.sql
 conditions.sql
 conditions_detail.sql
 nadir_hastaliklar.sql

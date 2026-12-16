@@ -1,0 +1,226 @@
+{
+  "priority": ["spor", "vasi", "istihdam", "haklar", "egitim", "saglik", "teknoloji", "sosyal", "kultur", "yasam", "gundem"],
+  "spor_block": ["egitim", "okul*", "puzzle*"],
+  "categories": [
+    {
+      "id": "gundem",
+      "name": "Gündem",
+      "queries": ["engelli vatandaş", "özel gereksinimli birey", "engelliler meclisi"],
+      "title_rules": []
+    },
+    {
+      "id": "spor",
+      "name": "Spor",
+      "queries": [
+        "paralimpik",
+        "engelli sporcu",
+        "tekerlekli sandalye basketbol",
+        "ampute futbol",
+        "görme engelli futbol",
+        "down sendromlu sporcu",
+        "otizmli sporcu",
+        "işitme engelli milli takım",
+        "özel sporcular"
+      ],
+      "title_rules": [
+        "spor",
+        "sporcu*",
+        "sporla",
+        "paralimpi*",
+        "sampiyon*",
+        "madalya*",
+        "turnuva*",
+        "milli takim*",
+        "yuzucu*",
+        "yuzme*",
+        "futbol*",
+        "basketbol*",
+        "voleybol*",
+        "atletizm*",
+        "goalball",
+        "boccia",
+        "halter*",
+        "gures*",
+        "mac",
+        "maci"
+      ]
+    },
+    {
+      "id": "haklar",
+      "name": "Haklar",
+      "queries": [
+        "engelli aylığı",
+        "evde bakım maaşı",
+        "engelli ÖTV",
+        "engelli raporu",
+        "ÇÖZGER",
+        "engelli hakları",
+        "engelli indirimi"
+      ],
+      "title_rules": [
+        "aylik",
+        "ayligi",
+        "ayliklari",
+        "maas*",
+        "indirim*",
+        "muafiyet*",
+        "otv",
+        "vergi*",
+        "sgk",
+        "hak",
+        "hakki",
+        "haklar*",
+        "yasa",
+        "kanun*",
+        "yonetmelik*",
+        "rapor*",
+        "kimlik karti",
+        "yardimi",
+        "ucretsiz",
+        "sigorta*",
+        "yol haritasi"
+      ]
+    },
+    {
+      "id": "saglik",
+      "name": "Sağlık",
+      "queries": [
+        "otizm tedavi",
+        "serebral palsi",
+        "SMA hastası",
+        "down sendromu sağlık",
+        "fizik tedavi engelli",
+        "nadir hastalık",
+        "epilepsi çocuk"
+      ],
+      "title_rules": [
+        "hastane*",
+        "tedavi*",
+        "ilac*",
+        "saglik",
+        "doktor*",
+        "ameliyat*",
+        "terapi*",
+        "ergoterapi*",
+        "fizyoterapi*"
+      ]
+    },
+    {
+      "id": "teknoloji",
+      "name": "Teknoloji",
+      "queries": [
+        "engelliler için teknoloji",
+        "biyonik protez",
+        "görme engelli uygulama",
+        "engelli yapay zeka",
+        "akıllı tekerlekli sandalye",
+        "işaret dili teknoloji"
+      ],
+      "title_rules": [
+        "teknoloji*",
+        "robot*",
+        "yapay zeka",
+        "cihaz*",
+        "aparat*",
+        "uygulama*",
+        "protez*",
+        "erisilebilir*"
+      ]
+    },
+    {
+      "id": "egitim",
+      "name": "Eğitim",
+      "queries": [
+        "özel eğitim öğrenci",
+        "kaynaştırma eğitimi",
+        "özel eğitim okulu",
+        "engelli öğrenci",
+        "özel eğitim öğretmeni"
+      ],
+      "title_rules": ["okul*", "ogrenci*", "ogretmen*", "egitim*", "universite*", "kurs*"]
+    },
+    {
+      "id": "istihdam",
+      "name": "İstihdam",
+      "queries": [
+        "EKPSS",
+        "engelli personel alımı",
+        "engelli işçi alımı",
+        "engelli istihdam",
+        "İŞKUR engelli"
+      ],
+      "title_rules": [
+        "iskur*",
+        "istihdam*",
+        "ekpss",
+        "kpss",
+        "is gorusmesi",
+        "is ilani",
+        "isci*",
+        "personel al*",
+        "atama*",
+        "kadro*"
+      ]
+    },
+    {
+      "id": "sosyal",
+      "name": "Sosyal Destek",
+      "queries": [
+        "akülü sandalye desteği",
+        "engelsiz yaşam merkezi",
+        "engelli bakım merkezi",
+        "tekerlekli sandalye bağış",
+        "gündüz bakım merkezi engelli"
+      ],
+      "title_rules": [
+        "destek",
+        "destegi",
+        "yardim",
+        "bagis*",
+        "hediye*",
+        "sosyal market*",
+        "akulu",
+        "tekerlekli sandalye*",
+        "nakil",
+        "bakim merkez*",
+        "yasam merkezi",
+        "huzurevi"
+      ]
+    },
+    {
+      "id": "kultur",
+      "name": "Kültür",
+      "queries": [
+        "engelli sanatçı",
+        "görme engelli müzisyen",
+        "engelsiz tiyatro",
+        "down sendromlu oyuncu",
+        "engelsiz festival",
+        "otizmli ressam"
+      ],
+      "title_rules": [
+        "sanat*",
+        "sergi*",
+        "konser*",
+        "muzik*",
+        "beste*",
+        "tiyatro*",
+        "sinema*",
+        "festival*",
+        "seramik*"
+      ]
+    },
+    {
+      "id": "yasam",
+      "name": "Yaşam",
+      "queries": [
+        "engelli başarı hikayesi",
+        "özel gereksinimli anne",
+        "otizmli genç",
+        "görme engelli hayat",
+        "engelli girişimci"
+      ],
+      "title_rules": ["anne*", "baba*", "aile*", "ask*", "hayat*", "sevgi*", "gonul*", "cocug*"]
+    }
+  ]
+}

@@ -32,8 +32,11 @@ export function extractJson(text) {
   if (!raw) return null;
   const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const body = (fenced ? fenced[1] : raw).trim();
-  const start = body.indexOf('{');
-  const end = body.lastIndexOf('}');
+  const arrAt = body.indexOf('[');
+  const objAt = body.indexOf('{');
+  const useArray = arrAt >= 0 && (objAt < 0 || arrAt < objAt);
+  const start = useArray ? arrAt : objAt;
+  const end = useArray ? body.lastIndexOf(']') : body.lastIndexOf('}');
   if (start < 0 || end <= start) return null;
   try {
     return JSON.parse(body.slice(start, end + 1));
@@ -157,6 +160,142 @@ async function geminiOnce(apiKey, prompt) {
     }
   }
   throw lastErr || new Error('Gemini başarısız');
+}
+
+export function buildBatchPrompt(items, conditionIds) {
+  const lines = items
+    .map((item, index) =>
+      [
+        `#${index}`,
+        `Başlık: ${item.title || ''}`,
+        `Özet: ${String(item.raw_snippet || item.summary || '').slice(0, 400)}`,
+        `Kaynak: ${item.source || ''}`,
+      ].join('\n'),
+    )
+    .join('\n\n');
+  return `Türkiye'de engelli birey ve aileleri için haberleri sınıflandır.
+
+KURALLAR:
+- Uydurma. Kaynakta olmayan bilgi ekleme.
+- "Tedavi eder, kesin çözüm" deme.
+- Kategori yalnız şu id'lerden biri: gundem, spor, haklar, saglik, teknoloji, egitim, istihdam, sosyal, kultur, yasam
+- Başvurulabilir burs, hibe veya başvuru ise kind=firsat. Bilimsel makale ise kind=bilim. Diğer haberler kind=haber.
+- Her kayıt için 1 cümle sade Türkçe summary_tr.
+
+Kayıtlar:
+${lines}
+
+Yalnız JSON dizi:
+[{"index":0,"category":"gundem","kind":"haber","summary_tr":"","confidence":0.6,"risk_flag":false,"evidence_level":null}]`;
+}
+
+function asResultList(parsed, size) {
+  const list = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed?.items)
+      ? parsed.items
+      : null;
+  if (!list) return null;
+  const out = new Array(size).fill(null);
+  for (const row of list) {
+    const index = Number(row?.index);
+    if (Number.isInteger(index) && index >= 0 && index < size) out[index] = row;
+  }
+  return out;
+}
+
+async function postJson(url, body, timeoutMs, headers) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(json?.error?.message || `HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return json;
+}
+
+export async function enrichBatch(items, { conditionIds, timeoutMs = 30000 } = {}) {
+  if (!items.length) return [];
+  const prompt = buildBatchPrompt(items, conditionIds || []);
+  const anthropic = (process.env.ANTHROPIC_API_KEY || '').trim();
+  const gemini = (process.env.GEMINI_API_KEY || process.env.AI_API_KEY || '').trim();
+  let parsed;
+  if (anthropic) {
+    const json = await postJson(
+      'https://api.anthropic.com/v1/messages',
+      {
+        model: ANTHROPIC_MODEL,
+        max_tokens: 4000,
+        temperature: 0,
+        messages: [{ role: 'user', content: prompt }],
+      },
+      timeoutMs,
+      {
+        'content-type': 'application/json',
+        'x-api-key': anthropic,
+        'anthropic-version': '2023-06-01',
+      },
+    );
+    const text = (json?.content || []).map((p) => p.text).filter(Boolean).join('\n');
+    parsed = extractJson(text);
+  } else if (gemini) {
+    let lastErr;
+    for (const model of GEMINI_MODELS) {
+      try {
+        const json = await postJson(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(gemini)}`,
+          {
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.1, maxOutputTokens: 4000 },
+          },
+          timeoutMs,
+          { 'content-type': 'application/json' },
+        );
+        const text = json?.candidates?.[0]?.content?.parts?.map((p) => p.text).filter(Boolean).join('\n');
+        parsed = extractJson(text);
+        if (parsed) break;
+        throw new Error('Gemini JSON yok');
+      } catch (e) {
+        lastErr = e;
+        if (e.status === 429) throw e;
+      }
+    }
+    if (!parsed) throw lastErr || new Error('Gemini başarısız');
+  } else {
+    const err = new Error('ANTHROPIC_API_KEY veya GEMINI_API_KEY yok');
+    err.status = 0;
+    throw err;
+  }
+  const rows = asResultList(parsed, items.length);
+  if (!rows) throw new Error('toplu JSON yok');
+  return items.map((item, index) => {
+    const raw = rows[index] || {};
+    const kind = String(raw.kind || '').toLowerCase();
+    const portal = String(raw.category || '').toLowerCase();
+    const normalized = normalizeEnrichment(
+      {
+        category: kind === 'bilim' || kind === 'firsat' || kind === 'destek' ? kind : 'haber',
+        summary_tr: raw.summary_tr,
+        confidence: raw.confidence,
+        risk_flag: raw.risk_flag,
+        evidence_level: raw.evidence_level,
+      },
+      item,
+    );
+    if (['gundem', 'spor', 'haklar', 'saglik', 'teknoloji', 'egitim', 'istihdam', 'sosyal', 'kultur', 'yasam'].includes(portal)) {
+      normalized.portal_category = portal;
+    }
+    if (!normalized.summary_tr) {
+      normalized.summary_tr = String(item.raw_snippet || item.summary || '').slice(0, 280);
+    }
+    return normalized;
+  });
 }
 
 export async function enrichItem(item, { conditionIds, healthNote }) {

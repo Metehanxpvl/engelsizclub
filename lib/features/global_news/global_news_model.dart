@@ -14,6 +14,15 @@ const kGlobalNewsCategories = <String, String>{
   'genetik': 'Genetik',
   'noroteknoloji': 'Nöro-teknoloji',
   'klinik': 'Klinik araştırma',
+  'gundem': 'Gündem',
+  'saglik': 'Sağlık',
+  'teknoloji': 'Teknoloji',
+  'spor': 'Spor',
+  'egitim': 'Eğitim',
+  'istihdam': 'İstihdam',
+  'sosyal': 'Sosyal Destek',
+  'kultur': 'Kültür',
+  'yasam': 'Yaşam',
   'diger': 'Diğer',
 };
 

@@ -9,6 +9,7 @@ import {
   remember,
   titleSimilarity,
 } from './duplicate.mjs';
+import { classifyTitle } from '../content-scan/lib/categories.mjs';
 import { passesKeywordFilter } from './filter.mjs';
 import { isWithinWindow, lookbackSinceMs, parseRssOrAtom } from './parser.mjs';
 import { NEWS_SOURCES, enabledSources } from './sources.mjs';
@@ -59,6 +60,28 @@ test('keyword filter keeps ÖTV and evde bakım without engelli', () => {
     passesKeywordFilter({
       title: 'Süper Lig maç sonucu Galatasaray kazandı',
       summary: 'Gol dakikaları.',
+    }),
+    false,
+  );
+});
+
+test('zorunlu kalır, spor ve istihdam ayrılır, lig elenir', () => {
+  assert.equal(
+    passesKeywordFilter({
+      title: 'Engelli araçlarda zorunlu sigorta değişti',
+      summary: '',
+    }),
+    true,
+  );
+  assert.equal(
+    classifyTitle('Tekerlekli sandalye basketbol takımı şampiyon oldu'),
+    'spor',
+  );
+  assert.equal(classifyTitle('Engelli personel alımı yapılacak'), 'istihdam');
+  assert.equal(
+    passesKeywordFilter({
+      title: 'Galatasaray Süper Lig maç sonucu 3-1',
+      summary: 'Gol dakikaları',
     }),
     false,
   );
@@ -135,7 +158,7 @@ test('AI JSON below 50 is dropped', () => {
   assert.equal(norm.importance_level, 'drop');
 });
 
-test('AI JSON 94 is very_high', () => {
+test('AI JSON 94 is very_high and maps legacy → portal id', () => {
   const norm = normalizeAiResult({
     is_relevant: true,
     relevance_score: 94,
@@ -148,5 +171,22 @@ test('AI JSON 94 is very_high', () => {
   });
   assert.equal(norm.is_relevant, true);
   assert.equal(norm.importance_level, 'very_high');
-  assert.equal(norm.category, 'Engelli Hakları');
+  assert.equal(norm.category, 'haklar');
+  assert.equal(norm.portal_category, 'haklar');
+  assert.deepEqual(norm.categories, ['haklar', 'sosyal']);
+});
+
+test('AI portal id gundem stays portal id', () => {
+  const norm = normalizeAiResult({
+    is_relevant: true,
+    relevance_score: 70,
+    category: 'gundem',
+    categories: ['gundem'],
+    title: 't',
+    summary: 's',
+    reason: 'r',
+    affected_users: [],
+  });
+  assert.equal(norm.category, 'gundem');
+  assert.equal(norm.portal_category, 'gundem');
 });

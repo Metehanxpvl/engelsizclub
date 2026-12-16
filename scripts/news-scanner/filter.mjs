@@ -1,3 +1,5 @@
+import { blockedByHardDrop, lacksDisabilityContext } from '../content-scan/lib/categories.mjs';
+
 export function stripHtml(raw) {
   const text = String(raw ?? '');
   if (!text) return '';
@@ -123,7 +125,8 @@ export function haystack(item) {
 export function passesKeywordFilter(item) {
   const hay = haystack(item);
   if (!hay) return false;
-  if (HARD_DROP.some((k) => hay.includes(k))) return false;
+  if (blockedByHardDrop(hay, item.title || '', HARD_DROP)) return false;
+  if (lacksDisabilityContext(item)) return false;
   if (STRONG.some((k) => hay.includes(k))) return true;
   if (SOFT.some((k) => hay.includes(k)) && SOFT_CONTEXT.some((k) => hay.includes(k))) {
     return true;

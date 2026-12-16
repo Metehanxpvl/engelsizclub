@@ -44,6 +44,12 @@ CATEGORIES = (
     "noroteknoloji",
     "klinik",
     "diger",
+    "spor",
+    "egitim",
+    "istihdam",
+    "sosyal",
+    "kultur",
+    "yasam",
 )
 
 SOURCES: tuple[dict[str, Any], ...] = (
@@ -71,15 +77,7 @@ SOURCES: tuple[dict[str, Any], ...] = (
     {
         "id": "wbu",
         "name": "World Blind Union",
-        "rss": (
-            "https://worldblindunion.org/feed/",
-            "https://www.wbu.ngo/feed/",
-        ),
-    },
-    {
-        "id": "the-mighty",
-        "name": "The Mighty",
-        "rss": ("https://themighty.com/feed/",),
+        "rss": ("https://www.wbu.ngo/feed/",),
     },
     {
         "id": "bbc-disability",
@@ -93,22 +91,14 @@ SOURCES: tuple[dict[str, Any], ...] = (
         "id": "sciencedaily-genetics",
         "name": "ScienceDaily Genetics",
         "rss": (
-            "https://www.sciencedaily.com/rss/health_medicine/genetics.xml",
             "https://www.sciencedaily.com/rss/health_medicine/stem_cells.xml",
+            "https://www.sciencedaily.com/rss/mind_brain.xml",
         ),
-    },
-    {
-        "id": "mnt",
-        "name": "Medical News Today",
-        "rss": ("https://www.medicalnewstoday.com/rss",),
     },
     {
         "id": "ieee-spectrum",
         "name": "IEEE Spectrum",
-        "rss": (
-            "https://spectrum.ieee.org/feeds/topic/biomedical.xml",
-            "https://spectrum.ieee.org/rss/full.xml",
-        ),
+        "rss": ("https://spectrum.ieee.org/feeds/topic/biomedical.xml",),
     },
 )
 
@@ -164,6 +154,66 @@ def extract_json_object(text: str) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
+_QUOTA = {"hit": False}
+
+
+def quota_hit() -> bool:
+    return bool(_QUOTA["hit"])
+
+
+def mark_quota(status: int) -> bool:
+    try:
+        code = int(status or 0)
+    except (TypeError, ValueError):
+        return False
+    if code == 429:
+        _QUOTA["hit"] = True
+        return True
+    return False
+
+
+def to_iso8601(value: str) -> str:
+    raw = (value or "").strip()
+    if not raw:
+        return ""
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        dt = None
+    if dt is None:
+        try:
+            from email.utils import parsedate_to_datetime
+
+            dt = parsedate_to_datetime(raw)
+        except (TypeError, ValueError, IndexError):
+            return ""
+    if dt is None:
+        return ""
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc).replace(microsecond=0).isoformat().replace(
+        "+00:00", "Z"
+    )
+
+
+def published_ts(item: dict[str, Any]) -> float:
+    iso = to_iso8601(str(item.get("published_at") or ""))
+    if not iso:
+        return 0.0
+    try:
+        return datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def with_iso_published(item: dict[str, Any]) -> dict[str, Any]:
+    out = dict(item)
+    iso = to_iso8601(str(out.get("published_at") or ""))
+    if iso:
+        out["published_at"] = iso
+    return out
+
+
 def guess_category(title: str, summary: str) -> str:
     hay = f"{title} {summary}".lower()
     if any(k in hay for k in ("clinical trial", "nct0", "recruiting", "klinik")):
@@ -203,6 +253,13 @@ def parse_rss(xml_text: str) -> list[dict[str, str]]:
         link = ""
         summary = ""
         published = ""
+        image = ""
+        for child in node.iter():
+            tag = _local(child.tag).lower()
+            if tag in ("content", "thumbnail", "enclosure") and not image:
+                media = (child.attrib.get("url") or "").strip()
+                if media.startswith("http"):
+                    image = media
         for child in list(node):
             tag = _local(child.tag).lower()
             text = (child.text or "").strip()
@@ -230,6 +287,7 @@ def parse_rss(xml_text: str) -> list[dict[str, str]]:
                     "url": link,
                     "summary": summary[:800],
                     "published": published,
+                    "image_url": image,
                 }
             )
     return out
@@ -356,7 +414,7 @@ def _parsed_translation(
 
 
 def gemini_translate(key: str, title: str, summary: str) -> dict[str, str]:
-    if not key:
+    if quota_hit() or not key:
         return {}
     if looks_turkish(title) and (not summary or looks_turkish(summary)):
         return {
@@ -369,7 +427,7 @@ def gemini_translate(key: str, title: str, summary: str) -> dict[str, str]:
         "İngilizce başlığı kopyalama. title ve summary zorunlu Türkçe. "
         "Yalnız JSON: "
         '{"title":"...","summary":"...","category":'
-        '"erisilebilirlik|haklar|tedavi|genetik|noroteknoloji|klinik|diger"}. '
+        '"erisilebilirlik|haklar|tedavi|genetik|noroteknoloji|klinik|diger|spor|egitim|istihdam|sosyal|kultur|yasam"}. '
         "Özet en fazla 400 karakter, olgusal, tıbbi tavsiye yok.\n"
         f"Title: {title}\nSummary: {summary}"
     )
@@ -396,6 +454,9 @@ def gemini_translate(key: str, title: str, summary: str) -> dict[str, str]:
                 json=body,
                 timeout=45,
             )
+            if res.status_code == 429 or mark_quota(res.status_code):
+                print("çeviri kota 429, yeni deneme yok", file=sys.stderr)
+                return {}
             if res.status_code >= 400:
                 print(f"çeviri HTTP {res.status_code} {model}", file=sys.stderr)
                 continue
@@ -438,6 +499,10 @@ def _gemini_translate_sdk(
             if out:
                 return out
         except Exception as exc:  # noqa: BLE001
+            if mark_quota(getattr(exc, "status_code", 0) or getattr(exc, "code", 0)) or "429" in str(exc):
+                _QUOTA["hit"] = True
+                print("çeviri kota 429, yeni deneme yok", file=sys.stderr)
+                return {}
             print(f"çeviri sdk {model}: {type(exc).__name__}", file=sys.stderr)
     return {}
 
@@ -502,8 +567,8 @@ def build_record(
         or guess_category(title_en, sum_en),
         "source_name": source_name,
         "source_url": url,
-        "image_url": "",
-        "published_at": raw.get("published") or utc_now(),
+        "image_url": raw.get("image_url") or "",
+        "published_at": to_iso8601(raw.get("published") or "") or utc_now(),
         "status": "pending_review",
         "lang": "tr" if looks_turkish(title) else "en",
     }
@@ -580,6 +645,10 @@ def run(argv: list[str] | None = None) -> int:
                     )
                 )
                 continue
+            if quota_hit():
+                if prev:
+                    collected.append(prev)
+                continue
             if prev and looks_turkish(str(prev.get("title") or "")):
                 collected.append(prev)
                 continue
@@ -611,6 +680,9 @@ def run(argv: list[str] | None = None) -> int:
         ):
             collected.append(prev)
             continue
+        if quota_hit():
+            collected.append(prev)
+            continue
         src_title, src_sum = _source_fields(prev)
         rec = _translate_or_empty(
             key,
@@ -630,7 +702,12 @@ def run(argv: list[str] | None = None) -> int:
         rec["status"] = status or "pending_review"
         collected.append(merge_item(prev, rec))
 
-    collected.sort(key=lambda e: str(e.get("published_at") or ""), reverse=True)
+    have = {str(row.get("id") or "") for row in collected}
+    for nid, prev in existing.items():
+        if nid not in have:
+            collected.append(prev)
+    collected = [with_iso_published(row) for row in collected]
+    collected.sort(key=published_ts, reverse=True)
     collected = collected[:MAX_ITEMS]
     payload = {
         "source": "engelsiz-club-global-news",
