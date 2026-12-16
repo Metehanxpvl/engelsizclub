@@ -2209,6 +2209,14 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
               )
             : Column(
                 children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                    child: _progressRow(
+                      pageIndex: pageIndex,
+                      track: const Color(0x3315573E),
+                      fill: const Color(0xFF15573E),
+                    ),
+                  ),
                   _readerTopBar(
                     pageItem,
                     ringCategoryId: _ringIdAt(pageIndex),

@@ -482,7 +482,7 @@ class NewsCategoryBar extends StatelessWidget {
     return ColoredBox(
       color: _mint,
       child: SizedBox(
-        height: 126,
+        height: 108,
         child: LayoutBuilder(
           builder: (context, constraints) {
             const leftPad = 8.0;
@@ -496,7 +496,7 @@ class NewsCategoryBar extends StatelessWidget {
                 : track / (full - 0.5);
             return ListView.builder(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(leftPad, 4, 0, 4),
+              padding: const EdgeInsets.fromLTRB(leftPad, 2, 0, 2),
               itemExtent: itemExtent,
               itemCount: count,
               itemBuilder: (context, i) {
@@ -577,7 +577,7 @@ class _StoryRingCat extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           child: SizedBox(
             width: slotWidth,
-            height: 118,
+            height: 104,
             child: Column(
               children: [
                 SizedBox(
@@ -622,8 +622,9 @@ class _StoryRingCat extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 4),
-                Expanded(
+                const SizedBox(height: 2),
+                SizedBox(
+                  height: 28,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 2),
                     child: ClipRect(
