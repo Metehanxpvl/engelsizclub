@@ -17,6 +17,7 @@ import '../meto_theme.dart';
 import '../services/app_catalog_service.dart';
 import '../services/image_optimize_service.dart';
 import '../services/r2_storage_service.dart';
+import 'fullscreen_photo_viewer.dart';
 import 'instagram_embed.dart';
 import 'news_category_bar.dart';
 import '../l10n/app_strings.dart';

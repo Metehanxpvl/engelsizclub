@@ -152,6 +152,26 @@ class _DuyurularAllScreenState extends State<DuyurularAllScreen> {
     if (mounted) setState(() {});
   }
 
+  bool _hasZoomablePhoto(DuyuruItem item) =>
+      !item.isInstagramEmbed && item.imageUrl.trim().isNotEmpty;
+
+  void _openPhotoZoom(DuyuruItem item) {
+    if (!_hasZoomablePhoto(item)) {
+      _openViewer(item);
+      return;
+    }
+    unawaited(
+      openFullscreenPhotoViewer(
+        context,
+        image: _DuyuruImage(
+          key: ValueKey('all-photo-zoom-${item.id}'),
+          source: item.imageUrl,
+          fit: BoxFit.contain,
+        ),
+      ),
+    );
+  }
+
   String _shortDate(DuyuruItem item) {
     final dt = duyuruSortDate(item);
     String two(int n) => n.toString().padLeft(2, '0');
@@ -213,83 +233,104 @@ class _DuyurularAllScreenState extends State<DuyurularAllScreen> {
   Widget _mansetItem(DuyuruItem item, String dateLabel, bool seen) {
     final title = item.title.trim().isEmpty ? 'Duyuru' : item.title;
     final body = item.body.trim();
-    return Semantics(
-      button: true,
-      label: 'Duyuru: $title, $dateLabel',
-      child: InkWell(
-        onTap: () => _openViewer(item),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AspectRatio(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            button: true,
+            label: 'Fotoğrafı büyüt: $title',
+            child: GestureDetector(
+              onTap: () => _openPhotoZoom(item),
+              child: AspectRatio(
                 aspectRatio: 16 / 9,
                 child: _thumb(item, width: 800, height: 450, radius: 16),
               ),
-              const SizedBox(height: 10),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Semantics(
+            button: true,
+            label: 'Duyuru: $title, $dateLabel',
+            child: InkWell(
+              onTap: () => _openViewer(item),
+              borderRadius: BorderRadius.circular(8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (!seen) _yeniBadge(),
-                  Expanded(
-                    child: Text(
-                      title,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.nunito(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: MetoColors.foreground,
-                        height: 1.25,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (!seen) _yeniBadge(),
+                      Expanded(
+                        child: Text(
+                          title,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.nunito(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: MetoColors.foreground,
+                            height: 1.25,
+                          ),
+                        ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    dateLabel,
+                    style: GoogleFonts.nunito(
+                      fontSize: 12,
+                      color: MetoColors.mutedFg,
                     ),
                   ),
+                  if (body.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      body,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.nunito(
+                        fontSize: 14,
+                        color: MetoColors.mutedFg,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
                 ],
               ),
-              const SizedBox(height: 4),
-              Text(
-                dateLabel,
-                style: GoogleFonts.nunito(
-                  fontSize: 12,
-                  color: MetoColors.mutedFg,
-                ),
-              ),
-              if (body.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Text(
-                  body,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.nunito(
-                    fontSize: 14,
-                    color: MetoColors.mutedFg,
-                    height: 1.35,
-                  ),
-                ),
-              ],
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
 
   Widget _rowItem(DuyuruItem item, String dateLabel, bool seen) {
     final title = item.title.trim().isEmpty ? 'Duyuru' : item.title;
-    return Semantics(
-      button: true,
-      label: 'Duyuru: $title, $dateLabel',
-      child: InkWell(
-        onTap: () => _openViewer(item),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _thumb(item, width: 104, height: 78, radius: 10),
-              const SizedBox(width: 12),
-              Expanded(
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            button: true,
+            label: 'Fotoğrafı büyüt: $title',
+            child: GestureDetector(
+              onTap: () => _openPhotoZoom(item),
+              child: _thumb(item, width: 104, height: 78, radius: 10),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Semantics(
+              button: true,
+              label: 'Duyuru: $title, $dateLabel',
+              child: InkWell(
+                onTap: () => _openViewer(item),
+                borderRadius: BorderRadius.circular(8),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -323,9 +364,9 @@ class _DuyurularAllScreenState extends State<DuyurularAllScreen> {
                   ],
                 ),
               ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
