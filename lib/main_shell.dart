@@ -32,6 +32,7 @@ import 'data/location_models.dart';
 import 'ilan_store.dart';
 import 'content_view_store.dart';
 import 'kesfet/kesfet_page.dart';
+import 'kesfet/kesfet_store.dart';
 import 'iyilik_market_store.dart';
 import 'kredi_store.dart';
 import 'kullanici_profil_store.dart';
@@ -544,6 +545,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       WidgetsBinding.instance.removeObserver(this);
       unawaited(GuestLimitStore.clearAll());
     }
+    if (oldWidget.user.email != widget.user.email ||
+        oldWidget.user.isGuest != widget.user.isGuest) {
+      KesfetStore.instance.clearPrefetch();
+      unawaited(KesfetStore.instance.prefetchApprovedFeed());
+    }
     if (!oldWidget.openDestekOnStart && widget.openDestekOnStart) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         unawaited(_openPendingDestek());
@@ -569,6 +575,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         unawaited(_maybeShowMedicalWelcome());
         unawaited(_enforceGuestSession());
         unawaited(_openPendingDestek());
+        unawaited(KesfetStore.instance.prefetchApprovedFeed());
+        unawaited(loadAllIlanlar(preferEmail: widget.user.email));
+        unawaited(prefetchForumFeed(widget.user.email));
       });
       return;
     }
@@ -605,6 +614,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     _listenPushOpens();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _isGuest) return;
+      unawaited(KesfetStore.instance.prefetchApprovedFeed());
       unawaited(maybeShowPendingDeletionCancelDialog(
         context,
         userEmail: widget.user.email,
@@ -1374,7 +1384,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       }
     }
     if (t == MetoTab.ilanlar && !_isGuest) {
-      unawaited(loadAllIlanlar(preferEmail: widget.user.email).then((_) {
+      unawaited(loadAllIlanlar(
+        preferEmail: widget.user.email,
+        skipIfFresh: true,
+      ).then((_) {
         if (mounted) setState(() {});
       }).catchError((_) {}));
     }
@@ -1437,7 +1450,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     if (t == MetoTab.ilanlar) {
       unawaited(FeedSeenStore.markIlanlarSeen());
       if (!_isGuest) {
-        unawaited(loadAllIlanlar(preferEmail: widget.user.email).then((_) {
+        unawaited(loadAllIlanlar(
+          preferEmail: widget.user.email,
+          skipIfFresh: true,
+        ).then((_) {
           if (mounted) setState(() {});
         }).catchError((_) {}));
       }
@@ -3190,7 +3206,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             onOpenKartlar: () => _goToTab(MetoTab.kartlar),
           ),
         ),
-        IlanlarPage(
+        _KeepAliveTab(
+          child: IlanlarPage(
           key: _ilanlarPageKey,
           userKredi: _userKredi,
           userEmail: widget.user.email,
@@ -3198,6 +3215,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           userType: _role,
           profilFoto: _profilFoto,
           isGuest: _isGuest,
+          isTabActive: _activeTab == MetoTab.ilanlar && !_showMesajlar,
           onRequireLogin: () => _requireLogin(),
           onKrediHarca: _harcaBirKredi,
           onUnreadChange: (n) {
@@ -3213,31 +3231,37 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           openEditIlanKind: _openEditIlanKind,
           openEditIlanId: _openEditIlanId,
           openEditIlanToken: _openEditIlanToken,
-        ),
-        KesfetPage(
-          userEmail: widget.user.email,
-          userName: _publicDisplayName,
-          isGuest: _isGuest,
-          isTabActive: _activeTab == MetoTab.kesfet && !_showMesajlar,
-          onRequireLogin: () => _requireLogin(
-            'Misafir olarak Keşfet 5 dakika ile sınırlıdır. Devam etmek için giriş yapın veya üye olun.',
           ),
-          onOpenAdmin: isAppAdmin(widget.user.email)
-              ? _openKesfetAdmin
-              : null,
         ),
-        ForumPage(
+        _KeepAliveTab(
+          child: KesfetPage(
+            userEmail: widget.user.email,
+            userName: _publicDisplayName,
+            isGuest: _isGuest,
+            isTabActive: _activeTab == MetoTab.kesfet && !_showMesajlar,
+            onRequireLogin: () => _requireLogin(
+              'Misafir olarak Keşfet 5 dakika ile sınırlıdır. Devam etmek için giriş yapın veya üye olun.',
+            ),
+            onOpenAdmin: isAppAdmin(widget.user.email)
+                ? _openKesfetAdmin
+                : null,
+          ),
+        ),
+        _KeepAliveTab(
+          child: ForumPage(
           key: _forumPageKey,
           userName: widget.user.name,
           userEmail: widget.user.email,
           userType: _role,
           profilFoto: _profilFoto,
           isGuest: _isGuest,
+          isTabActive: _activeTab == MetoTab.forum && !_showMesajlar,
           onRequireLogin: () => _requireLogin(),
           openPostId: _openForumPostId,
           openCommentId: _openForumCommentId,
           openPostToken: _openForumToken,
           onMarketPuanChanged: (n) => setState(() => _iyilikMarketPuan = n),
+          ),
         ),
       ],
     );

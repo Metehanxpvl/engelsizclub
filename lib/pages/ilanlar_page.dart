@@ -92,6 +92,7 @@ class IlanlarPage extends StatefulWidget {
     this.userType = 'aile',
     this.profilFoto,
     this.isGuest = false,
+    this.isTabActive = false,
     this.onRequireLogin,
     this.onUnreadChange,
     this.onOpenKrediYukle,
@@ -115,6 +116,7 @@ class IlanlarPage extends StatefulWidget {
   /// data:image… profil fotoğrafı
   final String? profilFoto;
   final bool isGuest;
+  final bool isTabActive;
   final VoidCallback? onRequireLogin;
   final ValueChanged<int>? onUnreadChange;
   final VoidCallback? onOpenKrediYukle;
@@ -327,6 +329,8 @@ class IlanlarPageState extends State<IlanlarPage> {
   })? _selectedPoster;
   SohbetKisi? _pendingSohbet;
   final _activeSohbetler = <_ActiveSohbet>[];
+  final _feedScroll = ScrollController();
+  final _ilanFormKey = GlobalKey<_YeniIlanFormState>();
   Set<int> _teklifVerilenIlanlar = {};
   /// Peş peşe tıklamada çift bildirim / çift kredi engeli
   final Set<int> _teklifInFlight = {};
@@ -1028,6 +1032,8 @@ class IlanlarPageState extends State<IlanlarPage> {
     final kind = widget.openEditIlanKind?.trim().toLowerCase();
     final id = widget.openEditIlanId;
     if (kind == null || kind.isEmpty || id == null || id <= 0) return;
+    if (!await _confirmLeaveIlanDraft()) return;
+    if (!mounted) return;
     await ensureIlanLoaded(id);
     if (!mounted) return;
     switch (kind) {
@@ -1129,15 +1135,22 @@ class IlanlarPageState extends State<IlanlarPage> {
   @override
   void dispose() {
     ilanlarFeedRevision.removeListener(_onIlanlarFeedRevision);
+    _feedScroll.dispose();
     super.dispose();
   }
 
   @override
   void didUpdateWidget(covariant IlanlarPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.userType != oldWidget.userType ||
-        widget.userEmail != oldWidget.userEmail) {
+    if (widget.userEmail != oldWidget.userEmail ||
+        widget.isGuest != oldWidget.isGuest) {
+      _resetForAccountChange();
+      unawaited(_refreshFeed());
+    } else if (widget.userType != oldWidget.userType) {
       _dropRestrictedSeekSelection();
+    }
+    if (!oldWidget.isTabActive && widget.isTabActive) {
+      unawaited(_onTabReturned());
     }
     if (widget.openIlanToken != oldWidget.openIlanToken) {
       unawaited(_tryOpenPendingIlan());
@@ -1166,9 +1179,110 @@ class IlanlarPageState extends State<IlanlarPage> {
     });
   }
 
+  void _resetForAccountChange() {
+    forgetIlanlarFreshness();
+    setState(() {
+      _favoriler = const [];
+      _teklifVerilenIlanlar = {};
+      _activeSohbetler.clear();
+      _selectedUzman = null;
+      _selectedBakici = null;
+      _selectedIkinciel = null;
+      _selectedPoster = null;
+      _showVerForm = false;
+      _editDraft = null;
+      _kategori = IlanKategori.uzmanlar;
+      _showCategoryHub = true;
+      _seciliHubKart = null;
+      _hubIkincielGeneralOnly = false;
+      _listPage = 0;
+      _kmFilter = 500;
+      _filterLoc = LocationData(
+        countryCode: countryCodeForLang(LocaleController.instance.lang),
+      );
+      _ikincielDurumFilter = 'Tümü';
+      _uzmanTipFilter = 'Tümü';
+      _uzmanlikFilter = 'Tümü';
+      _ikincielAltFilter = 'Tümü';
+    });
+    if (_feedScroll.hasClients) _feedScroll.jumpTo(0);
+  }
+
+  Future<void> _onTabReturned() async {
+    await _refreshPersonalLists();
+    if (!mounted) return;
+    await loadAllIlanlar(
+      preferEmail: widget.userEmail,
+      skipIfFresh: true,
+    );
+  }
+
+  Future<void> _refreshPersonalLists() async {
+    if (widget.userEmail.trim().isNotEmpty && !widget.isGuest) {
+      try {
+        final cloud = await loadUserCloudProfile(widget.userEmail);
+        if (mounted) setState(() => _favoriler = cloud.favorites);
+      } catch (_) {}
+      try {
+        final teklifler = await loadTeklifVerilenIlanlar(widget.userEmail);
+        if (mounted) setState(() => _teklifVerilenIlanlar = teklifler);
+      } catch (_) {}
+    } else if (mounted) {
+      setState(() {
+        _favoriler = const [];
+        _teklifVerilenIlanlar = {};
+      });
+    }
+    if (!mounted || widget.isGuest) return;
+    try {
+      await _syncSohbetListesi();
+    } catch (_) {}
+  }
+
+  Future<bool> _confirmLeaveIlanDraft() async {
+    if (!_showVerForm) return true;
+    final dirty = _ilanFormKey.currentState?.hasUnsavedInput ??
+        _editDraft != null;
+    if (!dirty) return true;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const L10nText('Yarım kalan ilan'),
+        content: const L10nText(
+          'Yarım kalan ilan silinsin mi?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 48),
+            ),
+            child: const L10nText('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(48, 48),
+            ),
+            child: const L10nText('Sil'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) {
+      setState(() {
+        _showVerForm = false;
+        _editDraft = null;
+      });
+    }
+    return ok == true;
+  }
+
   Future<void> _tryOpenPendingIlan() async {
     final id = widget.openIlanId;
     if (id == null || id <= 0) return;
+    if (!await _confirmLeaveIlanDraft()) return;
+    if (!mounted) return;
     if (!ilanExistsInRuntime(id)) {
       await ensureIlanLoaded(id);
       if (!mounted) return;
@@ -1291,20 +1405,7 @@ class IlanlarPageState extends State<IlanlarPage> {
           ownPhoto: widget.profilFoto,
         );
       } catch (_) {}
-      if (widget.userEmail.trim().isNotEmpty) {
-        try {
-          final cloud = await loadUserCloudProfile(widget.userEmail);
-          if (mounted) setState(() => _favoriler = cloud.favorites);
-        } catch (_) {}
-        try {
-          final teklifler = await loadTeklifVerilenIlanlar(widget.userEmail);
-          if (mounted) setState(() => _teklifVerilenIlanlar = teklifler);
-        } catch (_) {}
-      }
-      if (!mounted) return;
-      try {
-        await _syncSohbetListesi();
-      } catch (_) {}
+      await _refreshPersonalLists();
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -2127,6 +2228,7 @@ class IlanlarPageState extends State<IlanlarPage> {
         return const SizedBox.shrink();
       }
       return _YeniIlanForm(
+        key: _ilanFormKey,
         userName: widget.userName,
         userEmail: widget.userEmail,
         userType: widget.userType,
@@ -2191,6 +2293,7 @@ class IlanlarPageState extends State<IlanlarPage> {
         ColoredBox(
           color: MetoColors.background,
           child: ListView(
+            controller: _feedScroll,
             padding: EdgeInsets.zero,
             children: [
               _buildHeader(),
@@ -7661,6 +7764,7 @@ class _IlanPublishResult {
 
 class _YeniIlanForm extends StatefulWidget {
   const _YeniIlanForm({
+    super.key,
     required this.onBack,
     required this.onPublished,
     this.userName = 'Siz',
@@ -7685,6 +7789,16 @@ class _YeniIlanForm extends StatefulWidget {
 }
 
 class _YeniIlanFormState extends State<_YeniIlanForm> {
+  bool get hasUnsavedInput {
+    if (_isEditing) return true;
+    if (_formPhotos.isNotEmpty) return true;
+    return _formBaslik.text.trim().isNotEmpty ||
+        _formAciklama.text.trim().isNotEmpty ||
+        _formButce.text.trim().isNotEmpty ||
+        _formKm.text.trim().isNotEmpty ||
+        _formModelDiger.text.trim().isNotEmpty;
+  }
+
   String _formKategori = 'Uzman Arıyorum';
   String _formUzmanlik = CatalogAdapters.uzmanlikSecenekleri().first;
   String _formCondition = 'İyi';

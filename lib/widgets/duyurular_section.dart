@@ -18,6 +18,7 @@ import '../services/app_catalog_service.dart';
 import '../services/image_optimize_service.dart';
 import '../services/r2_storage_service.dart';
 import 'instagram_embed.dart';
+import 'news_category_bar.dart';
 import '../l10n/app_strings.dart';
 import '../l10n/l10n_text.dart';
 import '../l10n/locale_controller.dart';
@@ -52,6 +53,7 @@ List<DuyuruItem> newsStoriesFromGlobalNews(
         imageUrl: n.imageUrl,
         sourceUrl: n.sourceUrl,
         createdAt: n.publishedAt ?? DateTime.now(),
+        category: n.category,
       ),
   ];
 }
@@ -370,10 +372,35 @@ class _DuyurularSectionState extends State<DuyurularSection> {
     await _reload(silent: true);
   }
 
-  Future<void> _openViewer(DuyuruItem item) async {
+  void _openRingPlaylist(
+    List<DuyuruItem> items,
+    int startIndex,
+    List<String> ringCategories,
+  ) {
+    if (items.isEmpty || startIndex < 0 || startIndex >= items.length) return;
+    _showDuyuruStoryViewer(
+      context: context,
+      items: items,
+      item: items[startIndex],
+      startIndex: startIndex,
+      ringCategories: ringCategories,
+      isAdmin: _isAdmin,
+      onSeen: _onStorySeen,
+      onDelete: _confirmDelete,
+      onEdit: _isAdmin ? (it) => _openAdminForm(edit: it) : null,
+    ).then((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  Future<void> _openViewer(
+    DuyuruItem item, {
+    List<DuyuruItem>? scope,
+  }) async {
+    final source = scope ?? _visibleForStrip;
     await _showDuyuruStoryViewer(
       context: context,
-      items: List<DuyuruItem>.from(_visibleForStrip),
+      items: List<DuyuruItem>.from(source),
       item: item,
       isAdmin: _isAdmin,
       onSeen: _onStorySeen,
@@ -381,6 +408,19 @@ class _DuyurularSectionState extends State<DuyurularSection> {
       onEdit: _isAdmin ? (it) => _openAdminForm(edit: it) : null,
     );
     if (mounted) setState(() {});
+  }
+
+  List<DuyuruItem> get _ringFeed {
+    final now = DateTime.now();
+    final cutoff = now.subtract(const Duration(days: 30));
+    bool shown(DuyuruItem item) =>
+        item.isVisibleNow(now) && !item.isPopup && !isDidYouKnowDuyuru(item);
+    final own = _items.where((item) {
+      if (!shown(item)) return false;
+      final at = item.publishAt ?? item.createdAt;
+      return !at.isBefore(cutoff);
+    });
+    return [..._newsStories.where(shown), ...own];
   }
 
   List<DuyuruItem> get _mansetNewsItems {
@@ -399,9 +439,12 @@ class _DuyurularSectionState extends State<DuyurularSection> {
         heroSlideBuilder: widget.heroSlideBuilder,
         onManageHeroSlides: widget.onManageHeroSlides,
         newsItems: _mansetNewsItems,
+        feedItems: _visibleForStrip,
+        ringItems: _ringFeed,
         seenIds: _seen,
         isAdmin: _isAdmin,
-        onOpenNews: _openViewer,
+        onOpenNews: (item, scope) => _openViewer(item, scope: scope),
+        onOpenRing: _openRingPlaylist,
         onEditNews: _isAdmin
             ? (item) {
                 if (item.id <= 0) return;
@@ -602,9 +645,12 @@ class _HaberManseti extends StatefulWidget {
     required this.heroSlideBuilder,
     required this.onManageHeroSlides,
     required this.newsItems,
+    required this.feedItems,
+    required this.ringItems,
     required this.seenIds,
     required this.isAdmin,
     required this.onOpenNews,
+    required this.onOpenRing,
     required this.onEditNews,
     required this.onOpenAll,
     required this.onAddDuyuru,
@@ -615,9 +661,16 @@ class _HaberManseti extends StatefulWidget {
   final Widget Function(HomeHeroSlide slide)? heroSlideBuilder;
   final VoidCallback? onManageHeroSlides;
   final List<DuyuruItem> newsItems;
+  final List<DuyuruItem> feedItems;
+  final List<DuyuruItem> ringItems;
   final Set<int> seenIds;
   final bool isAdmin;
-  final ValueChanged<DuyuruItem> onOpenNews;
+  final void Function(DuyuruItem item, List<DuyuruItem> scope) onOpenNews;
+  final void Function(
+    List<DuyuruItem> items,
+    int startIndex,
+    List<String> ringCategories,
+  ) onOpenRing;
   final ValueChanged<DuyuruItem>? onEditNews;
   final VoidCallback onOpenAll;
   final VoidCallback? onAddDuyuru;
@@ -636,13 +689,54 @@ class _HaberMansetiState extends State<_HaberManseti> {
   DateTime? _manualCooldownUntil;
   int _lastSlideCount = 0;
 
-  List<_MansetEntry> get _slides {
-    final news = widget.newsItems;
-    final heroes = widget.heroSlides;
-    return [
-      for (final h in heroes) _MansetEntry.hero(h),
-      for (final n in news) _MansetEntry.news(n),
+  List<DuyuruItem> _itemsForPortal(String id) {
+    final matched = [
+      for (final n in widget.ringItems)
+        if (newsMatchesPortal(n, mainId: id)) n,
     ];
+    final sorted = sortDuyurularByDate(matched);
+    if (id == kNewsMainTumu) return sorted;
+    return sorted.take(12).toList();
+  }
+
+  List<_MansetEntry> get _slides => [
+        for (final h in widget.heroSlides) _MansetEntry.hero(h),
+        for (final n in widget.newsItems) _MansetEntry.news(n),
+      ];
+
+  void _openRing(String id) {
+    if (id == kNewsMainTumu) return;
+    final seen = Set<int>.from(widget.seenIds);
+    final pages = newsRingPlaylist(
+      categoryIds: newsRingCategoryIds(),
+      itemsFor: _itemsForPortal,
+      seenIds: seen,
+    );
+    final start = newsRingStartIndex(pages, id);
+    if (start < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          duration: Duration(seconds: 2),
+          content: L10nText('Bu kategoride haber yok'),
+        ),
+      );
+      return;
+    }
+    widget.onOpenRing(
+      [for (final page in pages) page.item],
+      start,
+      [for (final page in pages) page.categoryId],
+    );
+  }
+
+  String _chromeDate(List<_MansetEntry> slides) {
+    if (slides.isEmpty) return '';
+    final i = _page.clamp(0, slides.length - 1);
+    final entry = slides[i];
+    final news = entry.news;
+    if (news == null) return '';
+    final dt = news.publishAt ?? news.createdAt;
+    return 'Duyuru · ${_mansetDateLabel(dt)}';
   }
 
   @override
@@ -779,7 +873,7 @@ class _HaberMansetiState extends State<_HaberManseti> {
     final title = item.title.trim().isEmpty ? 'Duyuru' : item.title;
     final dt = item.publishAt ?? item.createdAt;
     final dateLabel = _mansetDateLabel(dt);
-    final unseen = !widget.seenIds.contains(item.id);
+    final unseen = item.id > 0 && !widget.seenIds.contains(item.id);
     final semantics =
         'Duyuru: $title, $dateLabel${unseen ? ', yeni' : ''}';
 
@@ -787,7 +881,7 @@ class _HaberMansetiState extends State<_HaberManseti> {
       button: true,
       label: semantics,
       child: GestureDetector(
-        onTap: () => widget.onOpenNews(item),
+        onTap: () => widget.onOpenNews(item, widget.feedItems),
         onLongPress: widget.onEditNews == null
             ? null
             : () {
@@ -838,8 +932,8 @@ class _HaberMansetiState extends State<_HaberManseti> {
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: MetoColors.primary,
-                    borderRadius: BorderRadius.circular(6),
+                    color: const Color(0xFF15573E),
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     'Yeni',
@@ -854,32 +948,17 @@ class _HaberMansetiState extends State<_HaberManseti> {
             Positioned(
               left: 16,
               right: 16,
-              bottom: 34,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.nunito(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      height: 1.25,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Duyuru · $dateLabel',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.nunito(
-                      color: Colors.white.withValues(alpha: 0.9),
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
+              bottom: 58,
+              child: Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.nunito(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  height: 1.2,
+                ),
               ),
             ),
           ],
@@ -907,136 +986,166 @@ class _HaberMansetiState extends State<_HaberManseti> {
       _page = slides.length - 1;
     }
 
-    return SizedBox(
-      height: 260,
-      width: double.infinity,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (slides.isEmpty)
-            ColoredBox(color: MetoColors.primaryDark)
-          else
-            PageView.builder(
-              controller: _pageController,
-              onPageChanged: _onPageChanged,
-              itemCount: slides.length,
-              itemBuilder: (context, i) {
-                final entry = slides[i];
-                if (entry.isHero) {
-                  return _heroSlide(entry.hero!);
-                }
-                return _newsSlide(entry.news!);
-              },
-            ),
-          if (widget.isAdmin)
-            Positioned(
-              top: 12,
-              right: 12,
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                alignment: WrapAlignment.end,
-                children: [
-                  if (widget.onManageHeroSlides != null)
-                    _adminChip(
-                      label: 'Görselleri yönet',
-                      icon: Icons.photo_library_outlined,
-                      onTap: widget.onManageHeroSlides!,
-                    ),
-                  if (widget.onAddDuyuru != null)
-                    _adminChip(
-                      label: 'Duyuru ekle',
-                      icon: Icons.add_circle_outline,
-                      onTap: widget.onAddDuyuru!,
-                    ),
-                  if (widget.onManageStories != null)
-                    _adminChip(
-                      label: 'Story yönetimi',
-                      icon: Icons.tune,
-                      onTap: widget.onManageStories!,
-                    ),
-                ],
-              ),
-            ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 10,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+    final chromeDate = _chromeDate(slides);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        NewsCategoryBar(
+          itemsForPortal: _itemsForPortal,
+          seenIds: widget.seenIds,
+          onOpenCategory: _openRing,
+          imageBuilder: (source, fallback) => _DuyuruImage(
+            source: source,
+            width: 58,
+            height: 58,
+            fit: BoxFit.cover,
+            fallback: fallback,
+          ),
+        ),
+        if (slides.isNotEmpty)
+        SizedBox(
+          height: 240,
+          width: double.infinity,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              PageView.builder(
+                  controller: _pageController,
+                  onPageChanged: _onPageChanged,
+                  itemCount: slides.length,
+                  itemBuilder: (context, i) {
+                    final entry = slides[i];
+                    if (entry.isHero) {
+                      return _heroSlide(entry.hero!);
+                    }
+                    return _newsSlide(entry.news!);
+                  },
+                ),
+              if (widget.isAdmin)
+                Positioned(
+                  top: 12,
+                  right: 12,
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.end,
+                    children: [
+                      if (widget.onManageHeroSlides != null)
+                        _adminChip(
+                          label: 'Görselleri yönet',
+                          icon: Icons.photo_library_outlined,
+                          onTap: widget.onManageHeroSlides!,
+                        ),
+                      if (widget.onAddDuyuru != null)
+                        _adminChip(
+                          label: 'Duyuru ekle',
+                          icon: Icons.add_circle_outline,
+                          onTap: widget.onAddDuyuru!,
+                        ),
+                      if (widget.onManageStories != null)
+                        _adminChip(
+                          label: 'Story yönetimi',
+                          icon: Icons.tune,
+                          onTap: widget.onManageStories!,
+                        ),
+                    ],
+                  ),
+                ),
+              Positioned(
+                left: 8,
+                right: 8,
+                bottom: 4,
+                child: Row(
                   children: [
-                    Semantics(
-                      label: slides.isEmpty
-                          ? 'Slayt 0 / 0'
-                          : 'Slayt ${_page + 1} / ${slides.length}',
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: List.generate(slides.length, (i) {
-                          final active = i == _page;
-                          return Container(
-                            margin: const EdgeInsets.symmetric(horizontal: 3),
-                            width: active ? 16 : 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: active
-                                  ? Colors.white
-                                  : Colors.white.withValues(alpha: 0.5),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                          );
-                        }),
+                    Expanded(
+                      child: Text(
+                        chromeDate,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.nunito(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 32,
-                      height: 32,
-                      child: IconButton(
-                        padding: EdgeInsets.zero,
-                        tooltip: _paused ? 'Oynat' : 'Duraklat',
-                        onPressed: _togglePause,
-                        icon: Icon(
-                          _paused ? Icons.play_arrow : Icons.pause,
-                          color: Colors.white,
-                          size: 22,
+                    IconButton(
+                      tooltip: _paused ? 'Oynat' : 'Duraklat',
+                      onPressed: _togglePause,
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                      icon: Icon(
+                        _paused ? Icons.play_arrow : Icons.pause,
+                        color: Colors.white,
+                        size: 22,
+                      ),
+                    ),
+                    Material(
+                      color: const Color(0x99000000),
+                      borderRadius: BorderRadius.circular(12),
+                      child: InkWell(
+                        onTap: widget.onOpenAll,
+                        borderRadius: BorderRadius.circular(12),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          child: Text(
+                            'Tümünü gör →',
+                            style: GoogleFonts.nunito(
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ],
                 ),
-                Positioned(
-                  right: 12,
-                  child: Material(
-                    color: const Color(0x99000000),
-                    borderRadius: BorderRadius.circular(12),
-                    child: InkWell(
-                      onTap: widget.onOpenAll,
-                      borderRadius: BorderRadius.circular(12),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        child: Text(
-                          'Tümünü gör →',
-                          style: GoogleFonts.nunito(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
+              ),
+            ],
+          ),
+        ),
+        if (slides.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 6),
+            child: Semantics(
+              label: 'Slayt ${_page + 1} / ${slides.length}',
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < slides.length; i++)
+                    Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      width: i == _page ? 18 : 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: i == _page
+                            ? const Color(0xFF15573E)
+                            : const Color(0xFF15573E).withValues(alpha: 0.28),
+                        borderRadius: BorderRadius.circular(999),
                       ),
                     ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ],
-      ),
+        if (slides.isEmpty)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: L10nText(
+              'Bu kategoride haber yok',
+              style: TextStyle(
+                color: Color(0xFF15573E),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -1049,9 +1158,11 @@ Future<void> _showDuyuruStoryViewer({
   required ValueChanged<DuyuruItem> onSeen,
   Future<void> Function(DuyuruItem current)? onDelete,
   Future<void> Function(DuyuruItem current)? onEdit,
+  int? startIndex,
+  List<String>? ringCategories,
 }) async {
   if (items.isEmpty) return;
-  var start = items.indexWhere((d) => d.id == item.id);
+  var start = startIndex ?? items.indexWhere((d) => d.id == item.id);
   if (start < 0) start = 0;
 
   await showGeneralDialog<void>(
@@ -1064,6 +1175,7 @@ Future<void> _showDuyuruStoryViewer({
       return _DuyuruFullscreen(
         items: items,
         initialIndex: start,
+        ringCategories: ringCategories,
         isAdmin: isAdmin,
         onClose: () => Navigator.of(ctx).pop(),
         onSeen: onSeen,
@@ -1351,21 +1463,26 @@ Uint8List? _cachedDataImageBytes(String src) {
 
 class _DuyuruImage extends StatelessWidget {
   const _DuyuruImage({
+    super.key,
     required this.source,
     this.width,
     this.height,
     this.fit = BoxFit.cover,
+    this.fallback,
   });
 
   final String source;
   final double? width;
   final double? height;
   final BoxFit fit;
+  final Widget? fallback;
 
   @override
   Widget build(BuildContext context) {
     final src = source.trim();
-    Widget fallback() => ColoredBox(
+    Widget fallbackBox() =>
+        fallback ??
+        ColoredBox(
           color: MetoColors.muted,
           child: SizedBox(
             width: width,
@@ -1377,7 +1494,7 @@ class _DuyuruImage extends StatelessWidget {
           ),
         );
 
-    if (src.isEmpty) return fallback();
+    if (src.isEmpty) return fallbackBox();
 
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final cacheW = width != null ? (width! * dpr).round() : null;
@@ -1386,7 +1503,7 @@ class _DuyuruImage extends StatelessWidget {
     Widget image;
     if (src.startsWith('data:image')) {
       final bytes = _cachedDataImageBytes(src);
-      if (bytes == null) return fallback();
+      if (bytes == null) return fallbackBox();
       image = Image.memory(
         bytes,
         width: width,
@@ -1396,7 +1513,7 @@ class _DuyuruImage extends StatelessWidget {
         filterQuality: FilterQuality.medium,
         cacheWidth: cacheW,
         cacheHeight: cacheH,
-        errorBuilder: (_, __, ___) => fallback(),
+        errorBuilder: (context, error, stack) => fallbackBox(),
       );
     } else if (src.startsWith('http://') || src.startsWith('https://')) {
       image = Image.network(
@@ -1408,14 +1525,16 @@ class _DuyuruImage extends StatelessWidget {
         filterQuality: FilterQuality.medium,
         cacheWidth: cacheW,
         cacheHeight: cacheH,
+        webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
         frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
           if (wasSynchronouslyLoaded || frame != null) return child;
+          if (fallback != null) return fallback!;
           return ColoredBox(
             color: MetoColors.muted,
             child: SizedBox(width: width, height: height),
           );
         },
-        errorBuilder: (_, __, ___) => fallback(),
+        errorBuilder: (context, error, stack) => fallbackBox(),
       );
     } else {
       image = Image.asset(
@@ -1424,7 +1543,7 @@ class _DuyuruImage extends StatelessWidget {
         height: height,
         fit: fit,
         gaplessPlayback: true,
-        errorBuilder: (_, __, ___) => fallback(),
+        errorBuilder: (context, error, stack) => fallbackBox(),
       );
     }
 
@@ -1472,6 +1591,7 @@ class _DuyuruFullscreen extends StatefulWidget {
     required this.initialIndex,
     required this.onClose,
     required this.onSeen,
+    this.ringCategories,
     this.isAdmin = false,
     this.onDelete,
     this.onEdit,
@@ -1479,6 +1599,7 @@ class _DuyuruFullscreen extends StatefulWidget {
 
   final List<DuyuruItem> items;
   final int initialIndex;
+  final List<String>? ringCategories;
   final VoidCallback onClose;
   final ValueChanged<DuyuruItem> onSeen;
   final bool isAdmin;
@@ -1689,8 +1810,111 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
     }
   }
 
-  Future<void> _openSource(BuildContext context) async {
-    final raw = item.sourceUrl?.trim() ?? '';
+  String _sourceHost(DuyuruItem target) {
+    final raw = target.sourceUrl?.trim() ?? '';
+    final uri = Uri.tryParse(raw);
+    if (uri == null || uri.host.isEmpty) return '';
+    return uri.host.startsWith('www.') ? uri.host.substring(4) : uri.host;
+  }
+
+  bool get _ringNav => widget.ringCategories != null;
+
+  String? _ringIdAt(int index) {
+    final ids = widget.ringCategories;
+    if (ids == null || index < 0 || index >= ids.length) return null;
+    return ids[index];
+  }
+
+  void _onRingTapUp(TapUpDetails details) {
+    final width = MediaQuery.sizeOf(context).width;
+    if (details.globalPosition.dx <= width * 0.30) {
+      _goPrev();
+    } else {
+      _goNext();
+    }
+  }
+
+  Widget _readerTopBar(DuyuruItem pageItem, {String? ringCategoryId}) {
+    final dt = pageItem.publishAt ?? pageItem.createdAt;
+    final host = _sourceHost(pageItem);
+    final labelSource = ringCategoryId ?? portalMainIdOfItem(pageItem);
+    final name = newsPortalLabel(labelSource);
+    final sourceLine = [
+      if (host.isNotEmpty) host,
+      _mansetDateLabel(dt),
+    ].join(' · ');
+    final current = pageItem.id == item.id;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 4, 4),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: const BoxDecoration(
+              color: Color(0xFFE6F0EC),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              newsPortalIcon(labelSource),
+              color: const Color(0xFF15573E),
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                L10nText(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.nunito(
+                    color: const Color(0xFF15573E),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                if (sourceLine.isNotEmpty)
+                  Text(
+                    sourceLine,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.nunito(
+                      color: const Color(0xFF15573E).withValues(alpha: 0.72),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (current && _canSendBildirim) _bildirimButton(),
+          if (current && isAdmin && onEdit != null && pageItem.id > 0)
+            IconButton(
+              tooltip: 'Düzenle',
+              onPressed: onEdit,
+              icon: const Icon(Icons.edit_outlined, color: Color(0xFF15573E)),
+            ),
+          if (current && isAdmin && onDelete != null)
+            IconButton(
+              tooltip: S.auto('Sil'),
+              onPressed: onDelete,
+              icon: const Icon(Icons.delete_outline, color: Color(0xFFDC2626)),
+            ),
+          IconButton(
+            tooltip: S.auto('Kapat'),
+            onPressed: onClose,
+            icon: const Icon(Icons.close, color: Color(0xFF15573E)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openSourceOf(BuildContext context, DuyuruItem target) async {
+    final raw = target.sourceUrl?.trim() ?? '';
     final uri = Uri.tryParse(raw);
     if (uri == null) return;
     final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -1703,37 +1927,66 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
 
   void _onVerticalDragUpdate(DragUpdateDetails details) {
     setState(() {
-      _dragY = (_dragY + details.delta.dy).clamp(0.0, 480.0);
+      _dragY = (_dragY + details.delta.dy).clamp(-220.0, 480.0);
     });
   }
 
   void _onVerticalDragEnd(DragEndDetails details) {
     final velocity = details.primaryVelocity ?? 0;
-    if (_dragY > 100 || velocity > 650) {
+    if (_dragY > 120 || velocity > 900) {
       onClose();
+      return;
+    }
+    if (_dragY < -50 || velocity < -450) {
+      setState(() => _dragY = 0);
+      _goNext();
+      return;
+    }
+    if (velocity > 450 && _dragY < 80) {
+      setState(() => _dragY = 0);
+      _goPrev();
       return;
     }
     setState(() => _dragY = 0);
   }
 
-  Widget _progressRow({required Color track, required Color fill}) {
+  Widget _progressRow({
+    required int pageIndex,
+    required Color track,
+    required Color fill,
+  }) {
+    final ringId = _ringIdAt(pageIndex);
+    final slots = <int>[];
+    if (ringId == null) {
+      for (var i = 0; i < widget.items.length; i++) {
+        slots.add(i);
+      }
+    } else {
+      final ids = widget.ringCategories!;
+      for (var i = 0; i < ids.length; i++) {
+        if (ids[i] == ringId) slots.add(i);
+      }
+    }
+    final pos = slots.indexOf(pageIndex);
     return AnimatedBuilder(
       animation: _progress,
       builder: (context, _) {
         return Row(
           children: [
-            for (var i = 0; i < widget.items.length; i++) ...[
+            for (var i = 0; i < slots.length; i++) ...[
               if (i > 0) const SizedBox(width: 3),
               Expanded(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(99),
                   child: LinearProgressIndicator(
                     minHeight: 3,
-                    value: i < _index
+                    value: i < pos
                         ? 1
-                        : i > _index
+                        : i > pos
                             ? 0
-                            : (_autoAdvanceOn ? _progress.value : 1),
+                            : (pageIndex == _index && _autoAdvanceOn
+                                ? _progress.value
+                                : 1),
                     backgroundColor: track,
                     color: fill,
                   ),
@@ -1863,7 +2116,7 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
                   itemCount: widget.items.length,
                   itemBuilder: (context, i) {
                     return Center(
-                      child: _storyCard(context, widget.items[i]),
+                      child: _storyCard(context, widget.items[i], i),
                     );
                   },
                 ),
@@ -1875,7 +2128,7 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
     );
   }
 
-  Widget _storyCard(BuildContext context, DuyuruItem pageItem) {
+  Widget _storyCard(BuildContext context, DuyuruItem pageItem, int pageIndex) {
     final body = pageItem.body.trim();
     final ig = pageItem.isInstagramEmbed;
     final hasBody = !ig && body.isNotEmpty;
@@ -1907,6 +2160,7 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
                     child: _progressRow(
+                      pageIndex: pageIndex,
                       track: Colors.white24,
                       fill: Colors.white,
                     ),
@@ -1955,10 +2209,89 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
               )
             : Column(
                 children: [
+                  _readerTopBar(
+                    pageItem,
+                    ringCategoryId: _ringIdAt(pageIndex),
+                  ),
+                  SizedBox(
+                    height: screenH * 0.32,
+                    width: double.infinity,
+                    child: _ringNav
+                        ? GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTapUp: _onRingTapUp,
+                            child: IgnorePointer(
+                              child: _DuyuruImage(
+                                key: ValueKey(
+                                  'reader-${pageItem.id}-$pageIndex',
+                                ),
+                                source: pageItem.imageUrl,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          )
+                        : _DuyuruImage(
+                            source: pageItem.imageUrl,
+                            fit: BoxFit.cover,
+                          ),
+                  ),
                   Expanded(
-                    child: _fullscreenImageStack(
-                      pageItem.imageUrl,
-                      description: hasBody ? body : '',
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTapUp: _ringNav ? _onRingTapUp : null,
+                      child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFE6F0EC),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: L10nText(
+                              newsPortalLabel(
+                                _ringIdAt(pageIndex) ??
+                                    portalMainIdOfItem(pageItem),
+                              ),
+                              style: GoogleFonts.nunito(
+                                color: const Color(0xFF15573E),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            pageItem.title.trim().isEmpty
+                                ? 'Duyuru'
+                                : pageItem.title.trim(),
+                            style: GoogleFonts.nunito(
+                              fontSize: 22,
+                              height: 1.2,
+                              fontWeight: FontWeight.w800,
+                              color: const Color(0xFF15573E),
+                            ),
+                          ),
+                          if (hasBody) ...[
+                            const SizedBox(height: 10),
+                            Text(
+                              body,
+                              style: GoogleFonts.nunito(
+                                fontSize: 15,
+                                height: 1.45,
+                                fontWeight: FontWeight.w600,
+                                color: MetoColors.mutedFg,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      ),
                     ),
                   ),
                   if (pageItem.hasSource)
@@ -1966,23 +2299,22 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                       child: SizedBox(
                         width: double.infinity,
-                        child: FilledButton.icon(
-                          onPressed: () => _openSource(context),
+                        child: FilledButton(
+                          onPressed: () => _openSourceOf(context, pageItem),
                           style: FilledButton.styleFrom(
-                            backgroundColor: MetoColors.primary,
+                            backgroundColor: const Color(0xFF15573E),
                             foregroundColor: Colors.white,
-                            padding:
-                                const EdgeInsets.symmetric(vertical: 14),
+                            minimumSize: const Size(48, 48),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
                             ),
                           ),
-                          icon: const Icon(Icons.open_in_new, size: 18),
-                          label: L10nText(
-                            'Haberin Kaynağına Git / Detaylı Bilgi',
+                          child: L10nText(
+                            'Haberin Devamı',
                             style: GoogleFonts.nunito(
                               fontWeight: FontWeight.w800,
-                              fontSize: 13,
+                              fontSize: 15,
                             ),
                           ),
                         ),
@@ -1994,146 +2326,6 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
     );
   }
 
-  Widget _fullscreenImageStack(
-    String imageUrl, {
-    String description = '',
-  }) {
-    final caption = description.trim();
-    final imageStack = Stack(
-      fit: StackFit.expand,
-      children: [
-        GestureDetector(
-          onVerticalDragUpdate: _onVerticalDragUpdate,
-          onVerticalDragEnd: _onVerticalDragEnd,
-          child: _DuyuruImage(source: imageUrl, fit: BoxFit.contain),
-        ),
-        Positioned(
-          top: 8,
-          left: 10,
-          right: 10,
-          child: _progressRow(
-            track: Colors.white24,
-            fill: Colors.white,
-          ),
-        ),
-        Positioned(
-          top: 22,
-          right: 10,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (_canSendBildirim) ...[
-                _bildirimButton(),
-                const SizedBox(width: 8),
-              ],
-              if (isAdmin && onEdit != null && item.id > 0) ...[
-                Material(
-                  color: const Color(0xCC1A6B4A),
-                  shape: const CircleBorder(),
-                  child: IconButton(
-                    tooltip: 'Düzenle',
-                    onPressed: onEdit,
-                    icon: const Icon(
-                      Icons.edit_outlined,
-                      color: Colors.white,
-                      size: 22,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-              ],
-              if (isAdmin && onDelete != null) ...[
-                Material(
-                  color: const Color(0xCCDC2626),
-                  shape: const CircleBorder(),
-                  child: IconButton(
-                    tooltip: S.auto('Sil'),
-                    onPressed: onDelete,
-                    icon: const Icon(
-                      Icons.delete_outline,
-                      color: Colors.white,
-                      size: 22,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-              ],
-              Material(
-                color: Colors.black54,
-                shape: const CircleBorder(),
-                child: IconButton(
-                  tooltip: S.auto('Kapat'),
-                  onPressed: onClose,
-                  icon: const Icon(
-                    Icons.close,
-                    color: Colors.white,
-                    size: 22,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Positioned(
-          left: 12,
-          bottom: 10,
-          child: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 10,
-              vertical: 4,
-            ),
-            decoration: BoxDecoration(
-              color: Colors.black45,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: L10nText(
-              'Aşağı kaydırarak kapat',
-              style: GoogleFonts.nunito(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-
-    if (caption.isEmpty) return imageStack;
-
-    final maxCaptionH = MediaQuery.sizeOf(context).height * 0.28;
-    return Column(
-      children: [
-        Expanded(child: imageStack),
-        ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: maxCaptionH),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: MetoColors.background,
-              border: Border(
-                top: BorderSide(color: MetoColors.border),
-              ),
-            ),
-            child: SizedBox(
-              width: double.infinity,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                child: Text(
-                  caption,
-                  style: GoogleFonts.nunito(
-                    fontSize: 15,
-                    height: 1.45,
-                    fontWeight: FontWeight.w600,
-                    color: MetoColors.mutedFg,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 enum _DuyuruKind { haber, popup, instagram }
