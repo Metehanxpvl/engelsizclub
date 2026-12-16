@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../firebase_options.dart';
 import '../user_cloud_store.dart';
+import 'push_open_router.dart';
 
 /// Arka planda (isolate) gelen FCM mesajları.
 @pragma('vm:entry-point')
@@ -45,31 +46,49 @@ class PushNotificationService {
       FlutterLocalNotificationsPlugin();
 
   bool _initialized = false;
+  bool _initialConsumed = false;
   String? fcmToken;
-  RemoteMessage? _pendingOpen;
+  Map<String, String>? _pendingOpenData;
 
-  final StreamController<RemoteMessage> _opens =
-      StreamController<RemoteMessage>.broadcast();
-  Stream<RemoteMessage> get onNotificationOpened => _opens.stream;
+  final StreamController<Map<String, String>> _opens =
+      StreamController<Map<String, String>>.broadcast();
 
   Map<String, String> _stringData(RemoteMessage message) =>
-      message.data.map((k, v) => MapEntry(k, '$v'));
+      PushOpenRouter.normalize(message.data);
 
-  /// Shell dinlemeden önce gelen tap (soğuk açılış).
+  /// Shell dinlemeden önce gelen tap (yerel / background open).
   Map<String, String>? takePendingOpenData() {
-    final m = _pendingOpen;
-    _pendingOpen = null;
-    if (m == null) return null;
-    return _stringData(m);
+    final m = _pendingOpenData;
+    _pendingOpenData = null;
+    if (m == null || m.isEmpty) return null;
+    return m;
   }
 
-  Stream<Map<String, String>> get onOpenedData =>
-      _opens.stream.map(_stringData);
+  /// onMessageOpenedApp + yerel tap + (consume sonrası) soğuk açılış.
+  Stream<Map<String, String>> get onOpenedData => _opens.stream;
+
+  void _emitOpenData(Map<String, String> data) {
+    if (data.isEmpty) return;
+    debugPrint('FCM açıldı: data=$data');
+    if (_opens.hasListener) {
+      _opens.add(data);
+    } else {
+      _pendingOpenData = data;
+    }
+  }
 
   void _emitOpen(RemoteMessage message) {
-    debugPrint('FCM açıldı: data=${message.data}');
-    _pendingOpen = message;
-    _opens.add(message);
+    _emitOpenData(_stringData(message));
+  }
+
+  /// Yerel bildirim payload JSON → aynı merkezi open.
+  void _emitOpenFromLocalPayload(String? payload) {
+    if (payload == null || payload.isEmpty) return;
+    try {
+      final decoded = jsonDecode(payload);
+      if (decoded is! Map) return;
+      _emitOpenData(PushOpenRouter.normalize(decoded));
+    } catch (_) {}
   }
 
   Future<void> init() async {
@@ -114,21 +133,51 @@ class PushNotificationService {
 
     try {
       FirebaseMessaging.onMessage.listen(_onForegroundMessage);
+      // Background → foreground tap
       FirebaseMessaging.onMessageOpenedApp.listen(_handleOpen);
     } catch (e) {
       debugPrint('FCM message listen: $e');
     }
+
+    // getInitialMessage: Navigator hazır olduktan sonra shell çağırır
+    // (consumeInitialMessage). Erken çağrı iOS'ta null dönebilir.
+  }
+
+  /// Terminated tap: FCM getInitialMessage + yerel launch payload.
+  /// Shell, Navigator hazır olduktan sonra (post-frame) bir kez çağırır.
+  Future<Map<String, String>?> consumeInitialMessage() async {
+    if (kIsWeb || !_initialized || _initialConsumed) return null;
+    _initialConsumed = true;
 
     try {
       final initial = await _messaging
           .getInitialMessage()
           .timeout(const Duration(seconds: 3));
       if (initial != null) {
-        _handleOpen(initial);
+        final data = _stringData(initial);
+        if (data.isNotEmpty) return data;
       }
     } catch (e) {
       debugPrint('FCM initial message: $e');
     }
+
+    try {
+      final details = await _local.getNotificationAppLaunchDetails();
+      if (details?.didNotificationLaunchApp == true) {
+        final payload = details!.notificationResponse?.payload;
+        if (payload != null && payload.isNotEmpty) {
+          final decoded = jsonDecode(payload);
+          if (decoded is Map) {
+            final data = PushOpenRouter.normalize(decoded);
+            if (data.isNotEmpty) return data;
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('FCM local launch details: $e');
+    }
+
+    return null;
   }
 
   /// Giriş sonrası / token yenilenince Supabase’e kaydet (kişisel push).
@@ -192,14 +241,7 @@ class PushNotificationService {
             iOS: iosInit,
           ),
           onDidReceiveNotificationResponse: (response) {
-            final payload = response.payload;
-            if (payload == null || payload.isEmpty) return;
-            try {
-              final map = jsonDecode(payload) as Map<String, dynamic>;
-              _emitOpen(
-                RemoteMessage(data: map.map((k, v) => MapEntry(k, '$v'))),
-              );
-            } catch (_) {}
+            _emitOpenFromLocalPayload(response.payload);
           },
         );
         ok = true;
