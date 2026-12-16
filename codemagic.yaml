@@ -10,6 +10,11 @@
 #
 # Android: google-services.json is in the repository (no firebase_credentials group).
 # iOS: Dart Firebase options are in firebase_options.dart.
+#
+# Shorebird (OTA):
+# - Put SHOREBIRD_TOKEN in Codemagic group "env_group" (secure).
+# - Manual: ios-shorebird-release (first store binary with Shorebird)
+# - Manual: shorebird-ota-patch (Dart-only OTA after a Shorebird release)
 
 workflows:
   android-play:
@@ -270,3 +275,235 @@ workflows:
         auth: integration
         submit_to_testflight: true
         submit_to_app_store: true
+
+  # Shorebird iOS release (manual). Keeps the same ASC/signing as ios-testflight;
+  # builds with `shorebird release ios` instead of `flutter build ipa`.
+  ios-shorebird-release:
+    name: iOS Shorebird Release
+    max_build_duration: 90
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: engelsizclub
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      groups:
+        - env_group
+      vars:
+        APP_STORE_CONNECT_ALTOOL_ADDITIONAL_ARGUMENTS: "--use-old-altool --apple-id 6799422264"
+      ios_signing:
+        provisioning_profiles:
+          - engelsiz_club
+        certificates:
+          - "EngelsizClub Apple Distribution"
+    scripts:
+      - name: Install Shorebird
+        script: |
+          #!/usr/bin/env sh
+          set -e
+          curl -fsSL https://shorebird.dev/install.sh | bash
+          echo PATH="$HOME/.shorebird/bin:$PATH" >> $CM_ENV
+      - name: Get Flutter packages
+        script: |
+          flutter pub get
+      - name: Install CocoaPods dependencies
+        script: |
+          #!/usr/bin/env sh
+          set -e
+          cd ios
+          pod install
+      - name: Set up code signing settings on Xcode project
+        script: |
+          #!/usr/bin/env sh
+          set -e
+          PROFILE_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
+          if [ -d "$PROFILE_DIR" ]; then
+            echo "==== Provisioning profiles on build machine (before cleanup) ===="
+            for f in "$PROFILE_DIR"/*.mobileprovision; do
+              [ -f "$f" ] || continue
+              NAME=$(security cms -D -i "$f" 2>/dev/null | plutil -extract Name raw - 2>/dev/null || echo "<unknown>")
+              APS=$(security cms -D -i "$f" 2>/dev/null | grep -A1 aps-environment | tail -n 1 | tr -d '[:space:]<>/' || true)
+              echo "  ${NAME}  aps-environment=${APS:-missing}"
+              case "$NAME" in
+                EngelsizClub_AppStore|EngelsizClub_AppStore.)
+                  echo "  -> removing stale profile"
+                  rm -f "$f"
+                  ;;
+              esac
+            done
+          fi
+          xcode-project use-profiles
+          echo "==== Release signing settings after use-profiles ===="
+          SETTINGS="$(xcodebuild -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -showBuildSettings 2>/dev/null || true)"
+          echo "$SETTINGS" | grep -E 'CODE_SIGN_STYLE|CODE_SIGN_IDENTITY|DEVELOPMENT_TEAM|PROVISIONING_PROFILE|PRODUCT_BUNDLE_IDENTIFIER' || true
+          TEAM="$(echo "$SETTINGS" | awk -F' = ' '/^[[:space:]]*DEVELOPMENT_TEAM / {print $2; exit}')"
+          PROF="$(echo "$SETTINGS" | awk -F' = ' '/PROVISIONING_PROFILE_SPECIFIER/ { if ($2 != "") { print $2; exit } }')"
+          echo "DEVELOPMENT_TEAM=${TEAM:-<empty>}"
+          echo "PROVISIONING_PROFILE_SPECIFIER=${PROF:-<empty>}"
+          case "$PROF" in
+            EngelsizClub_AppStore|EngelsizClub_AppStore.)
+              echo "ERROR: Eski provisioning profile hâlâ seçili: '${PROF}'"
+              echo "Codemagic → Settings → Code signing identities → engelsiz_club profilini sil,"
+              echo "Fetch profiles → current App Store profile → reference: engelsiz_club"
+              echo "Apple Developer → Profiles → EngelsizClub_AppStore / EngelsizClub_AppStore. sil"
+              exit 1
+              ;;
+            "")
+              echo "ERROR: use-profiles did not apply DEVELOPMENT_TEAM / PROVISIONING_PROFILE_SPECIFIER."
+              echo "Apple App ID Push Notifications açık olmalı; engelsiz_club profili aps-environment içermeli."
+              exit 1
+              ;;
+            *)
+              echo "OK: using Codemagic-selected profile '${PROF}'"
+              ;;
+          esac
+          if [ -z "${TEAM}" ] || [ -z "${PROF}" ]; then
+            echo "ERROR: use-profiles did not apply DEVELOPMENT_TEAM / PROVISIONING_PROFILE_SPECIFIER."
+            exit 1
+          fi
+      - name: Shorebird release iOS
+        script: |
+          #!/usr/bin/env sh
+          set -e
+          VERSION_LINE=$(grep '^version:' pubspec.yaml | head -n 1 | awk '{print $2}')
+          BUILD_NAME=$(echo "$VERSION_LINE" | cut -d+ -f1)
+          BUILD_NUMBER=$(echo "$VERSION_LINE" | cut -d+ -f2)
+          echo "==== pubspec version: $VERSION_LINE (name=$BUILD_NAME number=$BUILD_NUMBER) ===="
+          if [ -z "$BUILD_NUMBER" ] || [ "$BUILD_NUMBER" -le 61 ]; then
+            echo "ERROR: iOS build number must be > 61."
+            exit 1
+          fi
+          if [ -z "${SHOREBIRD_TOKEN:-}" ]; then
+            echo "ERROR: SHOREBIRD_TOKEN missing. Codemagic → Team → Global variables → group env_group."
+            exit 1
+          fi
+          echo "==== Code signing identities in keychain ===="
+          security find-identity -v -p codesigning || true
+          echo "==== export_options.plist ===="
+          plutil -p /Users/builder/export_options.plist || true
+          # CI=true → non-interactive (Shorebird no longer has --no-confirm).
+          shorebird release ios \
+            --flutter-version=latest \
+            --build-name="$BUILD_NAME" \
+            --build-number="$BUILD_NUMBER" \
+            --export-options-plist=/Users/builder/export_options.plist
+          ls -la build/ios/ipa/
+          test -n "$(ls -A build/ios/ipa/*.ipa 2>/dev/null)"
+          IPA=$(ls build/ios/ipa/*.ipa | head -n 1)
+          echo "==== CFBundleVersion inside IPA ===="
+          unzip -p "$IPA" "Payload/Runner.app/Info.plist" | plutil -p - | grep -E 'CFBundleVersion|CFBundleShortVersionString' || true
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      email:
+        recipients:
+          - sakir.caykara@gmail.com
+        notify:
+          success: true
+          failure: true
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+
+  # Shorebird OTA patch (manual). Dart-only changes after a Shorebird release.
+  # Pass release_version when starting the build (e.g. 1.1.37+201213), or leave
+  # empty to use --release-version=latest.
+  shorebird-ota-patch:
+    name: Shorebird OTA Patch
+    max_build_duration: 90
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: engelsizclub
+    inputs:
+      release_version:
+        description: "Shorebird release to patch (e.g. 1.1.37+201213). Empty = latest."
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      groups:
+        - env_group
+      vars:
+        APP_STORE_CONNECT_ALTOOL_ADDITIONAL_ARGUMENTS: "--use-old-altool --apple-id 6799422264"
+      ios_signing:
+        provisioning_profiles:
+          - engelsiz_club
+        certificates:
+          - "EngelsizClub Apple Distribution"
+    scripts:
+      - name: Install Shorebird
+        script: |
+          #!/usr/bin/env sh
+          set -e
+          curl -fsSL https://shorebird.dev/install.sh | bash
+          echo PATH="$HOME/.shorebird/bin:$PATH" >> $CM_ENV
+      - name: Get Flutter packages
+        script: |
+          flutter pub get
+      - name: Install CocoaPods dependencies
+        script: |
+          #!/usr/bin/env sh
+          set -e
+          cd ios
+          pod install
+      - name: Set up code signing settings on Xcode project
+        script: |
+          #!/usr/bin/env sh
+          set -e
+          PROFILE_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
+          if [ -d "$PROFILE_DIR" ]; then
+            for f in "$PROFILE_DIR"/*.mobileprovision; do
+              [ -f "$f" ] || continue
+              NAME=$(security cms -D -i "$f" 2>/dev/null | plutil -extract Name raw - 2>/dev/null || echo "<unknown>")
+              case "$NAME" in
+                EngelsizClub_AppStore|EngelsizClub_AppStore.)
+                  rm -f "$f"
+                  ;;
+              esac
+            done
+          fi
+          xcode-project use-profiles
+          SETTINGS="$(xcodebuild -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -showBuildSettings 2>/dev/null || true)"
+          PROF="$(echo "$SETTINGS" | awk -F' = ' '/PROVISIONING_PROFILE_SPECIFIER/ { if ($2 != "") { print $2; exit } }')"
+          case "$PROF" in
+            EngelsizClub_AppStore|EngelsizClub_AppStore.|"" )
+              echo "ERROR: provisioning profile not applied correctly: '${PROF}'"
+              exit 1
+              ;;
+          esac
+      - name: Shorebird patch iOS + Android
+        script: |
+          #!/usr/bin/env sh
+          set -e
+          if [ -z "${SHOREBIRD_TOKEN:-}" ]; then
+            echo "ERROR: SHOREBIRD_TOKEN missing. Codemagic → Team → Global variables → group env_group."
+            exit 1
+          fi
+          RELEASE_VERSION="${{ inputs.release_version }}"
+          if [ -z "$RELEASE_VERSION" ]; then
+            RELEASE_VERSION="latest"
+          fi
+          echo "==== Patching Shorebird release: $RELEASE_VERSION ===="
+          # CI=true → non-interactive (no --no-confirm in current Shorebird CLI).
+          shorebird patch ios \
+            --release-version="$RELEASE_VERSION" \
+            --track=stable \
+            --export-options-plist=/Users/builder/export_options.plist
+          shorebird patch android \
+            --release-version="$RELEASE_VERSION" \
+            --track=stable
+    publishing:
+      email:
+        recipients:
+          - sakir.caykara@gmail.com
+        notify:
+          success: true
+          failure: true
