@@ -86,3 +86,4 @@ flutter:
     - assets/engelsiz_kariyer/
     - src/imports/119686.png
     - scripts/avm_sources.json
+    - shorebird.yaml
