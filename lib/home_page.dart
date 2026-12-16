@@ -23,6 +23,7 @@ import 'widgets/duyurular_section.dart';
 import 'widgets/gezi_kampanya_home_section.dart';
 import 'widgets/hastaliklar_section.dart';
 import 'widgets/hizli_erisim_home_section.dart';
+import 'widgets/market_ticker_bar.dart';
 import 'widgets/tani_video_seridi.dart';
 import 'widgets/home_social_footer.dart';
 import 'widgets/store_download_prompt.dart';
@@ -311,6 +312,7 @@ class _HomePageState extends State<HomePage> {
         primary: false,
         padding: EdgeInsets.zero,
         children: [
+          const MarketTickerBar(),
           DuyurularSection(
             key: ValueKey('manset_${widget.userEmail}'),
             userEmail: widget.userEmail,
