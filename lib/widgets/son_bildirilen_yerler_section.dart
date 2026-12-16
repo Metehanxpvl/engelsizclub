@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../harita_foto_store.dart';
 import '../harita_yer_store.dart';
 import '../l10n/l10n_text.dart';
 import '../meto_theme.dart';
+import 'fullscreen_photo_viewer.dart';
 
 /// Harita kategori chip'lerinin altında, merkez listesinin üstünde.
 class SonBildirilenYerlerSection extends StatefulWidget {
@@ -140,9 +142,27 @@ class _SonBildirilenRow extends StatelessWidget {
   static const _green = Color(0xFF1A6B4A);
   static const _grey = Color(0xFF9CA3AF);
 
+  void _openPhoto(BuildContext context, String url) {
+    openFullscreenPhotoViewer(
+      context,
+      image: Image.network(
+        url,
+        fit: BoxFit.contain,
+        webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+        errorBuilder: (_, __, ___) => const Center(
+          child: Icon(Icons.broken_image_outlined, color: Colors.white70, size: 48),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final present = item.accessTags.toSet();
+    final photos = <String>[
+      for (final u in item.photoUrls)
+        resolveHaritaPhotoDisplayUrl(u),
+    ].where((u) => u.isNotEmpty).toList();
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -200,6 +220,45 @@ class _SonBildirilenRow extends StatelessWidget {
                 ),
             ],
           ),
+          if (photos.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 64,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: photos.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (ctx, i) {
+                  final url = photos[i];
+                  return Semantics(
+                    button: true,
+                    label: 'Bildirim fotoğrafı ${i + 1}',
+                    child: InkWell(
+                      onTap: () => _openPhoto(context, url),
+                      borderRadius: BorderRadius.circular(10),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.network(
+                          url,
+                          width: 84,
+                          height: 64,
+                          fit: BoxFit.cover,
+                          webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+                          errorBuilder: (_, __, ___) => Container(
+                            width: 84,
+                            height: 64,
+                            color: MetoColors.muted,
+                            alignment: Alignment.center,
+                            child: const Icon(Icons.broken_image_outlined, size: 20),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
         ],
       ),
     );

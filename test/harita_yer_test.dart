@@ -86,6 +86,44 @@ void main() {
     );
   });
 
+  test('relative foto key normalizes into note and merges under place key', () {
+    haritaIndexedNotePhotos.clear();
+    final note = haritaEncodeErisimNote(
+      const ['Rampa'],
+      '',
+      photoUrls: const ['map-photos/2026/03/x.jpg'],
+    );
+    final urls = haritaParseFotoUrls(note);
+    expect(urls, hasLength(1));
+    expect(urls.first.startsWith('https://'), isTrue);
+    expect(urls.first.contains('map-photos/2026/03/x.jpg'), isTrue);
+    indexHaritaNotePhotosAtCoords(
+      name: 'Panora',
+      lat: 39.9,
+      lng: 32.8,
+      photoUrls: urls,
+    );
+    indexHaritaNotePhotosAtCoords(
+      name: 'Panora',
+      lat: 39.9,
+      lng: 32.8,
+      photoUrls: const [
+        'https://pub-41d8be38e909416fbb3804b3a3e88569.r2.dev/map-photos/y.jpg',
+      ],
+    );
+    final key = haritaYerSourceKey(name: 'Panora', lat: 39.9, lng: 32.8);
+    expect(haritaIndexedNotePhotos[key], hasLength(2));
+    expect(
+      HaritaSonBildirilenYer(
+        id: 1,
+        name: 'Panora',
+        city: 'Ankara',
+        note: note,
+      ).photoUrls,
+      urls,
+    );
+  });
+
   test('reporter is recognized as owner of their pin', () {
     haritaUyeYerByCenterId.clear();
     final item = HaritaYerBildirim(
