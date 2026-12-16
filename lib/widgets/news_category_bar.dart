@@ -486,8 +486,7 @@ class NewsCategoryBar extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, constraints) {
             const leftPad = 8.0;
-            // Wider slots so long labels (e.g. Haklar & Mevzuat) stay readable.
-            const minSlot = 82.0;
+            const minSlot = 74.0;
             final raw = constraints.maxWidth;
             final track = raw.isFinite ? math.max(minSlot, raw - leftPad) : minSlot;
             final count = _items.length;
