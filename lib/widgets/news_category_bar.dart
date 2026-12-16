@@ -482,11 +482,12 @@ class NewsCategoryBar extends StatelessWidget {
     return ColoredBox(
       color: _mint,
       child: SizedBox(
-        height: 108,
+        height: 98,
         child: LayoutBuilder(
           builder: (context, constraints) {
             const leftPad = 8.0;
-            const minSlot = 74.0;
+            // Wider slots so long labels (e.g. Haklar & Mevzuat) stay readable.
+            const minSlot = 82.0;
             final raw = constraints.maxWidth;
             final track = raw.isFinite ? math.max(minSlot, raw - leftPad) : minSlot;
             final count = _items.length;
@@ -496,7 +497,7 @@ class NewsCategoryBar extends StatelessWidget {
                 : track / (full - 0.5);
             return ListView.builder(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(leftPad, 2, 0, 2),
+              padding: const EdgeInsets.fromLTRB(leftPad, 2, 0, 0),
               itemExtent: itemExtent,
               itemCount: count,
               itemBuilder: (context, i) {
@@ -577,7 +578,7 @@ class _StoryRingCat extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           child: SizedBox(
             width: slotWidth,
-            height: 104,
+            height: 94,
             child: Column(
               children: [
                 SizedBox(
@@ -624,19 +625,22 @@ class _StoryRingCat extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 SizedBox(
-                  height: 28,
+                  height: 16,
+                  width: slotWidth,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 2),
-                    child: ClipRect(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
                       child: L10nText(
                         item.label,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.visible,
                         textAlign: TextAlign.center,
                         style: GoogleFonts.nunito(
                           color: _green,
                           fontSize: 12,
-                          height: 1.15,
+                          height: 1.1,
                           fontWeight: FontWeight.w800,
                         ),
                       ),

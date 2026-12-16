@@ -1621,6 +1621,7 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
   late int _index;
   int _holdCount = 0;
   double _dragY = 0;
+  bool _photoZoomOpen = false;
 
   DuyuruItem get item => widget.items[_index];
   bool get isAdmin => widget.isAdmin;
@@ -1731,7 +1732,7 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
     widget.onSeen(item);
     _progress.stop();
     _progress.value = 0;
-    if (_autoAdvanceOn && _holdCount == 0) {
+    if (_autoAdvanceOn && _holdCount == 0 && !_photoZoomOpen) {
       _progress.duration = Duration(seconds: _storyAutoSeconds);
       _progress.forward();
     }
@@ -1802,6 +1803,25 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
 
   void _resumeHold() {
     if (_holdCount > 0) _holdCount--;
+    if (_photoZoomOpen) return;
+    if (_autoAdvanceOn &&
+        _holdCount == 0 &&
+        mounted &&
+        _progress.value < 1) {
+      _progress.forward();
+    }
+  }
+
+  void _openPhotoZoom() {
+    final src = item.imageUrl.trim();
+    if (src.isEmpty || _photoZoomOpen) return;
+    _progress.stop();
+    setState(() => _photoZoomOpen = true);
+  }
+
+  void _closePhotoZoom() {
+    if (!_photoZoomOpen) return;
+    setState(() => _photoZoomOpen = false);
     if (_autoAdvanceOn &&
         _holdCount == 0 &&
         mounted &&
@@ -1827,10 +1847,13 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
 
   void _onRingTapUp(TapUpDetails details) {
     final width = MediaQuery.sizeOf(context).width;
-    if (details.globalPosition.dx <= width * 0.30) {
+    final x = details.globalPosition.dx;
+    if (x <= width * 0.25) {
       _goPrev();
-    } else {
+    } else if (x >= width * 0.75) {
       _goNext();
+    } else {
+      _openPhotoZoom();
     }
   }
 
@@ -2090,40 +2113,88 @@ class _DuyuruFullscreenState extends State<_DuyuruFullscreen>
     );
   }
 
+  Widget _photoZoomOverlay() {
+    final topPad = MediaQuery.paddingOf(context).top;
+    return Positioned.fill(
+      child: Material(
+        color: Colors.black,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _closePhotoZoom,
+              child: InteractiveViewer(
+                minScale: 1,
+                maxScale: 4,
+                child: Center(
+                  child: _DuyuruImage(
+                    key: ValueKey('photo-zoom-${item.id}'),
+                    source: item.imageUrl,
+                    fit: BoxFit.contain,
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: topPad + 8,
+              right: 8,
+              child: Material(
+                color: Colors.black54,
+                shape: const CircleBorder(),
+                child: IconButton(
+                  tooltip: S.auto('Kapat'),
+                  onPressed: _closePhotoZoom,
+                  icon: const Icon(Icons.close, color: Colors.white, size: 22),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final dragOpacity = (1 - (_dragY / 320)).clamp(0.35, 1.0);
 
     return Material(
       color: Colors.transparent,
-      child: Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerDown: (_) => _pauseHold(),
-        onPointerUp: (_) => _resumeHold(),
-        onPointerCancel: (_) => _resumeHold(),
-        child: SafeArea(
-          child: Opacity(
-            opacity: dragOpacity,
-            child: Transform.translate(
-              offset: Offset(0, _dragY),
-              child: GestureDetector(
-                onVerticalDragUpdate: _onVerticalDragUpdate,
-                onVerticalDragEnd: _onVerticalDragEnd,
-                behavior: HitTestBehavior.deferToChild,
-                child: PageView.builder(
-                  controller: _pageController,
-                  onPageChanged: _onPageChanged,
-                  itemCount: widget.items.length,
-                  itemBuilder: (context, i) {
-                    return Center(
-                      child: _storyCard(context, widget.items[i], i),
-                    );
-                  },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (_) => _pauseHold(),
+            onPointerUp: (_) => _resumeHold(),
+            onPointerCancel: (_) => _resumeHold(),
+            child: SafeArea(
+              child: Opacity(
+                opacity: dragOpacity,
+                child: Transform.translate(
+                  offset: Offset(0, _dragY),
+                  child: GestureDetector(
+                    onVerticalDragUpdate: _onVerticalDragUpdate,
+                    onVerticalDragEnd: _onVerticalDragEnd,
+                    behavior: HitTestBehavior.deferToChild,
+                    child: PageView.builder(
+                      controller: _pageController,
+                      onPageChanged: _onPageChanged,
+                      itemCount: widget.items.length,
+                      itemBuilder: (context, i) {
+                        return Center(
+                          child: _storyCard(context, widget.items[i], i),
+                        );
+                      },
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
-        ),
+          if (_photoZoomOpen) _photoZoomOverlay(),
+        ],
       ),
     );
   }
