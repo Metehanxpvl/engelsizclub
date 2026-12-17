@@ -2069,7 +2069,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         await PushNotificationService.instance.consumeInitialMessage();
     final data =
         (pending != null && pending.isNotEmpty) ? pending : initial;
-    if (!mounted || data == null || data.isEmpty) return;
+    if (data == null || data.isEmpty) return;
+    if (!mounted) {
+      PushNotificationService.instance.restorePendingOpenData(data);
+      return;
+    }
     _openPushData(data);
   }
 
