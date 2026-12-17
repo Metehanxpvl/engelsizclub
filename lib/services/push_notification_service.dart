@@ -47,6 +47,9 @@ class PushNotificationService {
 
   bool _initialized = false;
   bool _initialConsumed = false;
+
+  /// init() bitince tamamlanır; soğuk açılışta shell bunu bekler.
+  final Completer<void> _ready = Completer<void>();
   String? fcmToken;
   Map<String, String>? _pendingOpenData;
 
@@ -82,13 +85,22 @@ class PushNotificationService {
   }
 
   /// Yerel bildirim payload JSON → aynı merkezi open.
-  void _emitOpenFromLocalPayload(String? payload) {
-    if (payload == null || payload.isEmpty) return;
+  /// Push payload'ı değilse (ör. Aile Koçu `med|...`) false döner.
+  bool handleLocalPayload(String? payload) {
+    if (payload == null || payload.isEmpty) return false;
     try {
       final decoded = jsonDecode(payload);
-      if (decoded is! Map) return;
+      if (decoded is! Map) return false;
       _emitOpenData(PushOpenRouter.normalize(decoded));
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Shell kapanırken açılamayan tap'i sonraki shell'e bırakır.
+  void restorePendingOpenData(Map<String, String> data) {
+    if (data.isNotEmpty) _pendingOpenData = data;
   }
 
   Future<void> init() async {
@@ -141,12 +153,20 @@ class PushNotificationService {
 
     // getInitialMessage: Navigator hazır olduktan sonra shell çağırır
     // (consumeInitialMessage). Erken çağrı iOS'ta null dönebilir.
+    if (!_ready.isCompleted) _ready.complete();
   }
 
   /// Terminated tap: FCM getInitialMessage + yerel launch payload.
   /// Shell, Navigator hazır olduktan sonra (post-frame) bir kez çağırır.
   Future<Map<String, String>?> consumeInitialMessage() async {
-    if (kIsWeb || !_initialized || _initialConsumed) return null;
+    if (kIsWeb || _initialConsumed) return null;
+    // Shell, Firebase/FCM init'ten önce hazır olabilir; tap kaybolmasın.
+    try {
+      await _ready.future.timeout(const Duration(seconds: 30));
+    } catch (_) {
+      return null;
+    }
+    if (_initialConsumed) return null;
     _initialConsumed = true;
 
     try {
@@ -241,7 +261,7 @@ class PushNotificationService {
             iOS: iosInit,
           ),
           onDidReceiveNotificationResponse: (response) {
-            _emitOpenFromLocalPayload(response.payload);
+            handleLocalPayload(response.payload);
           },
         );
         ok = true;

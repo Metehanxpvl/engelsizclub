@@ -3,6 +3,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../services/push_notification_service.dart';
+
 /// Aile Koçu — tamamen yerel bildirimler (FCM yok).
 /// Sessiz saatler: 22:00–08:00 (o aralıkta planlananlar 08:00'e kaydırılır).
 class AileKocuNotificationService {
@@ -55,6 +57,10 @@ class AileKocuNotificationService {
             iOS: ios,
           ),
           onDidReceiveNotificationResponse: (r) {
+            // Eklenti tek geri çağrı tutar: push tap'i merkezi yönlendirmeye ver.
+            if (PushNotificationService.instance.handleLocalPayload(r.payload)) {
+              return;
+            }
             final p = r.payload ?? r.actionId ?? '';
             if (p.isNotEmpty) onAction?.call(p);
           },
