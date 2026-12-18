@@ -1,9 +1,37 @@
 {
   "source": "engelsiz-club-global-news",
-  "fetchedAt": "2026-12-17T02:00:00Z",
+  "fetchedAt": "2026-12-18T01:00:09Z",
   "ok": true,
   "count": 180,
   "items": [
+    {
+      "id": "0fcebbe95b708e23a8b046ae",
+      "title": "Medicaid Kapsamında Yeni Değişiklikler Geliyor: Bilinmesi Gerekenler",
+      "title_original": "Medicaid Changes Are Coming. Here’s What To Know",
+      "summary": "Yeni yılla birlikte Medicaid sağlık güvencesi sisteminde kapsamlı değişiklikler hayata geçecek. Bu durum, engelli bireylerin sağlık kapsamını kaybetmesi ve eyaletlerin ev ile toplum temelli bakım hizmetlerine daha sıkı kısıtlamalar getirmesi yönündeki endişeleri artırıyor.",
+      "summary_original": "The new year will bring sweeping changes to Medicaid, fueling concerns that people with disabilities could lose coverage and that states may impose tighter limits on home and community-based services. The post Medicaid Changes Are Coming. Here&#8217;s What To Know appeared first on Disability Scoop .",
+      "category": "haklar",
+      "source_name": "Disability Scoop",
+      "source_url": "https://www.disabilityscoop.com/2026/12/17/medicaid-changes-are-coming-heres-what-to-know/32313/",
+      "image_url": "",
+      "published_at": "2026-12-17T02:01:48Z",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
+      "id": "cc2b04bbfc553a5e69243212",
+      "title": "Pekin 2022 Kış Paralimpik Oyunları: Spor ve Sınıflandırma Rehberi",
+      "title_original": "Beijing 2022 Winter Paralympics: Sports and Classes Guide",
+      "summary": "Pekin 2022 Kış Paralimpik Oyunları'ndaki altı spor dalını, oturaklı kızakları, rehberleri, spor sınıflandırmalarını, faktör sistemini ve uyarlamalı kayağın nasıl deneneceğini açıklayan bir rehber.",
+      "summary_original": "A guide to the Beijing 2022 Winter Paralympics explaining the six sports, sit-skis, guides, sport classes and the factor system, and how to try adaptive skiing",
+      "category": "spor",
+      "source_name": "Disabled World",
+      "source_url": "https://www.disabled-world.com/sports/paralympics/2022/sports-and-classes.php",
+      "image_url": "https://www.disabled-world.com/pics/1/beijing-2022.jpg",
+      "published_at": "2026-12-16T19:00:00Z",
+      "status": "pending_review",
+      "lang": "tr"
+    },
     {
       "id": "5fa84f15a020a1c77b68c1ae",
       "title": "Engelli Öğrencilerin Okul Sonrası Destek Alma Hakları Her Zaman Karşılanmıyor",
@@ -71,6 +99,20 @@
       "source_url": "https://www.disabilityscoop.com/2026/12/15/welcome-to-the-club-mom-helps-families-navigate-down-syndrome-diagnosis/32306/",
       "image_url": "",
       "published_at": "2026-12-15T02:01:56Z",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
+      "id": "3a9ffe3b225205c1b4deda1a",
+      "title": "SSI Ödemeleri Yakında Artacak",
+      "title_original": "SSI Payments To Rise Soon",
+      "summary": "Ek Güvenlik Geliri (SSI) alan engelli bireylerin yardımları şimdiye kadarki en yüksek seviyeye çıkmak üzere.",
+      "summary_original": "People with disabilities receiving Supplemental Security Income are about to see their benefits grow to the highest level ever. The post SSI Payments To Rise Soon appeared first on Disability Scoop .",
+      "category": "haklar",
+      "source_name": "Disability Scoop",
+      "source_url": "https://www.disabilityscoop.com/2026/12/14/ssi-payments-to-rise-soon/32305/",
+      "image_url": "",
+      "published_at": "2026-12-14T02:01:54Z",
       "status": "pending_review",
       "lang": "tr"
     },
@@ -2479,48 +2521,6 @@
       "source_url": "https://www.sciencedaily.com/releases/2026/08/260801042814.htm",
       "image_url": "",
       "published_at": "2026-08-02T13:23:34Z",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "774f9b2eab48fde699f4a5a3",
-      "title": "Osteopeni milyonlarca insanın kemiklerini sessizce zayıflatıyor",
-      "title_original": "Osteopenia is silently weakening bones in millions of people",
-      "summary": "Osteopeni, kemiklerin yoğunluğunu kaybederek daha kırılgan hale gelmesine neden olan yaygın ancak genellikle göz ardı edilen bir durumdur. Sessizce ilerlediği için birçok kişi bu duruma sahip olduğunu ancak bir kırık veya kemik taraması sonrasında öğrenmektedir. Yaşlanma, menopoz, yetersiz beslenme ve hareketsizlik kemik kaybına katkıda bulunabilir. Egzersiz, yeterli kalsiyum ve D vitamini alımı ile sağlıklı alışkanlıklar bu kaybı yavaşlatabilir veya kısmen tersine çevirebilir.",
-      "summary_original": "Osteopenia is a common but often overlooked condition that causes bones to become less dense and more fragile. Because it develops silently, many people only discover they have it after a fracture or bone scan. Aging, menopause, poor diet, and inactivity can all contribute to bone loss. Fortunately, exercise, adequate calcium and vitamin D, and other healthy habits can slow or even partially reverse the decline.",
-      "category": "tedavi",
-      "source_name": "ScienceDaily Genetics",
-      "source_url": "https://www.sciencedaily.com/releases/2026/06/260624025511.htm",
-      "image_url": "",
-      "published_at": "2026-06-25T04:25:26Z",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "47c9147aba813c311449ad1e",
-      "title": "Bilim insanları sperm üretimini durduran geri dönüşümlü erkek doğum kontrol yöntemi keşfetti",
-      "title_original": "Scientists discover reversible male birth control that stops sperm production",
-      "summary": "Cornell Üniversitesi'nden bilim insanları, sperm üretimini durduran güvenli, geri dönüşümlü ve hormonsuz bir erkek doğum kontrol yöntemi geliştirdi. Fareler üzerinde yapılan araştırmada, JQ1 adlı bir bileşik kullanılarak kalıcı bir hasara yol açmadan mayoz bölünme geçici olarak durduruldu. Tedavi sonrasında sperm üretimi ve doğurganlık eski haline döndü.",
-      "summary_original": "Scientists at Cornell University may be closing in on the long-sought “holy grail” of male contraception: a safe, reversible, nonhormonal method that completely halts sperm production. In a breakthrough mouse study, researchers used a compound called JQ1 to temporarily shut down meiosis—the critical process that produces sperm—without causing lasting harm. After treatment stopped, sperm production bounced back, fertility returned, and the animals produced healthy offspring.",
-      "category": "tedavi",
-      "source_name": "ScienceDaily Genetics",
-      "source_url": "https://www.sciencedaily.com/releases/2026/04/260407193844.htm",
-      "image_url": "",
-      "published_at": "2026-04-08T00:52:22Z",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "83ef977f7b3fb67d40b932c1",
-      "title": "Erkeklerde doğum kontrolünün önünü açabilecek çığır açıcı keşif",
-      "title_original": "This breakthrough could finally unlock male birth control",
-      "summary": "Michigan State University'deki bilim insanları, spermin yumurtaya doğru yapacağı son ve hızlı hareket için gereken moleküler anahtarı keşfetti. Ekip, spermin glikozu yakıt olarak nasıl kullandığını inceleyerek hareketsiz hücrelerin enerji patlaması yaratarak nasıl hızlandığını ortaya koydu. Aldolaz adlı bir enzim, şekerin döllenme için gereken enerjiye dönüşmesine yardımcı olurken, diğer enzimler yakıt akışını yönlendiriyor.",
-      "summary_original": "Scientists at Michigan State University have uncovered the molecular “switch” that powers sperm for their final, high-speed dash toward an egg. By tracking how sperm use glucose as fuel, the team discovered how dormant cells suddenly flip into overdrive, burning energy in a carefully controlled, multi-step process. A key enzyme, aldolase, helps convert sugar into the burst of power needed for fertilization, while other enzymes act like traffic controllers directing the flow of fuel.",
-      "category": "tedavi",
-      "source_name": "ScienceDaily Genetics",
-      "source_url": "https://www.sciencedaily.com/releases/2026/02/260213223918.htm",
-      "image_url": "",
-      "published_at": "2026-02-14T15:47:27Z",
       "status": "pending_review",
       "lang": "tr"
     }
