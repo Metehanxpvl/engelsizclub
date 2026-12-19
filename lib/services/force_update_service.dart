@@ -9,6 +9,10 @@ import 'package:url_launcher/url_launcher.dart';
 /// pubspec `+build` ile aynı tutulur (PackageInfo boş dönerse yedek).
 const kAppBuildNumber = 201210;
 
+/// Mağaza güncelleme uyarısı / otomatik mağaza yönlendirmesi kapalı.
+/// Tekrar açmak için true yapılır.
+const kStoreUpdatePromptEnabled = false;
+
 /// Otomatik güncelleme — ilk kareden sonra, asla boot kilidi yok.
 ///
 /// Android: Play’de daha yeni sürüm varsa Google Play uygulama sayfasına gider
@@ -79,6 +83,7 @@ class ForceUpdateService extends ChangeNotifier {
       !kIsWeb && (androidUpdateAvailable || iosUpdateAvailable);
 
   Future<void> check() async {
+    if (!kStoreUpdatePromptEnabled) return;
     if (kIsWeb) {
       var changed = false;
       if (iosUpdateAvailable) {
@@ -110,6 +115,7 @@ class ForceUpdateService extends ChangeNotifier {
 
   /// Arka plandan dönüş: iOS’ta yayındaki yeni sürüm varsa App Store’u tekrar aç.
   Future<void> onResumed() async {
+    if (!kStoreUpdatePromptEnabled) return;
     if (kIsWeb) return;
     try {
       if (defaultTargetPlatform == TargetPlatform.android) {
