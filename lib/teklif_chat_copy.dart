@@ -9,6 +9,7 @@ String teklifChatBody(String listingTitle) {
 bool isAutoOfferChatBody(String body) {
   final t = body.toLowerCase();
   return t.contains('teklif verdim') ||
+      t.contains('ilanınızla ilgileniyorum') ||
       t.contains('görüşmek istiyorum') ||
       t.contains('gorusmek istiyorum');
 }

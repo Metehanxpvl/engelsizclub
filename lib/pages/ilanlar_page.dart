@@ -4121,7 +4121,7 @@ class IlanlarPageState extends State<IlanlarPage> {
     if (!_canOfferOn(kind, ilanId: ilanId)) {
       return kind == 'ikinciel' ? 'Giriş gerekli' : 'Rol gerekli';
     }
-    if (kind == 'ikinciel') return 'İletişim';
+    if (kind == 'ikinciel') return 'Mesaj Gönder';
     return 'Teklif Ver';
   }
 
@@ -4134,7 +4134,7 @@ class IlanlarPageState extends State<IlanlarPage> {
       }
       return 'Teklif için Destek Veren rolü';
     }
-    if (kind == 'ikinciel') return 'Ücretsiz İletişim';
+    if (kind == 'ikinciel') return 'Mesaj Gönder';
     return '1 Puan Harca — Teklif Ver';
   }
 
@@ -4766,7 +4766,7 @@ class IlanlarPageState extends State<IlanlarPage> {
                 ),
             actionLabel: _teklifVerildiMi(ilan.id)
                 ? 'Teklif Verildi'
-                : 'İletişim',
+                : 'Mesaj Gönder',
             alreadyOffered: _teklifVerildiMi(ilan.id),
             profileLabel: 'Detay',
           ),

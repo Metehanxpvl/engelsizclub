@@ -162,8 +162,11 @@ Future<bool> notifyIlanSahibiTeklif({
   }
   final forIlan =
       listingTitle.isEmpty ? 'ilanınız' : '$listingTitle ilanınız';
-  final chatBody =
-      'Merhaba, $forIlan için teklif verdim. Görüşmek isterim.';
+  final chatBody = kind == 'ikinciel'
+      ? (listingTitle.isEmpty
+          ? 'Merhaba, ilanınızla ilgileniyorum. Detaylı bilgi alabilir miyim?'
+          : 'Merhaba, “$listingTitle” ilanınızla ilgileniyorum. Detaylı bilgi alabilir miyim?')
+      : 'Merhaba, $forIlan için teklif verdim. Görüşmek isterim.';
 
   try {
     await client.auth.refreshSession();
