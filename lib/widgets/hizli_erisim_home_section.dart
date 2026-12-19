@@ -4,7 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../l10n/l10n_text.dart';
 import '../meto_theme.dart';
 
-/// Ana: arama ile duyurular arası — Tarama / Destek / Hak / Engelsiz Haritalar.
+/// Ana: arama ile duyurular arası — Fark Ücreti / Destek / Hak / Haritalar + Tanıdan Sonra / Kartlar / Vitamin & Mineral / Ürün Tarama.
 class HizliErisimHomeSection extends StatelessWidget {
   const HizliErisimHomeSection({
     super.key,
@@ -14,6 +14,8 @@ class HizliErisimHomeSection extends StatelessWidget {
     this.onOpenHarita,
     this.onOpenYolHaritasi,
     this.onOpenKartlar,
+    this.onOpenBesinKarnesi,
+    this.onOpenFarkUcreti,
   });
 
   final VoidCallback? onOpenTarama;
@@ -26,6 +28,9 @@ class HizliErisimHomeSection extends StatelessWidget {
 
   /// Verilirse "Tanıdan Sonra" kartının yanında "İletişim Kartları" gösterilir.
   final VoidCallback? onOpenKartlar;
+
+  final VoidCallback? onOpenBesinKarnesi;
+  final VoidCallback? onOpenFarkUcreti;
 
   @override
   Widget build(BuildContext context) {
@@ -47,9 +52,9 @@ class HizliErisimHomeSection extends StatelessWidget {
             children: [
               Expanded(
                 child: _HizliTile(
-                  label: 'Ürün Tarama',
-                  icon: Icons.qr_code_2,
-                  onTap: onOpenTarama,
+                  label: 'Fark Ücreti',
+                  icon: Icons.receipt_long,
+                  onTap: onOpenFarkUcreti,
                 ),
               ),
               const SizedBox(width: 10),
@@ -78,106 +83,43 @@ class HizliErisimHomeSection extends StatelessWidget {
               ),
             ],
           ),
-          if (onOpenYolHaritasi != null || onOpenKartlar != null) ...[
-            const SizedBox(height: 10),
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (onOpenYolHaritasi != null)
-                    Expanded(
-                      child: _GenisTile(
-                        title: 'Tanıdan Sonra',
-                        subtitle: 'Tanı aldık, şimdi ne yapmalı?',
-                        icon: Icons.account_tree,
-                        onTap: onOpenYolHaritasi,
-                      ),
-                    ),
-                  if (onOpenYolHaritasi != null && onOpenKartlar != null)
-                    const SizedBox(width: 10),
-                  if (onOpenKartlar != null)
-                    Expanded(
-                      child: _GenisTile(
-                        title: 'İletişim Kartları',
-                        subtitle: 'Görsel destek kartları',
-                        icon: Icons.grid_view_rounded,
-                        onTap: onOpenKartlar,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _GenisTile extends StatelessWidget {
-  const _GenisTile({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    this.onTap,
-  });
-
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: MetoColors.card,
-      borderRadius: BorderRadius.circular(16),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: MetoColors.primary,
-              width: 2.5,
-            ),
-          ),
-          child: Row(
+          const SizedBox(height: 10),
+          Row(
             children: [
-              Icon(icon, size: 26, color: MetoColors.primary),
-              const SizedBox(width: 8),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    L10nText(
-                      title,
-                      style: GoogleFonts.nunito(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: MetoColors.foreground,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    L10nText(
-                      subtitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.nunito(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: MetoColors.mutedFg,
-                      ),
-                    ),
-                  ],
+                child: _HizliTile(
+                  label: 'Tanıdan Sonra',
+                  icon: Icons.account_tree,
+                  onTap: onOpenYolHaritasi,
                 ),
               ),
-              Icon(Icons.chevron_right, size: 20, color: MetoColors.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _HizliTile(
+                  label: 'İletişim Kartları',
+                  icon: Icons.grid_view_rounded,
+                  onTap: onOpenKartlar,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _HizliTile(
+                  label: 'Vitamin & Mineral',
+                  icon: Icons.restaurant,
+                  onTap: onOpenBesinKarnesi,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _HizliTile(
+                  label: 'Ürün Tarama',
+                  icon: Icons.qr_code_2,
+                  onTap: onOpenTarama,
+                ),
+              ),
             ],
           ),
-        ),
+        ],
       ),
     );
   }

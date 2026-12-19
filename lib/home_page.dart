@@ -50,6 +50,8 @@ class HomePage extends StatefulWidget {
     this.onOpenHaklar,
     this.onOpenHarita,
     this.onOpenKartlar,
+    this.onOpenBesinKarnesi,
+    this.onOpenFarkUcreti,
   });
 
   final String userEmail;
@@ -60,6 +62,8 @@ class HomePage extends StatefulWidget {
   final VoidCallback? onOpenHaklar;
   final VoidCallback? onOpenHarita;
   final VoidCallback? onOpenKartlar;
+  final VoidCallback? onOpenBesinKarnesi;
+  final VoidCallback? onOpenFarkUcreti;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -339,6 +343,8 @@ class _HomePageState extends State<HomePage> {
             onOpenHarita: widget.onOpenHarita,
             onOpenYolHaritasi: () => YolHaritasiPage.open(context),
             onOpenKartlar: widget.onOpenKartlar,
+            onOpenBesinKarnesi: widget.onOpenBesinKarnesi,
+            onOpenFarkUcreti: widget.onOpenFarkUcreti,
           ),
 
           const DisclaimerBanner(),

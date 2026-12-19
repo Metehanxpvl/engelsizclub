@@ -3226,6 +3226,20 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             onOpenHaklar: () => _goToTab(MetoTab.haklar),
             onOpenHarita: () => _goToTab(MetoTab.merkezler),
             onOpenKartlar: () => _goToTab(MetoTab.kartlar),
+            onOpenBesinKarnesi: () {
+              unawaited(_openMoreMenuItem(defaultBesinKarnesiMenuItem));
+            },
+            onOpenFarkUcreti: () {
+              unawaited(
+                InAppWebPage.open(
+                  context,
+                  title: 'Fark Ücreti Sorgula',
+                  url: '$kEngelsizClubOrigin/fark-ucreti.html',
+                  isGuest: _isGuest,
+                  onRequireLogin: () => _requireLogin(),
+                ),
+              );
+            },
           ),
         ),
         _KeepAliveTab(
