@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1a6b4a" />
+  <meta name="description" content="Engelsiz Club Fark Ücreti Sorgula: Hastane benden ilave ücret (fark) alabilir mi? SUT 1.9.2 ve 1.9.3'e göre sorgulayın, dilekçenizi hazırlayın." />
+  <title>Fark Ücreti Sorgula — Engelsiz Club</title>
+  <style>
+    :root {
+      --fg: #0f2f24; --muted: #5a7168; --bg: #f4faf7; --card: #ffffff;
+      --accent: #1a6b4a; --accent-soft: #e7f4ee; --line: #d7e6de;
+      --warn: #8a4b12; --warn-bg: #fff6eb; --danger: #8c1d18; --danger-bg: #fdecea;
+      --ok: #0f5132; --ok-bg: #e8f6ee; --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--fg); line-height: 1.5; }
+    main { max-width: 640px; margin: 0 auto; padding: 18px 16px 40px; }
+    h1 { font-size: 1.45rem; margin: 0 0 4px; color: var(--accent); }
+    .lead { margin: 0 0 16px; color: var(--muted); font-size: .95rem; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
+    .step-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .num { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 800; display: grid; place-items: center; font-size: .9rem; }
+    .step-head h2 { margin: 0; font-size: 1.08rem; }
+    .opts { display: grid; gap: 8px; }
+    .opts.two { grid-template-columns: 1fr 1fr; }
+    .opt { display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--fg); font: inherit; font-weight: 700; font-size: .92rem; text-align: left; cursor: pointer; width: 100%; }
+    .opt .ico { font-size: 1.35rem; line-height: 1; }
+    .opt small { display: block; font-weight: 400; color: var(--muted); font-size: .78rem; }
+    .opt[aria-pressed="true"] { border: 2px solid var(--accent); background: var(--accent-soft); }
+    .hidden { display: none !important; }
+    .result { border-radius: var(--radius); padding: 16px; margin-bottom: 14px; border: 2px solid; }
+    .result.ok { background: var(--ok-bg); border-color: #9fd3b6; color: var(--ok); }
+    .result.warn { background: var(--warn-bg); border-color: #f0c999; color: var(--warn); }
+    .result.no { background: var(--danger-bg); border-color: #f0b2ad; color: var(--danger); }
+    .result h2 { margin: 0 0 6px; font-size: 1.25rem; }
+    .result p { margin: 6px 0; color: var(--fg); }
+    .ref { font-size: .82rem; color: var(--muted); margin-top: 8px; }
+    ol.steps { margin: 6px 0 0; padding-left: 20px; }
+    ol.steps li { margin: 6px 0; }
+    label.f { display: block; font-weight: 700; font-size: .88rem; margin: 10px 0 4px; }
+    input, textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--fg); }
+    textarea { min-height: 260px; font-size: .88rem; }
+    .btns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .btn { flex: 1; min-height: 46px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font: inherit; font-weight: 800; cursor: pointer; padding: 0 14px; }
+    .btn.ghost { background: var(--accent-soft); color: var(--accent); }
+    .note { background: var(--accent-soft); border-radius: 12px; padding: 10px 14px; font-size: .88rem; margin: 10px 0 0; }
+    .warnbox { background: var(--warn-bg); color: var(--warn); border-radius: 12px; padding: 10px 14px; font-size: .88rem; margin: 10px 0 0; }
+    footer { font-size: .8rem; color: var(--muted); margin-top: 18px; }
+    details summary { cursor: pointer; font-weight: 700; color: var(--accent); min-height: 32px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Fark Ücreti Sorgula</h1>
+  <p class="lead">Hastane sizden ilave ücret (fark ücreti) isteyebilir mi? Birkaç soruyu yanıtlayın, SGK mevzuatına göre cevabı ve ne yapmanız gerektiğini görün.</p>
+
+  <!-- 1. Hastane -->
+  <section class="card" id="s1">
+    <div class="step-head"><div class="num">1</div><h2>Hangi hastanedesiniz?</h2></div>
+    <div class="opts" data-q="hastane">
+      <button class="opt" data-v="devlet"><span class="ico">🏛️</span><span>Devlet hastanesi<small>Sağlık Bakanlığı hastanesi, şehir hastanesi</small></span></button>
+      <button class="opt" data-v="universite"><span class="ico">🎓</span><span>Devlet üniversitesi hastanesi</span></button>
+      <button class="opt" data-v="ozel"><span class="ico">🏥</span><span>SGK ile anlaşmalı özel hastane<small>Vakıf üniversitesi hastaneleri de bu gruptadır</small></span></button>
+      <button class="opt" data-v="sozlesmesiz"><span class="ico">🚫</span><span>SGK ile anlaşması olmayan özel hastane</span></button>
+    </div>
+  </section>
+
+  <!-- 2. Hizmet -->
+  <section class="card hidden" id="s2">
+    <div class="step-head"><div class="num">2</div><h2>Hangi hizmeti aldınız / alacaksınız?</h2></div>
+    <div class="opts" data-q="hizmet" id="hizmetler"></div>
+  </section>
+
+  <!-- 3. Yaş (yalnız gerekirse) -->
+  <section class="card hidden" id="s3">
+    <div class="step-head"><div class="num">3</div><h2>Hasta 18 yaşından küçük mü?</h2></div>
+    <div class="opts two" data-q="yas">
+      <button class="opt" data-v="kucuk"><span class="ico">🧒</span><span>Evet, 18 yaş altı</span></button>
+      <button class="opt" data-v="buyuk"><span class="ico">🧑</span><span>Hayır, 18 yaş ve üstü</span></button>
+    </div>
+  </section>
+
+  <!-- 4. Özel grup -->
+  <section class="card hidden" id="s4">
+    <div class="step-head"><div class="num" id="s4n">3</div><h2>Hasta bu gruplardan birinde mi?</h2></div>
+    <div class="opts" data-q="grup">
+      <button class="opt" data-v="yok"><span class="ico">➖</span><span>Hiçbiri</span></button>
+      <button class="opt" data-v="1005"><span class="ico">🎖️</span><span>Muharip gazi (şeref aylığı alan)<small>İstiklal Savaşı, Kore ve Kıbrıs gazileri · 1005 sayılı Kanun · ya da bakmakla yükümlü olduğu kişi</small></span></button>
+      <button class="opt" data-v="2330"><span class="ico">📄</span><span>Görevde şehit ya da malul olan kamu görevlisinin aylığını alan<small>Asker, polis, korucu vb. · 2330 sayılı Kanun · ya da bakmakla yükümlü olduğu kişi</small></span></button>
+      <button class="opt" data-v="3713"><span class="ico">🇹🇷</span><span>Harp malulü ya da terör nedeniyle aylık alan<small>Savaşta ya da terörle mücadelede malul olanlar, şehit yakınları · 3713 sayılı Kanun · ya da bakmakla yükümlü olduğu kişi</small></span></button>
+      <button class="opt" data-v="3713y"><span class="ico">🩹</span><span>Terör olayında yaralanan<small>Tedavisi bitene ya da maluliyeti kesinleşene kadar · 3713 sayılı Kanun md. 21</small></span></button>
+    </div>
+  </section>
+
+  <!-- 5. Ödeme -->
+  <section class="card hidden" id="s5">
+    <div class="step-head"><div class="num" id="s5n">4</div><h2>Ücret ödediniz mi?</h2></div>
+    <div class="opts two" data-q="odeme">
+      <button class="opt" data-v="evet"><span class="ico">💸</span><span>Evet, ödedim</span></button>
+      <button class="opt" data-v="hayir"><span class="ico">✋</span><span>Hayır, istiyorlar</span></button>
+    </div>
+  </section>
+
+  <div id="sonuc" class="hidden"></div>
+
+  <section class="card hidden" id="ne">
+    <div class="step-head"><div class="num">✓</div><h2>Ne yapmalısınız?</h2></div>
+    <div id="neIcerik"></div>
+  </section>
+
+  <section class="card hidden" id="dilekce">
+    <div class="step-head"><div class="num">✍️</div><h2>Dilekçenizi hazırlayın</h2></div>
+    <p class="note">Bilgileriniz hiçbir yere gönderilmez ve kaydedilmez; dilekçe metni yalnızca bu ekranda oluşturulur.</p>
+    <label class="f" for="d_il">Hangi ilin SGK İl Müdürlüğüne?</label><input id="d_il" placeholder="Ör. Ankara" />
+    <label class="f" for="d_ad">Adınız soyadınız</label><input id="d_ad" />
+    <label class="f" for="d_hasta">Hastanın adı soyadı (sizden farklıysa)</label><input id="d_hasta" />
+    <label class="f" for="d_hastane">Hastanenin adı</label><input id="d_hastane" />
+    <label class="f" for="d_tarih">Hizmet tarihi / tarihleri</label><input id="d_tarih" placeholder="Ör. 02.12.2026 – 10.12.2026" />
+    <label class="f" for="d_tutar">Ödenen ücret (TL)</label><input id="d_tutar" inputmode="decimal" />
+    <label class="f" for="d_iletisim">Adresiniz ve telefonunuz</label><input id="d_iletisim" />
+    <label class="f" for="d_metin">Dilekçe metni (düzenleyebilirsiniz)</label>
+    <textarea id="d_metin"></textarea>
+    <div class="btns">
+      <button class="btn" id="kopyala">📋 Kopyala</button>
+      <button class="btn ghost" id="paylas">📤 Paylaş</button>
+    </div>
+    <p class="warnbox">Dilekçeye fatura, ödeme dekontu ve varsa hastanenin verdiği "Hastaya Sunulmuş Olan Hizmetleri ve İlave Ücreti Gösterir Belge"nin (EK-1/B) fotokopisini ekleyin. T.C. kimlik numaranızı ve imzanızı dilekçeye elle ekleyebilirsiniz.</p>
+  </section>
+
+  <div class="btns"><button class="btn ghost hidden" id="bastan">↺ Baştan başla</button></div>
+
+  <footer>
+    <details>
+      <summary>Kaynaklar</summary>
+      <p>SGK Sağlık Uygulama Tebliği (SUT) md. 1.9.2 (ilave ücret alınmayacak kişiler) ve md. 1.9.3 (ilave ücret alınmayacak sağlık hizmetleri) · 5510 sayılı Sosyal Sigortalar ve Genel Sağlık Sigortası Kanunu md. 73 · SGK Sağlık Hizmeti Satın Alma Sözleşmesi md. 12.5–12.7. SUT EK-2/G listesindeki işlemlerden de ilave ücret alınamaz.</p>
+    </details>
+    <p>Bu sayfa bilgilendirme amaçlıdır, hukuki danışmanlık yerine geçmez. Mevzuat değişebilir; kesin bilgi için Alo 170 SGK hattını arayabilirsiniz. — Engelsiz Club</p>
+  </footer>
+</main>
+
+<script>
+(() => {
+  // ---- Kurallar (SUT 1.9.3). uni: üniversitede öğretim üyesi istisnası; uniYas: istisna yalnız bu yaş ve üstüne
+  const HIZMETLER = [
+    { k: "acil", ico: "🚑", ad: "Acil servis / acil durum", alt: "Hekimin acil hal kabul ettiği durumlar", madde: "SUT 1.9.3 (a)", acil: true },
+    { k: "yogunbakim", ico: "🛏️", ad: "Yoğun bakım", madde: "SUT 1.9.3 (b)" },
+    { k: "yanik", ico: "🔥", ad: "Yanık tedavisi", madde: "SUT 1.9.3 (c)" },
+    { k: "kanser", ico: "🎗️", ad: "Kanser tedavisi", alt: "Kemoterapi, radyoterapi, radyoizotop tedavisi", madde: "SUT 1.9.3 (ç)" },
+    { k: "yenidogan", ico: "👶", ad: "Yenidoğan bebeğe verilen hizmetler", alt: "Küvöz / yenidoğan yoğun bakım dahil", madde: "SUT 1.9.3 (d)" },
+    { k: "nakil", ico: "🫀", ad: "Organ, doku ya da kök hücre nakli", madde: "SUT 1.9.3 (e)" },
+    { k: "anomali", ico: "⭐", ad: "Doğumsal anomali ameliyatı", alt: "Doğuştan gelen durumlar için cerrahi", madde: "SUT 1.9.3 (f)" },
+    { k: "diyaliz", ico: "💧", ad: "Hemodiyaliz", madde: "SUT 1.9.3 (g)" },
+    { k: "kalp", ico: "❤️", ad: "Kalp-damar (kardiyovasküler) cerrahisi", alt: "SUT'taki istisnai sağlık hizmetleri hariç", madde: "SUT 1.9.3 (ğ)", uni: true },
+    { k: "implant", ico: "👂", ad: "İşitsel implant (ör. koklear implant)", alt: "SUT EK-2/B ve EK-2/C listesindeki işlemler", madde: "SUT 1.9.3 (h)", uni: true, uniYas: true },
+    { k: "diger", ico: "🩺", ad: "Bunların dışında bir hizmet", alt: "Muayene, tahlil, planlı ameliyat vb." }
+  ];
+  const GRUP_AD = {
+    "1005": "1005 sayılı Kanuna göre şeref aylığı alanlar ve bakmakla yükümlü oldukları kişiler",
+    "2330": "2330 sayılı Kanuna göre aylık alanlar ve bakmakla yükümlü oldukları kişiler",
+    "3713": "harp malullüğü aylığı ya da 3713 sayılı Kanun kapsamında aylık alanlar ve bakmakla yükümlü oldukları kişiler",
+    "3713y": "3713 sayılı Kanunun 21. maddesindeki olaylarda yaralananlar (tedavi sonuçlanıncaya ya da maluliyet kesinleşinceye kadar)"
+  };
+
+  const st = {};
+  const $ = (id) => document.getElementById(id);
+  const hz = $("hizmetler");
+  hz.innerHTML = HIZMETLER.map(h =>
+    `<button class="opt" data-v="${h.k}"><span class="ico">${h.ico}</span><span>${h.ad}${h.alt ? `<small>${h.alt}</small>` : ""}</span></button>`).join("");
+
+  const show = (id, on = true) => $(id).classList.toggle("hidden", !on);
+  const hizmet = () => HIZMETLER.find(h => h.k === st.hizmet);
+  const needYas = () => st.hastane === "universite" && hizmet() && hizmet().uniYas;
+
+  document.querySelectorAll(".opts").forEach(g => {
+    g.addEventListener("click", e => {
+      const b = e.target.closest(".opt"); if (!b) return;
+      const q = g.dataset.q;
+      g.querySelectorAll(".opt").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+      st[q] = b.dataset.v;
+      // sonraki adımları sıfırla
+      const order = ["hastane", "hizmet", "yas", "grup", "odeme"];
+      order.slice(order.indexOf(q) + 1).forEach(k => {
+        delete st[k];
+        document.querySelectorAll(`.opts[data-q="${k}"] .opt`).forEach(x => x.setAttribute("aria-pressed", "false"));
+      });
+      flow();
+    });
+  });
+
+  function flow() {
+    show("s2", !!st.hastane);
+    const yas = needYas();
+    show("s3", !!st.hizmet && yas);
+    $("s4n").textContent = yas ? "4" : "3";
+    $("s5n").textContent = yas ? "5" : "4";
+    const yasOk = !yas || !!st.yas;
+    show("s4", !!st.hizmet && yasOk);
+    show("s5", !!st.grup);
+    const done = !!st.odeme;
+    ["sonuc", "ne", "bastan"].forEach(id => show(id, done));
+    show("dilekce", done && st.odeme === "evet" && sonucHesapla().renk !== "no");
+    if (done) render();
+    const next = [...document.querySelectorAll("section.card:not(.hidden)")].pop();
+    if (next && next.id !== "s1") next.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  // ---- Karar
+  function sonucHesapla() {
+    const h = hizmet(), H = st.hastane;
+    if (st.grup && st.grup !== "yok") {
+      return { renk: "ok", baslik: "🟢 İlave ücret (fark) alınamaz",
+        metin: `SUT 1.9.2'ye göre ${GRUP_AD[st.grup]} ilave ücret alınmayacak kişiler arasındadır.`,
+        madde: "SUT 1.9.2",
+        ek: "Kendi isteğinizle özel oda talep ederseniz oda (otelcilik) farkı ayrı bir konudur; emin olmak için Alo 170'i arayabilirsiniz." };
+    }
+    if (h.acil) {
+      return { renk: "ok", baslik: "🟢 Acil hal için ücret istenemez",
+        metin: "Hekimin acil hal olarak kabul ettiği durumlarda acil serviste verilen sağlık hizmetleri için ilave ücret alınamaz. Bu kural hastanenin SGK ile anlaşması olsun ya da olmasın geçerlidir. Acil servisten kabul edilip doğrudan yapılan acil girişimler ve 24 saat içinde acil gözlem ünitesinde verilen hizmetler de buna dahildir.",
+        madde: "SUT 1.9.3 (a)",
+        ek: "Dikkat: Acil hal sayılmayan \"yeşil alan\" muayenesi bu kapsamın dışındadır. Acil hal sona erdikten sonra (ör. servise yatış, başka hastaneye sevk) verilen hizmetlerde, hizmetin türüne göre ücret istenebilir." + (H === "sozlesmesiz" ? " SGK ile anlaşması olmayan hastanelerde bedelin SGK'ca ödenmesi için acil halin belgelenmesi ve SGK tarafından kabul edilmesi gerekir." : "") };
+    }
+    if (h.k === "diger") {
+      if (H === "devlet") return { renk: "ok", baslik: "🟢 Devlet hastanesinde fark ücreti yok",
+        metin: "İlave ücret; SGK ile anlaşmalı özel hastanelerde, vakıf üniversitesi hastanelerinde ve üniversite hastanelerinde öğretim üyesi hizmetlerinde söz konusudur. Devlet hastanesinde fark ücreti istenmez.",
+        madde: "5510 s. Kanun md. 73", ek: "Muayene katılım payı gibi yasal katılım payları fark ücreti değildir; ayrı bir konudur." };
+      if (H === "universite") return { renk: "warn", baslik: "🟡 Duruma göre ücret istenebilir",
+        metin: "Devlet üniversitesi hastanelerinde, öğretim üyesinin mesai dışında verdiği hizmetler için ilave ücret alınabilir. Normal mesai içinde, öğretim üyesi farkı olmadan aldığınız hizmetlerde fark ücreti beklenmez.",
+        madde: "5510 s. Kanun md. 73", ek: "" };
+      if (H === "ozel") return { renk: "no", baslik: "🔴 Fark ücreti alınabilir — ama kuralları var",
+        metin: "SGK ile anlaşmalı özel hastaneler bu tür hizmetler için ilave ücret alabilir. Ancak bu ücret, SUT'taki işlem bedelinin en fazla 2 katı olabilir ve işlemden önce hastanın ya da yakınının yazılı onayı alınmalıdır. Onay alınmadan, işlem sonrasında fark ücreti istenemez.",
+        madde: "5510 s. Kanun md. 73 · SUT 1.9.1", ek: "Hastane ilave ücret oranlarını gösteren tabelayı görünür bir yere asmak ve sizi bilgilendirmek zorundadır. Taburcu olurken size verilen hizmetleri ve ilave ücreti gösteren belgeyi (EK-1/B) isteyin." };
+      return { renk: "no", baslik: "🔴 SGK kapsamı dışında",
+        metin: "SGK ile anlaşması olmayan özel hastanelerde, acil haller dışındaki hizmetler SGK tarafından karşılanmaz; hastane kendi fiyatını uygular.",
+        madde: "5510 s. Kanun md. 73", ek: "Acil bir durum yaşadıysanız 2. adımda \"Acil servis / acil durum\"u seçin." };
+    }
+    // SUT 1.9.3 listesindeki hizmetler
+    if (H === "sozlesmesiz") return { renk: "warn", baslik: "🟡 Nasıl başvurduğunuza bağlı",
+      metin: `${h.ad} SUT'ta fark ücreti alınmayacak hizmetler arasındadır; ama hastanenin SGK ile anlaşması yok.`,
+      madde: h.madde,
+      ek: "Acil durumla bu hastaneye geldiyseniz acil hal kapsamında ücret istenemez (acil halin belgelenmesi ve SGK'ca kabul edilmesi gerekir). Planlı olarak kendiniz başvurduysanız, anlaşmasız hastanedeki hizmet SGK tarafından karşılanmaz." };
+    if (H === "universite" && h.uni && (!h.uniYas || st.yas === "buyuk")) return { renk: "warn", baslik: "🟡 Öğretim üyesi tarafından yapılıyorsa ücret istenebilir",
+      metin: h.uniYas
+        ? "İşitsel implant işlemleri normalde fark ücretsizdir. Ancak devlet üniversitesi hastanelerinde, 18 yaşını doldurmuş hastalara öğretim üyesi tarafından yapılan işitsel implant işlemleri için ilave ücret alınabilir."
+        : "Kalp-damar cerrahisi normalde fark ücretsizdir. Ancak devlet üniversitesi hastanelerinde, öğretim üyesi tarafından yapılan kardiyovasküler cerrahi işlemler için ilave ücret alınabilir.",
+      madde: h.madde, ek: "Bu istisna vakıf üniversitesi hastanelerini kapsamaz." };
+    return { renk: "ok", baslik: "🟢 Fark ücreti alınamaz",
+      metin: `${h.ad}, SUT'ta ilave ücret alınmayacak sağlık hizmetleri arasında sayılır. ${H === "devlet" ? "Devlet hastanelerinde zaten fark ücreti istenmez." : "Hastane bu hizmet için sizden fark ücreti isteyemez."}`,
+      madde: h.madde,
+      ek: (h.k === "implant" && H === "universite") ? "18 yaş altındaki çocuklara yapılan işitsel implant işlemlerinde üniversite hastanelerinde de ilave ücret alınamaz." : "Kendi isteğinizle özel oda talep ederseniz oda (otelcilik) farkı ayrı bir konudur." };
+  }
+
+  function render() {
+    const s = sonucHesapla();
+    $("sonuc").innerHTML = `<div class="result ${s.renk}"><h2>${s.baslik}</h2><p>${s.metin}</p>${s.ek ? `<p>${s.ek}</p>` : ""}<div class="ref">Dayanak: ${s.madde}</div></div>`;
+    let ne = "";
+    if (s.renk === "no") {
+      ne = `<ol class="steps"><li>İşlemden önce fark ücretini yazılı olarak sorun ve imzaladığınız onay belgesinin bir kopyasını isteyin.</li><li>Taburcu olurken hizmetleri ve ücretleri gösteren belgeyi (EK-1/B) isteyin.</li><li>Alınan ücretin yasal sınırı aştığını düşünüyorsanız Alo 170'i arayın ya da SGK İl Müdürlüğüne başvurun.</li></ol>`;
+    } else if (st.odeme === "evet") {
+      ne = `<ol class="steps"><li>Hastaneden detaylı fatura ve işlem dökümü isteyin; ödeme dekontunu saklayın.</li><li>Bulunduğunuz ildeki <b>Sosyal Güvenlik İl Müdürlüğü</b> ya da <b>Sosyal Güvenlik Merkezi</b>'ne dilekçe verin (aşağıda hazır dilekçe var).</li><li>Ya da <b>Alo 170</b>'i arayın veya <b>CİMER</b>'e yazın.</li></ol>
+      <p class="note"><b>Hastaneyi ne bekliyor?</b> Alınmaması gereken bir ücret aldığı tespit edilen hastaneye, her hasta için alınan ücretin 5 katı ceza uygulanır. Hastane 10 iş günü içinde ücreti size tamamen iade edip SGK'ya yazılı bildirirse ceza 1 kata iner. Yani iade almak sizin hakkınız.</p>`;
+    } else {
+      ne = `<ol class="steps"><li>Ödeme yapmadan önce hastaneye bu hizmetin ${s.madde} kapsamında olduğunu söyleyin.</li><li>Israr edilirse Alo 170'i arayarak SGK'ya danışın.</li><li>Ödemek zorunda kaldıysanız fatura ve dekontu mutlaka alın; sonradan iade için başvurabilirsiniz.</li></ol>`;
+    }
+    $("neIcerik").innerHTML = ne;
+    dilekceYaz();
+  }
+
+  // ---- Dilekçe
+  const v = (id, yer) => ($(id).value || "").trim() || yer;
+  function dilekceYaz() {
+    const h = hizmet(); const s = sonucHesapla();
+    const hastaAd = ($("d_hasta").value || "").trim();
+    const bugun = new Date().toLocaleDateString("tr-TR");
+    $("d_metin").value =
+`${v("d_il", "………").toLocaleUpperCase("tr-TR")} SOSYAL GÜVENLİK İL MÜDÜRLÜĞÜNE
+
+Konu: Mevzuata aykırı alınan ilave ücretin iadesi talebi
+
+${hastaAd ? `Bakmakla yükümlü olduğum/yakınım ${hastaAd}, ` : ""}${v("d_tarih", "……… tarihinde/tarihleri arasında")} ${v("d_hastane", "……… Hastanesi")}'nde ${h.k === "diger" ? "sağlık hizmeti" : "“" + h.ad + "” kapsamında sağlık hizmeti"} almıştır. Bu hizmet için hastane tarafından benden ${v("d_tutar", "………")} TL ilave ücret tahsil edilmiştir.
+
+${st.grup && st.grup !== "yok" ? "Hasta, Sağlık Uygulama Tebliği'nin (SUT) 1.9.2 maddesi kapsamında ilave ücret alınmayacak kişiler arasındadır." : `Söz konusu hizmet, Sağlık Uygulama Tebliği'nin (SUT) ${s.madde.replace("SUT ", "")} maddesi uyarınca ilave ücret alınmayacak sağlık hizmetleri arasındadır.`} Bu nedenle alınan ücret mevzuata aykırıdır.
+
+Gerekli incelemenin yapılarak, mevzuata aykırı olarak tahsil edilen ilave ücretin tarafıma iadesinin sağlanması hususunda gereğini saygılarımla arz ederim. ${bugun}
+
+Ad Soyad: ${v("d_ad", "………")}
+T.C. Kimlik No: ………
+İmza: ………
+Adres ve Telefon: ${v("d_iletisim", "………")}
+
+Ekler:
+1- Fatura / ödeme dekontu fotokopisi
+2- Varsa hastaneden alınan hizmet ve ücret dökümü (EK-1/B)`;
+  }
+  ["d_il","d_ad","d_hasta","d_hastane","d_tarih","d_tutar","d_iletisim"].forEach(id => $(id).addEventListener("input", dilekceYaz));
+
+  $("kopyala").addEventListener("click", async () => {
+    const t = $("d_metin").value;
+    try { await navigator.clipboard.writeText(t); $("kopyala").textContent = "✅ Kopyalandı"; }
+    catch { $("d_metin").select(); document.execCommand("copy"); $("kopyala").textContent = "✅ Kopyalandı"; }
+    setTimeout(() => $("kopyala").textContent = "📋 Kopyala", 2000);
+  });
+  $("paylas").addEventListener("click", async () => {
+    const t = $("d_metin").value;
+    if (navigator.share) { try { await navigator.share({ title: "İlave ücret iade dilekçesi", text: t }); } catch {} }
+    else { $("kopyala").click(); }
+  });
+  $("bastan").addEventListener("click", () => {
+    Object.keys(st).forEach(k => delete st[k]);
+    document.querySelectorAll(".opt").forEach(x => x.setAttribute("aria-pressed", "false"));
+    flow(); window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+})();
+</script>
+</body>
+</html>
