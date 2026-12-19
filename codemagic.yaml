@@ -14,6 +14,7 @@
 # Shorebird (OTA):
 # - Put SHOREBIRD_TOKEN in Codemagic group "env_group" (secure).
 # - Manual: ios-shorebird-release (first store binary with Shorebird)
+# - Manual: android-shorebird-release (first Play AAB with Shorebird)
 # - Manual: shorebird-ota-patch (Dart-only OTA after a Shorebird release)
 
 workflows:
@@ -409,6 +410,68 @@ workflows:
       app_store_connect:
         auth: integration
         submit_to_testflight: true
+
+  # Shorebird Android release (manual). Same env_group / SHOREBIRD_TOKEN as iOS;
+  # builds AAB with `shorebird release android` instead of `flutter build appbundle`.
+  # Release signing: android/key.properties + upload keystore must exist on the
+  # builder (Codemagic android_signing or env-injected key.properties); otherwise
+  # Gradle falls back to debug signing and Play will reject the AAB.
+  android-shorebird-release:
+    name: Android Shorebird Release
+    max_build_duration: 90
+    instance_type: mac_mini_m2
+    environment:
+      flutter: stable
+      groups:
+        - env_group
+    scripts:
+      - name: Install Shorebird
+        script: |
+          #!/usr/bin/env sh
+          set -e
+          curl -fsSL https://shorebird.dev/install.sh | bash
+          echo PATH="$HOME/.shorebird/bin:$PATH" >> $CM_ENV
+      - name: Get Flutter packages
+        script: |
+          flutter pub get
+      - name: Shorebird release Android
+        script: |
+          #!/usr/bin/env sh
+          set -e
+          VERSION_LINE=$(grep '^version:' pubspec.yaml | head -n 1 | awk '{print $2}')
+          BUILD_NAME=$(echo "$VERSION_LINE" | cut -d+ -f1)
+          BUILD_NUMBER=$(echo "$VERSION_LINE" | cut -d+ -f2)
+          echo "==== pubspec version: $VERSION_LINE (name=$BUILD_NAME number=$BUILD_NUMBER) ===="
+          if [ -z "$BUILD_NAME" ] || [ -z "$BUILD_NUMBER" ]; then
+            echo "ERROR: could not parse version from pubspec.yaml"
+            exit 1
+          fi
+          if [ -z "${SHOREBIRD_TOKEN:-}" ]; then
+            echo "ERROR: SHOREBIRD_TOKEN missing. Codemagic → Team → Global variables → group env_group."
+            exit 1
+          fi
+          if [ ! -f android/key.properties ]; then
+            echo "WARNING: android/key.properties missing — release may be debug-signed."
+            echo "Codemagic → code signing: upload keystore + write key.properties before Play upload."
+          fi
+          # CI=true → non-interactive (Shorebird no longer has --no-confirm).
+          shorebird release android \
+            --flutter-version=latest \
+            --artifact=aab \
+            --build-name="$BUILD_NAME" \
+            --build-number="$BUILD_NUMBER"
+          ls -la build/app/outputs/bundle/release/ || true
+          test -n "$(ls -A build/app/outputs/bundle/release/*.aab 2>/dev/null)"
+    artifacts:
+      - build/app/outputs/**/*.aab
+      - build/app/outputs/**/*.apk
+    publishing:
+      email:
+        recipients:
+          - sakir.caykara@gmail.com
+        notify:
+          success: true
+          failure: true
 
   # Shorebird OTA patch (manual). Dart-only changes after a Shorebird release.
   # Pass release_version when starting the build (e.g. 1.1.37+201213), or leave
