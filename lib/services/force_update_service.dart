@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:in_app_update/in_app_update.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// pubspec `+build` ile aynı tutulur (PackageInfo boş dönerse yedek).
@@ -223,16 +224,22 @@ class ForceUpdateService extends ChangeNotifier {
   }
 
   Future<void> _checkAppStore({required bool openStoreNow}) async {
-    String remote = '';
-    try {
-      remote = await _lookupAppStoreVersion(country: 'tr');
-      if (remote.isEmpty) {
-        remote = await _lookupAppStoreVersion();
-      }
-    } catch (e) {
-      debugPrint('ForceUpdate App Store lookup skipped: $e');
-      return;
+    // Uzaktan anahtar: app_settings.ios_latest_version (ör. "1.1.38").
+    // Apple'ın lookup servisi yeni sürümü saatlerce geç gösterebildiği için
+    // admin bu anahtarı yazınca uygulama Apple'ı beklemeden yönlendirir.
+    // İkisinden hangisi daha yeniyse o kullanılır.
+    final results = await Future.wait<String>([
+      _lookupAppStoreVersionSafe(),
+      _loadSupabaseIosLatestVersion(),
+    ]);
+    final apple = results[0];
+    final supa = results[1];
+    var remote = apple;
+    if (supa.isNotEmpty &&
+        (remote.isEmpty || compareAppVersions(supa, remote) > 0)) {
+      remote = supa;
     }
+    if (remote.isEmpty) return;
     final hasNewer = appStoreHasNewerVersion(
       localVersion: localVersion,
       storeVersion: remote,
@@ -259,6 +266,35 @@ class ForceUpdateService extends ChangeNotifier {
     if (openStoreNow && !_iosStoreOpened) {
       _iosStoreOpened = true;
       await openStore();
+    }
+  }
+
+  Future<String> _lookupAppStoreVersionSafe() async {
+    try {
+      var v = await _lookupAppStoreVersion(country: 'tr');
+      if (v.isEmpty) v = await _lookupAppStoreVersion();
+      return v;
+    } catch (e) {
+      debugPrint('ForceUpdate App Store lookup skipped: $e');
+      return '';
+    }
+  }
+
+  Future<String> _loadSupabaseIosLatestVersion() async {
+    try {
+      final row = await Supabase.instance.client
+          .from('app_settings')
+          .select('value')
+          .eq('key', 'ios_latest_version')
+          .maybeSingle()
+          .timeout(const Duration(seconds: 6));
+      if (row == null) return '';
+      final value = row['value'];
+      if (value is Map) return (value['version'] ?? '').toString().trim();
+      return (value ?? '').toString().trim();
+    } catch (e) {
+      debugPrint('ForceUpdate Supabase ios_latest_version skipped: $e');
+      return '';
     }
   }
 
