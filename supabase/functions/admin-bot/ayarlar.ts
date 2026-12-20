@@ -16,6 +16,7 @@ export const MODULLER: { ad: string; etiket: string; bot: string }[] = [
   { ad: "story-bot", etiket: "📸 Story taslakları", bot: "story-bot" },
   { ad: "trend-bot", etiket: "📈 Trend avcısı", bot: "trend-bot" },
   { ad: "mevzuat-bot", etiket: "📜 Mevzuat bekçisi", bot: "mevzuat-bot" },
+  { ad: "dogruluk-bot", etiket: "🛡️ Doğruluk Kontrolü", bot: "dogruluk-bot" },
 ];
 
 async function ayarOku(): Promise<typeof AI_VARSAYILAN> {

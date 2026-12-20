@@ -248,7 +248,7 @@ export async function handleUpdate(up: Any) {
       await botCall("comment-bot", { action: "callback", cq });
       return;
     }
-    if (act === "icar" || act === "iimg" || act === "icpub" || act === "icdel") {
+    if (act === "icar" || act === "iimg" || act === "icpub" || act === "icpk" || act === "icdel") {
       await botCall("idea-bot", { action: "callback", cq });
       return;
     }
@@ -262,6 +262,10 @@ export async function handleUpdate(up: Any) {
     }
     if (act === "rl" || act === "oy") {
       await botCall("reels-bot", { action: "callback", cq });
+      return;
+    }
+    if (act === "tk") {
+      await botCall("takip-bot", { action: "callback", cq });
       return;
     }
     if (act === "hz") {
@@ -418,8 +422,14 @@ export async function handleUpdate(up: Any) {
   const wait = waitRow?.value as Any;
   if (wait?.kind) {
     await db().from("bot_state").delete().eq("key", "menu_wait");
+    // Doğruluk Kontrolü ekran görüntüsü de kabul eder.
+    if (wait.kind === "dogruluk" && msg.photo?.length && Date.now() - Number(wait.at) < 10 * 60_000) {
+      await botCall("dogruluk-bot", { action: "input", kind: "dogruluk", photo_file_id: msg.photo[msg.photo.length - 1].file_id, caption: String(msg.caption ?? "") });
+      return;
+    }
     if (text && !text.startsWith("/") && !MENU_LABELS.has(text) && Date.now() - Number(wait.at) < 10 * 60_000) {
-      const hedef = wait.kind === "reels" ? "reels-bot" : wait.kind === "bilimkonu" ? "radar-bot" : "menu-bot";
+      const hedef = wait.kind === "reels" ? "reels-bot" : wait.kind === "bilimkonu" ? "radar-bot" : wait.kind === "dogruluk" ? "dogruluk-bot"
+        : wait.kind === "basvuru" ? "takip-bot" : "menu-bot";
       await botCall(hedef, { action: "input", kind: wait.kind, text });
       return;
     }
