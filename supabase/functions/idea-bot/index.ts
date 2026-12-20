@@ -474,7 +474,11 @@ async function make(ideaId: number, fmt: string, prevRow: Any = null, note = "",
         ? `🔗 <a href="${esc(w.url).replace(/"/g, "&quot;")}">${esc(w.title || w.url).slice(0, 90)}</a> (${w.date ? w.date.split("-").reverse().join(".") : "tarihsiz, güncelliğine bak"})\n`
         : "✍️ Senin verdiğin metinden yazıldı, resmî kaynağını sen teyit et.\n").join("");
     if (urls.length > 1) {
-      await tg("sendMediaGroup", { chat_id: ADMIN_CHAT_ID, media: urls.map((u) => ({ type: "photo", media: u })) });
+      // Telegram bir albümde en fazla 10 fotoğraf kabul eder: 10'dan fazlası eşit parçalı albümlere bölünür (11 → 6 + 5).
+      const parca = Math.ceil(urls.length / 10), boy = Math.ceil(urls.length / parca);
+      for (let i = 0; i < urls.length; i += boy) {
+        await tg("sendMediaGroup", { chat_id: ADMIN_CHAT_ID, media: urls.slice(i, i + boy).map((u) => ({ type: "photo", media: u })) });
+      }
     } else await tg("sendPhoto", { chat_id: ADMIN_CHAT_ID, photo: urls[0] });
     await say(
       `🗂 <b>İçerik #${row.id}</b> — ${label} taslağı (fikir #${ideaId})${d.tur ? ` · ${TURLER[d.tur]?.ad ?? ""}` : ""}\n` +
