@@ -15,7 +15,7 @@ import { type Any, ack, ADMIN_CHAT_ID, ai, cagir, cocuk, db, esc, getState, gost
 import { addWeb, knowledge, nums } from "./bilgi.ts";
 import { isOfficial, readOfficial, type Web } from "./research.ts";
 import { type Kaynak, oku, spekCoz } from "./kaynak.ts";
-import { FLOW_STIL, flowTarzSor, flowUret } from "./flow.ts";
+import { dilEkle, FLOW_STIL, flowTarzSor, flowUret } from "./flow.ts";
 
 const STIL: Record<string, { ad: string; not: string }> = {
   gercek: { ad: "🎥 Kameraya konuşma", not: "Kişi kameraya sade, samimi konuşur; araya ekran görüntüsü ve yazı girer. Sahne tarifleri gerçek çekim için." },
@@ -70,7 +70,7 @@ ANLATIM: samimi, bilgilendirici, güvenilir. Abartılı, korkutucu, yanıltıcı
 BİÇİM:
 - "hook": ilk 3 saniyede söylenecek cümle.
 - "konusma": 30-45 saniyelik konuşma metninin tamamı (yaklaşık 75-110 sözcük), hook dahil.
-- "sahneler": 4-7 sahne; her birinde "zaman" (ör. "0-3 sn"), "goruntu" (sahnede ne görünür), "ekran_yazisi" (en fazla 7 sözcük), "seslendirme" (o sahnede söylenen kısım)${stil === "ela" ? `, "flow_prompt" (Google Flow için İngilizce, yazısız sahne tarifi; Ela'nın görünüşünü her sahnede aynı cümleyle tekrarla; konuşma varsa Türkçe repliği tırnak içinde ver), "devam" (bu sahne bir öncekinin devamıysa: önceki klipten hangi kareyi, son kare mi referans görsel mi, alıp nasıl kullanacağı; değilse "yeni sahne")` : ""}.
+- "sahneler": 4-7 sahne; her birinde "zaman" (ör. "0-3 sn"), "goruntu" (sahnede ne görünür), "ekran_yazisi" (en fazla 7 sözcük), "seslendirme" (o sahnede söylenen kısım)${stil === "ela" ? `, "flow_prompt" (Google Flow için İngilizce, yazısız sahne tarifi; Ela'nın görünüşünü her sahnede aynı cümleyle tekrarla; konuşma varsa Türkçe repliği tırnak içinde "Ela speaks in Turkish (Türkçe): \"...\"" biçiminde ver; repliği asla İngilizceye çevirme), "devam" (bu sahne bir öncekinin devamıysa: önceki klipten hangi kareyi, son kare mi referans görsel mi, alıp nasıl kullanacağı; değilse "yeni sahne")` : ""}.
 - "kapanis": takipçiyi harekete geçiren son cümle (kaydet, gönder, yorum yaz ya da uygulamaya yönlendir).
 - "aciklama": Instagram açıklaması, ilk satır hook, 3-5 kısa satır, kaydet ve gönder çağrısı. Rakam kuralı burada da geçerli.
 - "hashtag": 5-8 hashtag.
@@ -147,7 +147,7 @@ async function reelsGoster(id: number) {
     kb([[{ text: "🎬 Flow klip promptları", callback_data: `rl:fp:${id}` }], ...RL(id)]));
   if (q.payload.stil === "ela" && s.sahneler.some((x: Any) => x.flow_prompt)) {
     await send(`🎬 <b>Reels #${id} — Google Flow promptları</b>\n\n` + s.sahneler.map((x: Any, i: number) =>
-      `<b>Sahne ${i + 1}</b>\n<code>${esc(x.flow_prompt)}</code>\n🔗 ${esc(x.devam || "yeni sahne")}`).join("\n\n") +
+      `<b>Sahne ${i + 1}</b>\n<code>${esc(dilEkle(x.flow_prompt))}</code>\n🔗 ${esc(x.devam || "yeni sahne")}`).join("\n\n") +
       "\n\nEkran yazılarını Flow'a değil, kurguda ekle.");
   }
 }

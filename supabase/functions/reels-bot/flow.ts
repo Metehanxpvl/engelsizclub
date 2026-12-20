@@ -12,6 +12,15 @@
 import { type Any, ai, db, esc, kisa, send, kb } from "./ortak.ts";
 import { nums } from "./bilgi.ts";
 
+/** Omni'nin replikleri İngilizceye çevirmemesi için her promptun sonuna eklenen dil bloğu (iki dilde). */
+export const DIL_BLOK = `SPOKEN LANGUAGE: TURKISH ONLY. Every character speaks ONLY in Turkish (Türkçe) with natural native Turkish pronunciation and Turkish lip-sync. Say the quoted lines exactly as written in Turkish. Do NOT translate them and do NOT speak English. / KONUŞMA DİLİ: YALNIZCA TÜRKÇE. Tırnak içindeki replikleri aynen Türkçe söyle, İngilizceye çevirme.`;
+/** Konuşma içeren prompta dil bloğunu ekler (zaten varsa eklemez). Eski kayıtlı promptlar da gösterilirken düzelir. */
+export function dilEkle(prompt: string): string {
+  const p = String(prompt ?? "").trim();
+  if (!p || /TURKISH ONLY/.test(p) || !/["“”]/.test(p)) return p;
+  return `${p}\n\n${DIL_BLOK}`;
+}
+
 export const FLOW_STIL: Record<string, { ad: string; stil: string; karakter: string }> = {
   ela: {
     ad: "🧑‍🎨 Ela (Pixar tarzı 3D)",
@@ -66,7 +75,7 @@ ${t.karakter ? `ANA KARAKTER (her klipte AYNEN tekrarla): "${t.karakter}"` : "Ka
 KURALLAR:
 - Toplam süre senaryo kadar, en fazla 40 saniye. Çok karakterli klip en fazla 10 sn, tek karakterli en fazla 13 sn.
 - prompt İngilizce sahne tarifi: stil cümlesi + karakter tarifleri + mekân + hareket + kamera açısı ve hareketi + ışık.
-- Konuşma Türkçe ve tırnak içinde: Character says in Turkish: "...". Replikler senaryodaki seslendirme ve konuşma metninden AYNEN alınır; yeni bilgi, rakam, kurum adı ekleme.
+- Konuşma Türkçe ve tırnak içinde, şu biçimde: Ela speaks in Turkish (Türkçe): "...". Replikleri ASLA İngilizceye çevirme; replikler senaryodaki seslendirme ve konuşma metninden AYNEN alınır; yeni bilgi, rakam, kurum adı ekleme.
 - Replik klibin ilk saniyesinde başlasın; son sözcükten sonra klip bitsin (uzun sessizlik olmasın): prompta "Dialogue starts immediately; the clip ends right after the last word." ekle.
 - Flow yazı yazamaz: prompta yazı, altyazı, tabela, logo isteme; her prompta "No on-screen text, no subtitles, no captions." ekle.
 - Gerçek uygulama ekranı Flow'da üretilemez; uygulama ekranı gereken sahnede karakter telefona bakar, ekran görüntüsü kurguda eklenir (devam alanında belirt).
@@ -104,10 +113,10 @@ async function flowGoster(id: number, tarz: string, f: Any) {
   const toplam = f.klipler.reduce((a: number, k: Klip) => a + k.sure, 0);
   await send(`🎬 <b>Reels #${id} — Google Flow promptları</b>\n${t.ad} · ${f.klipler.length} klip · ~${toplam} sn\n\n` +
     `1️⃣ Önce karakter referans görselini üret, sonra her klipte <b>Ingredients</b>'a ekle (karakter tutarlılığı için):\n<code>${esc(f.karakter_referans || "—")}</code>\n\n` +
-    `Model: <b>Omni</b> (Türkçe diyalog için). Klipleri sırayla üret, her klibin altındaki "devam" notuna göre ekran görüntüsü al.` +
+    `Model: <b>Omni</b> (Türkçe diyalog için). Her promptun sonunda "yalnızca Türkçe konuş" bloğu var; silme. Klipleri sırayla üret, her klibin altındaki "devam" notuna göre ekran görüntüsü al.` +
     (f.kontrol?.length ? `\n\n⚠️ Promptlarda senaryoda olmayan sayı var: ${esc(f.kontrol.join(", "))}. Üretmeden önce kontrol et ya da 🔄 ile yeniden üret.` : ""));
   for (const k of f.klipler as Klip[]) {
-    await send(`🎞 <b>Klip ${k.no}</b> · ${k.sure} sn · ${k.karakter_sayisi > 1 ? `${k.karakter_sayisi} karakter` : "tek karakter"}\n<code>${esc(kisa(k.prompt, 3200))}</code>\n\n🔗 <b>Devam:</b> ${esc(k.devam)}`);
+    await send(`🎞 <b>Klip ${k.no}</b> · ${k.sure} sn · ${k.karakter_sayisi > 1 ? `${k.karakter_sayisi} karakter` : "tek karakter"}\n<code>${esc(kisa(dilEkle(k.prompt), 3500))}</code>\n\n🔗 <b>Devam:</b> ${esc(k.devam)}`);
   }
   await send(`🔤 <b>Kurguda eklenecek ekran yazıları</b> (Flow yazı yazamaz)\n${(f.ekran_yazilari ?? []).map((y: Any) => `• ${esc(y.zaman)}: ${esc(y.yazi)}`).join("\n") || "• yok"}\n\nKonuşma bittikten sonra kalan sessiz kısımları kurguda kırp. Uygulama ekranı gereken yerlere gerçek ekran kaydını ekle.`,
     kb([[{ text: "🔄 Yeniden üret", callback_data: `rl:fy:${id}:${tarz}` }, { text: "🎨 Başka tarz", callback_data: `rl:fp:${id}` }], [{ text: "🎬 Senaryoya dön", callback_data: `oy:ac:${id}` }]]));
