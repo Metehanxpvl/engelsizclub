@@ -21,6 +21,7 @@
 // Deploy: npx supabase functions deploy story-bot --no-verify-jwt --project-ref qycrkqwqrysypvqaipqn
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { aiFetch } from "./sayac.ts";
 import { AwsClient } from "https://esm.sh/aws4fetch@1.0.20";
 import { initWasm, Resvg } from "https://esm.sh/@resvg/resvg-wasm@2.6.2";
 import { storySvg } from "./story_svg.ts";
@@ -175,8 +176,7 @@ async function gemini(prompt: string): Promise<Any> {
   let lastErr: unknown;
   for (const model of MODELS) {
     try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(GEMINI_KEY)}`,
+      const res = await aiFetch("story-bot", model, `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(GEMINI_KEY)}`,
         {
           method: "POST",
           signal: AbortSignal.timeout(25_000),

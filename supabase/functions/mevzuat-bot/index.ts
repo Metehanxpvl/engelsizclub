@@ -12,6 +12,7 @@
 // Deploy: npx supabase functions deploy mevzuat-bot --no-verify-jwt --project-ref qycrkqwqrysypvqaipqn
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { aiFetch } from "./sayac.ts";
 import { isDisabilityOpportunity } from "https://raw.githubusercontent.com/Metehanxpvl/engelsizclub/37f9aa8a235b765d57e47c88a5295b46755de6ef/collectors/lib/hash.mjs";
 
 // deno-lint-ignore no-explicit-any
@@ -217,8 +218,7 @@ Yalnız JSON:
     if (left < 4000) break;
     if (full.has(model)) continue;
     try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(GEMINI_KEY)}`,
+      const res = await aiFetch("mevzuat-bot", model, `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(GEMINI_KEY)}`,
         {
           method: "POST",
           signal: AbortSignal.timeout(Math.min(30_000, left)),

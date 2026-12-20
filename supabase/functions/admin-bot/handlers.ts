@@ -1,6 +1,8 @@
 // Telegram mesaj ve düğme işleyicileri.
 import { ADMIN_CHAT_ID, SUPABASE_URL, CREATED_BY, UA, db, type Any, tg, esc, send, gemini } from "./core.ts";
 import { uploadTelegramPhoto, storyCall, botCall } from "./io.ts";
+import { kilitAl } from "./sayac.ts";
+import { ayarlarGoster, ayarlarCallback, kapaliMi } from "./ayarlar.ts";
 import { MENU, MENU_BOT, MENU_LABELS, MENU_RAPOR, MENU_DIGER, YENI, ESKI, GUIDE, GUIDE_INTRO, guideKeyboard } from "./guide.ts";
 
 function parseJson(text: string): Any {
@@ -192,6 +194,16 @@ export async function handleUpdate(up: Any) {
     if (!ADMIN_CHAT_ID || String(cq.message?.chat?.id) !== ADMIN_CHAT_ID) return;
     const [act, idStr] = String(cq.data ?? "").split(":");
     const id = Number(idStr);
+    // Aynı düğmeye art arda basılırsa iş ikinci kez başlamaz (rehber ve ayar düğmeleri hariç).
+    if (act !== "help" && act !== "ay" &&
+      !(await kilitAl(`cb:${cq.message?.message_id}:${cq.data}`, 20))) {
+      await tg("answerCallbackQuery", { callback_query_id: cq.id, text: "⏳ Bu düğmeye az önce bastın, iş sürüyor." });
+      return;
+    }
+    if (act === "ay") {
+      await ayarlarCallback(cq);
+      return;
+    }
     if (act === "help") {
       await tg("answerCallbackQuery", { callback_query_id: cq.id });
       const g = GUIDE[idStr];
@@ -294,6 +306,9 @@ export async function handleUpdate(up: Any) {
   const ham = String(msg.text ?? "").trim();
   const text = ESKI[ham] ?? ham;
 
+  // Menü düğmesine art arda basılırsa ikincisi yok sayılır.
+  if ((MENU_LABELS.has(text) || text === "⚙️ Ayarlar") && !(await kilitAl(`tx:${text}`, 6))) return;
+
   // Yorum kartına yanıt: admin kendi cevabını yazdı → Instagram'a gönder
   const yorumId = String(msg.reply_to_message?.text ?? "").match(/Yorum #(\d+)/)?.[1];
   if (yorumId && text) {
@@ -369,8 +384,18 @@ export async function handleUpdate(up: Any) {
       { reply_markup: text === "📊 Raporlar" ? MENU_RAPOR : text === "⚙️ Diğer" ? MENU_DIGER : MENU });
     return;
   }
+  if (text === "⚙️ Ayarlar") {
+    await setMenuWait(null);
+    await ayarlarGoster();
+    return;
+  }
   if (YENI[text]) {
     await setMenuWait(null);
+    const kapali = await kapaliMi(YENI[text]);
+    if (kapali) {
+      await send(`🔴 <b>${esc(kapali)}</b> modülü kapalı. Açmak için <b>⚙️ Diğer → ⚙️ Ayarlar</b>.`);
+      return;
+    }
     await botCall(YENI[text], { action: "button", text });
     return;
   }
@@ -379,6 +404,11 @@ export async function handleUpdate(up: Any) {
     return;
   }
   if (MENU_BOT.has(text)) {
+    const kapali = await kapaliMi("menu-bot");
+    if (kapali) {
+      await send(`🔴 <b>${esc(kapali)}</b> modülü kapalı. Açmak için <b>⚙️ Diğer → ⚙️ Ayarlar</b>.`);
+      return;
+    }
     await botCall("menu-bot", { action: "button", text });
     return;
   }

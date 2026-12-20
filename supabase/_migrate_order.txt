@@ -76,3 +76,4 @@ ilan_teklif_notify.sql
 global_news_overrides.sql
 account_deletion_requests.sql
 forum_last_activity.sql
+admin_bot_faz1.sql

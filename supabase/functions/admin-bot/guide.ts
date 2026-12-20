@@ -38,7 +38,8 @@ export const MENU_DIGER = {
     [{ text: "✍️ İçerik iste" }, { text: "📧 Kampanya daveti" }],
     [{ text: "👥 Takip Listesi" }, { text: "➕ Sayfa ekle" }, { text: "➖ Sayfa sil" }],
     [{ text: "🧮 Yapay zekâ kullanımı" }, { text: "🖌 Tasarım teması" }],
-    [{ text: "📖 Nasıl çalışır?" }, { text: "⬅️ Ana menü" }],
+    [{ text: "⚙️ Ayarlar" }, { text: "📖 Nasıl çalışır?" }],
+    [{ text: "⬅️ Ana menü" }],
   ],
   resize_keyboard: true,
   is_persistent: true,
@@ -210,7 +211,13 @@ Bütün yönetim botlarının yapay zekâ çağrılarını sayarım. <b>⚙️ D
 • bota ve modele göre dağılım
 • günlük sınır (varsayılan 300) ve kendiliğinden çalışan işlerin payı (varsayılan 60)
 
-Sınır dolunca iş durur ve sana yazarım; ertesi gün sıfırlanır. Toplu işler önce hafif modelleri kullanır, iyi modellerin kotası içerik üretimine kalır.`,
+Sınır dolunca iş durur ve sana yazarım; ertesi gün sıfırlanır. Toplu işler önce hafif modelleri kullanır, iyi modellerin kotası içerik üretimine kalır.
+
+<b>⚙️ Diğer → ⚙️ Ayarlar</b>:
+• her modülün yapay zekâsını aç/kapat
+• aylık sınır (varsayılan 6.000 çağrı)
+• Google kotası dolan modeller: kota yenilenene kadar hiç denenmez, sayacı boşuna doldurmaz
+• aynı düğmeye art arda basınca iş ikinci kez başlamaz; engellenen tekrarları burada görürsün`,
   },
   komut: {
     title: "⌨️ Tüm komutlar",

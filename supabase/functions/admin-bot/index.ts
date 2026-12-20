@@ -16,6 +16,7 @@
 import { HOOK_SECRET, ADMIN_CHAT_ID, SUPABASE_URL, type Any, json, tg, send } from "./core.ts";
 import { isServiceCaller } from "./io.ts";
 import { handleUpdate } from "./handlers.ts";
+import { kilitAl } from "./sayac.ts";
 
 Deno.serve(async (req) => {
   const url = new URL(req.url);
@@ -48,6 +49,8 @@ Deno.serve(async (req) => {
   if (tgSecret !== null) {
     if (!HOOK_SECRET || tgSecret !== HOOK_SECRET) return json(403, { ok: false });
     const update = await req.json().catch(() => null);
+    // Telegram aynı güncellemeyi tekrar gönderirse ikinci kez işlenmez.
+    if (update?.update_id && !(await kilitAl(`u:${update.update_id}`, 600))) return json(200, { ok: true });
     if (update) {
       // Telegram'a hemen 200 dön; iş arka planda sürsün (yoksa tekrar gönderir).
       // deno-lint-ignore no-explicit-any

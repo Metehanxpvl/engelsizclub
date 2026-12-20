@@ -20,6 +20,7 @@
 // Deploy: npx supabase functions deploy comment-bot --no-verify-jwt --project-ref qycrkqwqrysypvqaipqn
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { aiFetch } from "./sayac.ts";
 import { TOKEN, IG_TOKEN, IG_USER_ID, ADMIN_CHAT_ID, GEMINI_KEY, SUPABASE_URL, SERVICE_KEY, KEY } from "./config.ts";
 import { yedek } from "./yedek.ts";
 
@@ -143,8 +144,7 @@ async function gemini(prompt: string): Promise<Any> {
   let lastErr: unknown;
   for (const model of MODELS) {
     try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(GEMINI_KEY)}`,
+      const res = await aiFetch("comment-bot", model, `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(GEMINI_KEY)}`,
         {
           method: "POST",
           signal: AbortSignal.timeout(30_000),

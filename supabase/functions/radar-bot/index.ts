@@ -290,14 +290,16 @@ async function menu(cq: Any = null) {
 
 async function kullanim(cq: Any = null) {
   const d = new Date(Date.now() + 3 * 3600_000), gun = d.toISOString().slice(0, 10), hafta = new Date(d.getTime() - 6 * 86400_000).toISOString().slice(0, 10);
-  const [{ data }, a] = await Promise.all([db().from("ai_usage").select("*").gte("day", hafta), getState("ai_ayar")]);
+  const ayBasi = gun.slice(0, 8) + "01";
+  const [{ data }, a, { data: ayVeri }] = await Promise.all([db().from("ai_usage").select("*").gte("day", hafta), getState("ai_ayar"), db().from("ai_usage").select("calls").gte("day", ayBasi)]);
+  const ayToplam = (ayVeri ?? []).reduce((t: number, x: Any) => t + Number(x.calls), 0);
   const lim = { ...AI_VARSAYILAN, ...(a ?? {}) };
   const b = (data ?? []).filter((x: Any) => x.day === gun), top = (l: Any[], k: string) => l.reduce((t, x) => t + Number(x[k]), 0);
   const grup = (k: string) => Object.entries(b.reduce((m: Any, x: Any) => (m[x[k]] = (m[x[k]] ?? 0) + x.calls, m), {}) as Record<string, number>).sort((x, y) => y[1] - x[1]).map(([ad, s]) => `• ${esc(ad)}: ${s}`).join("\n");
   const c = top(b, "calls"), say = (v: number) => new Intl.NumberFormat("tr-TR").format(v);
-  await goster(cq, `🧮 <b>Yapay zekâ kullanımı</b>\n\nBugün: <b>${c} / ${lim.gunluk}</b> çağrı (${top(b, "fail")} başarısız)\nMetin birimi (token): ${say(top(b, "tokens_in"))} giriş, ${say(top(b, "tokens_out"))} çıkış\nSon 7 gün: ${say(top(data ?? [], "calls"))} çağrı\n\n` +
+  await goster(cq, `🧮 <b>Yapay zekâ kullanımı</b>\n\nBugün: <b>${c} / ${lim.gunluk}</b> çağrı (${top(b, "fail")} başarısız)\nMetin birimi (token): ${say(top(b, "tokens_in"))} giriş, ${say(top(b, "tokens_out"))} çıkış\nSon 7 gün: ${say(top(data ?? [], "calls"))} çağrı\nBu ay: <b>${say(ayToplam)} / ${say(lim.aylik)}</b> çağrı\n\n` +
     (c ? `<b>Bota göre</b>\n${grup("fn")}\n\n<b>Modele göre</b>\n${grup("model")}\n\n` : "") +
-    `Kendiliğinden çalışan radar, günlük toplam ${lim.arka} çağrıya ulaşınca durur; kalan pay senin isteklerine kalır.\nSayaç bu yönetim botunu kapsar, uygulamanın kendi yapay zekâ özelliklerini kapsamaz.`,
+    `Kendiliğinden çalışan radar, günlük toplam ${lim.arka} çağrıya ulaşınca durur; kalan pay senin isteklerine kalır.\nSayaç bütün yönetim botlarını kapsar (yorum, story, trend ve mevzuat dahil), uygulamanın kendi yapay zekâ özelliklerini kapsamaz. Modül aç/kapa ve aylık sınır: <b>⚙️ Diğer → ⚙️ Ayarlar</b>.`,
     kb([[{ text: "➖ Günlük 50", callback_data: "rd:ai:g:-50" }, { text: "➕ Günlük 50", callback_data: "rd:ai:g:50" }], [{ text: "➖ Radar 20", callback_data: "rd:ai:a:-20" }, { text: "➕ Radar 20", callback_data: "rd:ai:a:20" }]]));
 }
 
