@@ -3,7 +3,8 @@
 // Reels: önce tarz sorulur, sonra 30-45 saniyelik senaryo yazılır (ilk 3 saniye hook, konuşma metni,
 // sahne planı, ekran yazıları, seslendirme, açıklama, hashtag, kapanış). Bilgiler yalnız uygulamanın
 // bilgi bankasından ya da resmî (gov.tr) sayfalardan alınır; kaynağında geçmeyen rakam kabul edilmez.
-// Video üretilmez ve hiçbir şey kendiliğinden paylaşılmaz. Taslaklar story_queue'da kind='reels'.
+// Video bot tarafından üretilmez; "🎬 Flow klip promptları" senaryoyu Google Flow (Omni) için sahne sahne
+// promptlara çevirir (flow.ts). Hiçbir şey kendiliğinden paylaşılmaz. Taslaklar story_queue'da kind='reels'.
 //
 // Onay Merkezi: karusel (kind='icerik') ve Reels taslaklarını listeler; onayla, yeniden üret,
 // kaynakları göster, reddet, taslaklara kaydet.
@@ -14,6 +15,7 @@ import { type Any, ack, ADMIN_CHAT_ID, ai, cagir, cocuk, db, esc, getState, gost
 import { addWeb, knowledge, nums } from "./bilgi.ts";
 import { isOfficial, readOfficial, type Web } from "./research.ts";
 import { type Kaynak, oku, spekCoz } from "./kaynak.ts";
+import { FLOW_STIL, flowTarzSor, flowUret } from "./flow.ts";
 
 const STIL: Record<string, { ad: string; not: string }> = {
   gercek: { ad: "🎥 Kameraya konuşma", not: "Kişi kameraya sade, samimi konuşur; araya ekran görüntüsü ve yazı girer. Sahne tarifleri gerçek çekim için." },
@@ -141,7 +143,8 @@ async function reelsGoster(id: number) {
     `📣 <b>Kapanış:</b> ${esc(s.kapanis)}\n\n📝 <b>Açıklama</b>\n${esc(s.aciklama)}\n\n${esc(s.hashtag.join(" "))}\n\n` +
     (q.payload.sources?.length ? `📚 Kaynak: ${esc(q.payload.sources.join(" · "))}\n` : "📚 Bilgi iddiası yok, farkındalık içeriği.\n") +
     (s.benzer ? `⚠️ <b>Benzerini paylaşmış olabilirsin:</b> ${esc(kisa(s.benzer, 150))}\n` : "") +
-    `\nPaylaşmadan önce bilgileri kontrol et.\n✏️ Düzeltmek için bu mesajı <b>yanıtla</b>, neyin değişeceğini yaz.`, kb(RL(id)));
+    `\nPaylaşmadan önce bilgileri kontrol et.\n✏️ Düzeltmek için bu mesajı <b>yanıtla</b>, neyin değişeceğini yaz.`,
+    kb([[{ text: "🎬 Flow klip promptları", callback_data: `rl:fp:${id}` }], ...RL(id)]));
   if (q.payload.stil === "ela" && s.sahneler.some((x: Any) => x.flow_prompt)) {
     await send(`🎬 <b>Reels #${id} — Google Flow promptları</b>\n\n` + s.sahneler.map((x: Any, i: number) =>
       `<b>Sahne ${i + 1}</b>\n<code>${esc(x.flow_prompt)}</code>\n🔗 ${esc(x.devam || "yeni sahne")}`).join("\n\n") +
@@ -242,6 +245,12 @@ async function callback(cq: Any) {
     }
     if (is === "sec") { await ack(cq); await setState("menu_wait", {}); return await tarzSor(id); }
     if (is === "st" && STIL[y]) { await ack(cq, "Hazırlanıyor…"); await goster(cq, `🎬 Tarz: ${STIL[y].ad}`); return await uret(id, y); }
+    if (is === "fp") {
+      await ack(cq);
+      const { data: r } = await db().from("story_queue").select("payload").eq("id", id).eq("kind", "reels").maybeSingle();
+      return await flowTarzSor(id, r?.payload?.stil === "ela" ? "ela" : r?.payload?.stil === "cizgi" ? "cizgi2d" : undefined);
+    }
+    if ((is === "fs" || is === "fy") && FLOW_STIL[y]) { await ack(cq, "Hazırlanıyor…"); return await flowUret(id, y, is === "fy"); }
     return await ack(cq);
   }
   if (is === "m") { await ack(cq); return await merkez(cq); }
