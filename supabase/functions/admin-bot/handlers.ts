@@ -53,7 +53,7 @@ function pageText(html: string): string {
 
 // ---------------------------------------------------------------- Link → haber
 
-async function processLink(url: string) {
+export async function processLink(url: string) {
   let u: URL;
   try {
     u = new URL(url);
@@ -419,7 +419,8 @@ export async function handleUpdate(up: Any) {
   if (wait?.kind) {
     await db().from("bot_state").delete().eq("key", "menu_wait");
     if (text && !text.startsWith("/") && !MENU_LABELS.has(text) && Date.now() - Number(wait.at) < 10 * 60_000) {
-      await botCall(wait.kind === "reels" ? "reels-bot" : "menu-bot", { action: "input", kind: wait.kind, text });
+      const hedef = wait.kind === "reels" ? "reels-bot" : wait.kind === "bilimkonu" ? "radar-bot" : "menu-bot";
+      await botCall(hedef, { action: "input", kind: wait.kind, text });
       return;
     }
   }

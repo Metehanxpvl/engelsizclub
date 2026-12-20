@@ -9,6 +9,7 @@
 
 import { AI_VARSAYILAN, type Any, durum, IG_USER_ID, ack, ai, cagir, cocuk, db, esc, getState, goster, ig, kb, kisa, LimitDoldu, send, setState, sun, tarih } from "./ortak.ts";
 import { TURLER, UYGULAMA, UYGUN } from "./turler.ts";
+import { bilimCallback, bilimListe, konuGirdisi } from "./bilim.ts";
 import { diz, dogrulama, grupla, guncellik, type Ham, ilgili, kaynakPuani, kokler, type Konu } from "./kural.ts";
 
 const AYAR = { saatler: [11, 16, 20], paket: 14, gun: 7 }; // bot_state.radar_ayar ile değiştirilebilir
@@ -414,24 +415,7 @@ async function tema(cq: Any = null, degis = false) {
 
 // ---------------------------------------------------------------- Bilimsel araştırmalar
 
-const KOSUL: Record<string, string> = { hepsi: "Tümü", otizm: "Otizm", cp: "Serebral palsi", pvl: "PVL", down: "Down sendromu", sma: "SMA", epilepsi: "Epilepsi", dehb: "DEHB", hie: "HİE" };
-async function bilim(cq: Any, k: string, sayfa: number) {
-  let q = db().from("scientific_researches").select("id,title,summary,source_name,source_url,study_type,study_phase,human_or_animal,publication_date,conditions,limitations,journal,country,recruitment_status,nct_id,pmid", { count: "exact" })
-    .in("status", ["pending_review", "published", "approved"]).gte("publication_date", new Date(Date.now() - 45 * 86400_000).toISOString().slice(0, 10)).gte("relevance_score", 80);
-  if (k !== "hepsi") q = q.contains("conditions", [k]);
-  const { data, count } = await q.order("publication_date", { ascending: false }).order("scientific_importance_score", { ascending: false }).range(sayfa * 4, sayfa * 4 + 3);
-  const tur = (r: Any) => r.study_type === "clinical_trial" ? "🧪 Klinik araştırma kaydı (sonuç değil, devam eden çalışma)" : "📄 Bilimsel makale";
-  const canli = (r: Any) => r.human_or_animal === "animal" ? "🐭 Hayvan çalışması: insanlarda kanıtlanmış sonuç DEĞİLDİR" : r.human_or_animal === "human" ? "👤 İnsan çalışması" : "❔ Çalışma grubu belirtilmemiş";
-  const satir = (r: Any) => `<b>${esc(kisa(r.title, 140))}</b>\n${tur(r)}\n${canli(r)} · 🗓 ${tarih(r.publication_date)}${r.journal ? ` · ${esc(kisa(r.journal, 40))}` : ""}${r.country ? ` · ${esc(r.country)}` : ""}` +
-    `${r.study_type === "clinical_trial" && r.recruitment_status ? `\n📌 Durum: ${esc(r.recruitment_status)}` : ""}\n${esc(kisa(r.summary, 260))}\n<a href="${esc(r.source_url)}">${esc(r.source_name)}${r.nct_id ? ` ${esc(r.nct_id)}` : r.pmid ? ` PMID ${esc(r.pmid)}` : ""}</a>`;
-  const l = data ?? [];
-  const gez = [];
-  if (sayfa > 0) gez.push({ text: "◀️", callback_data: `rd:b:${k}:${sayfa - 1}` });
-  if ((sayfa + 1) * 4 < (count ?? 0)) gez.push({ text: "▶️", callback_data: `rd:b:${k}:${sayfa + 1}` });
-  const kos = Object.entries(KOSUL).map(([id, ad]) => ({ text: (id === k ? "• " : "") + ad, callback_data: `rd:b:${id}:0` }));
-  await goster(cq, `📚 <b>Bilimsel araştırmalar</b> — ${KOSUL[k]} (son 45 gün, ${count ?? 0} çalışma)\n\n${l.length ? l.map((r: Any, i: number) => `<b>${i + 1}.</b> ` + satir(r)).join("\n\n") : "Bu filtrede çalışma yok."}\n\n⚠️ Deneysel tedaviler onaylanmış tedavi değildir. Bilgilendirme amaçlıdır; tedavi kararı için doktora danışılmalı.`,
-    kb([...(l.length ? [l.map((r: Any, i: number) => ({ text: `🎨 ${i + 1}. karusel`, callback_data: `rd:ks:b${r.id}` }))] : []), ...(gez.length ? [gez] : []), kos.slice(0, 3), kos.slice(3, 6), kos.slice(6)]));
-}
+// Bilimsel Araştırmalar bilim.ts içinde (konu listesi, tür/kanıt ayrımı, ayrıntı).
 
 async function callback(cq: Any) {
   const [, is, x, y] = String(cq.data ?? "").split(":");
@@ -456,7 +440,8 @@ async function callback(cq: Any) {
   if (is === "ka") { const sp = await spekCoz(x); await ack(cq, "Anket hazırlanıyor…"); if (sp) return await cagir("idea-bot", { action: "anket", kaynak: sp }); return; }
   if (is === "ft") { await ack(cq); return await fikirTur(cq, Number(x)); }
   if (is === "fy" && TURLER[y]) { await ack(cq, "Hazırlanıyor…"); return await cagir("idea-bot", { action: "make", idea: Number(x), fmt: "karusel", tur: y }); }
-  if (is === "b") { await ack(cq); return await bilim(cq, KOSUL[x] ? x : "hepsi", Number(y) || 0); }
+  if (is === "B") return await bilimCallback(cq);
+  if (is === "b") { await ack(cq); return await bilimListe(cq, x || "hepsi", Number(y) || 0); } // eski mesajlardaki düğmeler
   if (is === "g") { await db().from("content_topics").update({ status: "gizli" }).eq("id", Number(x)); await ack(cq, "Gizlendi"); return await goster(cq, "🙈 Konu gizlendi."); }
   if (is === "ai") {
     const a = { ...AI_VARSAYILAN, ...((await getState("ai_ayar")) ?? {}) }, k = x === "g" ? "gunluk" : "arka";
@@ -485,10 +470,11 @@ sun((b) => {
     if (b.text === "🧮 Yapay zekâ kullanımı") return kullanim();
     if (b.text === "🖌 Tasarım teması") return tema();
     if (b.text === "🎨 Karusel Üret") return karusel();
-    if (b.text === "📚 Bilimsel Araştırmalar") return bilim(null, "hepsi", 0);
+    if (b.text === "📚 Bilimsel Araştırmalar") return bilimListe(null, "hepsi", 0);
     return menu();
   }
   if (b.action === "callback") return callback(b.cq);
+  if (b.action === "input" && b.kind === "bilimkonu") return konuGirdisi(String(b.text ?? "").slice(0, 300));
   return null;
 }, {
   test: async () => {
