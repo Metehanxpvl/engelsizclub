@@ -5,7 +5,8 @@ import { AI_VARSAYILAN } from "./sayac.ts";
 
 /** Kapatılabilen modüller: ad = sayac.ts'e verilen ad, bot = düğmeleri karşılayan fonksiyon. */
 export const MODULLER: { ad: string; etiket: string; bot: string }[] = [
-  { ad: "radar", etiket: "🚀 Gündem Radarı", bot: "radar-bot" },
+  { ad: "radar", etiket: "🚀 Gündem Radarı · Bilim", bot: "radar-bot" },
+  { ad: "gundem-bot", etiket: "🧠 Aile Gündemi · Boşluk · Dünya", bot: "gundem-bot" },
   { ad: "idea-bot", etiket: "🎨 Karusel/görsel taslağı", bot: "idea-bot" },
   { ad: "reels-bot", etiket: "🎬 Reels senaryosu", bot: "reels-bot" },
   { ad: "app-bot", etiket: "📱 Uygulama içeriği", bot: "app-bot" },

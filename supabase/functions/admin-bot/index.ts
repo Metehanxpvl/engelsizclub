@@ -14,8 +14,8 @@
 // Kurulum (bir kez): GET ?setup=<ADMIN_BOT_WEBHOOK_SECRET>
 
 import { HOOK_SECRET, ADMIN_CHAT_ID, SUPABASE_URL, type Any, json, tg, send } from "./core.ts";
-import { isServiceCaller } from "./io.ts";
-import { handleUpdate } from "./handlers.ts";
+import { isServiceCaller, STORY_KEY } from "./io.ts";
+import { handleUpdate, processLink } from "./handlers.ts";
 import { kilitAl } from "./sayac.ts";
 
 Deno.serve(async (req) => {
@@ -60,6 +60,22 @@ Deno.serve(async (req) => {
       else await job;
     }
     return json(200, { ok: true });
+  }
+
+  // Botlar arası çağrı (x-story-key): { action: "haber_link", url } → link → haber taslağı (yayınlanmaz)
+  const storyKey = req.headers.get("x-story-key");
+  if (storyKey !== null) {
+    if (!STORY_KEY || storyKey !== STORY_KEY) return json(403, { ok: false });
+    const b = await req.json().catch(() => ({}));
+    if (b?.action === "haber_link" && /^https?:\/\//i.test(String(b.url ?? ""))) {
+      // deno-lint-ignore no-explicit-any
+      const rt = (globalThis as any).EdgeRuntime;
+      const job = processLink(String(b.url)).catch((e) => console.error("haber_link", e));
+      if (rt?.waitUntil) rt.waitUntil(job);
+      else await job;
+      return json(200, { ok: true });
+    }
+    return json(400, { ok: false, error: "bilinmeyen istek" });
   }
 
   // İç çağrı (GitHub Actions): { action: "notify", text }

@@ -11,11 +11,12 @@ export const HELP = `👋 <b>Engelsiz Admin</b>
 
 // ---------------------------------------------------------------- Rehber
 
-/** Alttaki kalıcı menü: 10 düğme. Kalan özellikler Raporlar ve Diğer altında. */
+/** Alttaki kalıcı menü: 12 düğme. Kalan özellikler Raporlar ve Diğer altında. */
 export const MENU = {
   keyboard: [
     [{ text: "🚀 Gündem Radarı" }, { text: "🔥 Viral kontrol" }],
     [{ text: "🎨 Karusel Üret" }, { text: "🎬 Reels Üret" }],
+    [{ text: "🧠 Ailelerin Gündemi" }, { text: "🌍 Dünya Radarı" }],
     [{ text: "🎯 Konu fırsatları" }, { text: "💡 Fikir Laboratuvarı" }],
     [{ text: "📅 İçerik Takvimi" }, { text: "📋 Yayın Onay Merkezi" }],
     [{ text: "📊 Raporlar" }, { text: "⚙️ Diğer" }],
@@ -27,7 +28,8 @@ export const MENU_RAPOR = {
   keyboard: [
     [{ text: "📊 Performansım" }, { text: "📈 Haftalık rapor" }],
     [{ text: "🔎 En çok beğenilenler" }, { text: "🕵️ Rakip Analizi" }],
-    [{ text: "🧠 İçerik Hafızası" }, { text: "⬅️ Ana menü" }],
+    [{ text: "🧠 İçerik Hafızası" }, { text: "💎 Bilgi Boşluğu" }],
+    [{ text: "⬅️ Ana menü" }],
   ],
   resize_keyboard: true,
   is_persistent: true,
@@ -49,6 +51,7 @@ export const YENI: Record<string, string> = {
   "🚀 Gündem Radarı": "radar-bot", "🧮 Yapay zekâ kullanımı": "radar-bot", "🖌 Tasarım teması": "radar-bot", "🎨 Karusel Üret": "radar-bot",
   "📚 Bilimsel Araştırmalar": "radar-bot",
   "🎬 Reels Üret": "reels-bot", "📋 Yayın Onay Merkezi": "reels-bot",
+  "🧠 Ailelerin Gündemi": "gundem-bot", "🌍 Dünya Radarı": "gundem-bot", "💎 Bilgi Boşluğu": "gundem-bot",
   "📅 İçerik Takvimi": "hafiza-bot", "🕵️ Rakip Analizi": "hafiza-bot", "🧠 İçerik Hafızası": "hafiza-bot",
 };
 /** Eski düğme adları da çalışmaya devam eder (eski klavyesi açık kalan telefonlar için). */
@@ -191,6 +194,20 @@ Her gün <b>11:00, 16:00 ve 20:00</b>'de sabah toplanan haber ve destek kayıtla
 • Acil bir gelişme varsa kendiliğinden haber veririm.
 
 Konuya dokun → <b>🎨 Karusel</b> · <b>🎬 Reels</b> · <b>💡 Fikre ekle</b>`,
+  },
+  gundem: {
+    title: "🧠 Ailelerin Gündemi",
+    text: `<b>🧠 Ailelerin Gündemi</b>
+
+Ailelerin en çok sorduğu konuları bulurum. Kaynaklar: Instagram yorumları, forum, uygulamadaki hak ve destek takibi, sabah toplanan haber ve duyurular. Siteleri yeniden taramam.
+• Her konuya gerekçeli öncelik puanı (100): aile ilgisi 45 · medya 25 · ivme 15 · henüz paylaşılmadı 15
+• 24 saat / 7 gün / 30 gün değişimi gerçek sayımdır; karşılaştıracak veri yoksa "Yeterli veri bulunmuyor" yazarım
+• Konuya dokununca ailelerin sık sorduğu sorular (kişisel bilgi çıkarılmış), kaynaklar, hedef kitle ve uygulamadaki ilgili özellik gelir
+
+Düğmeler: 🎨 Karusel · 🎬 Reels · 📝 Haber · 📱 Story · 🔍 Detaylı · 📅 Takvim · 💾 Kaydet · 🚫 Bir daha önerme
+
+<b>💎 Bilgi Boşluğu</b> (Raporlar altında): yabancı kaynaklarda çok, Türkçe kaynaklarda az anlatılan konular; puanın her kalemi gösterilir.
+<b>🌍 Dünya Radarı</b>: Türkiye dışındaki gelişmeler; ülke, tarih, kaynak, durum ve sınırlılıkla. Türkiye'de bulunup bulunmadığını doğrulayamadığım için "doğrulanamadı" yazarım.`,
   },
   onay: {
     title: "📋 Yayın Onay Merkezi",
