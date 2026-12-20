@@ -1,6 +1,8 @@
 // Engelsiz Admin — Mevzuat bekçisi.
 //
-// Resmî Gazete'yi ve Aile ve Sosyal Hizmetler Bakanlığı duyurularını tarar;
+// Resmî Gazete'yi, Aile ve Sosyal Hizmetler Bakanlığı duyurularını ve ek resmî kaynakları (SGK, İŞKUR,
+// MEB Özel Eğitim, ÖSYM, Gelir İdaresi, Sağlık Bakanlığı) tarar; teklif/taslak ile yürürlükteki düzenlemeyi
+// ayırır, son başvuru tarihini takip-bot'a yazar;
 // engelli haklarını ilgilendiren bir şey varsa admine Telegram'dan yazar.
 //
 // Çağrılar (x-story-key başlığıyla):
@@ -32,6 +34,19 @@ const AILE = [
   "https://www.aile.gov.tr/duyurular",
 ];
 const UA = "EngelsizClubContentCollector/1.0 (+https://engelsizclub.com)";
+/** Ek resmî kaynaklar (duyuru/haber listeleri). Sayfa yapıları farklı olduğu için genel bağlantı okuyucuyla
+ *  taranır: aynı kurumun anahtar kelimeli bağlantıları alınır, daha önce görülenler atlanır. Bir kaynağın
+ *  ilk taramasında mevcut bağlantılar yalnız "görüldü" sayılır (eski duyurular bildirilmez).
+ *  Liste bot_state.mevzuat_kaynaklar ile değiştirilebilir. */
+const EK_KAYNAKLAR: { ad: string; url: string }[] = [
+  { ad: "SGK", url: "https://www.sgk.gov.tr/Duyuru" },
+  { ad: "İŞKUR", url: "https://www.iskur.gov.tr/duyurular/" },
+  { ad: "MEB Özel Eğitim", url: "https://orgm.meb.gov.tr/" },
+  { ad: "ÖSYM", url: "https://www.osym.gov.tr/" },
+  { ad: "Gelir İdaresi", url: "https://www.gib.gov.tr/duyurular" },
+  { ad: "Sağlık Bakanlığı", url: "https://www.saglik.gov.tr/" },
+];
+const EK_ANAHTAR = /engelli|özel gereksinim|ozel gereksinim|özel eğitim|ozel egitim|ekpss|evde bakım|evde bakim|ötv|otv|bakım ücreti|bakim ucreti|çözger|cozger|sağlık kurulu|rehabilitasyon|tekerlekli|ortez|protez|medikal|refakat|bep\b|ram\b|kaynaştırma|kaynastirma|engel oranı|malul|vergi indirimi/i;
 
 const KEY = TOKEN
   ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("engelsiz-story:" + TOKEN)))]
@@ -111,11 +126,35 @@ function pageText(html: string) {
     .replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
 }
 
+/** Ek kaynaktaki anahtar kelimeli bağlantılar (aynı kurum alan adı). */
+function ekBaglantilar(html: string, base: string) {
+  const host = new URL(base).hostname.replace(/^www\./, "");
+  const out = new Map<string, Any>();
+  for (const m of html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    let u: URL;
+    try { u = new URL(m[1], base); } catch { continue; }
+    if (!u.hostname.replace(/^www\./, "").endsWith(host) || !/^https?:$/.test(u.protocol)) continue;
+    const title = pageText(m[2]).replace(/\s+/g, " ").trim() || pageText(m[0].match(/\btitle=["']([^"']*)["']/)?.[1] ?? "");
+    const slug = decodeURIComponent(u.pathname.split("/").filter(Boolean).pop() ?? "").replace(/[-_]/g, " ");
+    if (title.length < 10 || !EK_ANAHTAR.test(`${title} ${slug}`)) continue;
+    const tarih = u.pathname.match(/(20\d{2})-(\d{2})-(\d{2})/) ?? title.match(/(\d{2})\.(\d{2})\.(20\d{2})/);
+    const date = tarih ? (tarih[1].length === 4 ? `${tarih[1]}-${tarih[2]}-${tarih[3]}` : `${tarih[3]}-${tarih[2]}-${tarih[1]}`) : ymd(0);
+    out.set(u.href, { title: title.slice(0, 300), date, summary: "", sourceUrl: u.href });
+  }
+  return [...out.values()];
+}
+
 async function collect(days = Array.from({ length: DAYS }, (_, i) => ymd(i))) {
   const items = new Map<string, Any>();
   const failed: string[] = [];
   const raw: string[] = []; // o günlerin bütün Resmî Gazete başlıkları (yalnız probe için)
+  const ekHata: string[] = []; // ek kaynaklar ayrı raporlanır; otomatik taramada uyarı mesajı tetiklemez
   let rgOk = 0, cards = 0;
+  const ekGoruldu = new Set<string>((await getState("mevzuat_ek_goruldu"))?.urls ?? []);
+  const ekBaz = new Set<string>((await getState("mevzuat_ek_goruldu"))?.baz ?? []);
+  const ekYeniGoruldu: string[] = [];
+  const ekBazYeni: string[] = [];
+  const ekListe: { ad: string; url: string }[] = (await getState("mevzuat_kaynaklar"))?.list ?? EK_KAYNAKLAR;
   await Promise.all([
     ...days.map(async (d) => {
       const url = d === ymd(0) ? `${RG}/` : `${RG}/${tr(d)}`;
@@ -149,9 +188,28 @@ async function collect(days = Array.from({ length: DAYS }, (_, i) => ymd(i))) {
         console.error("aile", url, String(e).slice(0, 120));
       }
     }),
+    ...ekListe.map(async (k) => {
+      try {
+        const html = await page(k.url, 20_000);
+        const all = ekBaglantilar(html, k.url);
+        const ilk = !ekBaz.has(k.url);
+        for (const it of all) {
+          if (ekGoruldu.has(it.sourceUrl)) continue;
+          ekYeniGoruldu.push(it.sourceUrl);
+          if (!ilk) items.set(it.sourceUrl, { ...it, source: k.ad });
+        }
+        if (ilk) ekBazYeni.push(k.url);
+      } catch (e) {
+        ekHata.push(k.ad);
+        console.error("ek", k.ad, String(e).slice(0, 120));
+      }
+    }),
   ]);
+  if (ekYeniGoruldu.length || ekBazYeni.length) {
+    await setState("mevzuat_ek_goruldu", { urls: [...ekGoruldu, ...ekYeniGoruldu].slice(-1500), baz: [...ekBaz, ...ekBazYeni] });
+  }
   const list = [...items.values()].sort((a, b) => b.date.localeCompare(a.date));
-  return { list, failed, rgOk, cards, raw, days };
+  return { list, failed, rgOk, cards, raw, days, ekHata, ekSay: ekListe.length };
 }
 
 /** Ücretsiz kotası ayrı olan modeller sırayla denenir; iyiler önce. */
@@ -195,6 +253,7 @@ Sadece tören, ziyaret, etkinlik, genel açıklama ise relevant=false.
 
 Kurallar:
 - Yalnız metinde açıkça yazan bilgileri kullan. Rakam, oran, tarih metinde yoksa boş bırak; asla tahmin etme.
+- Kanun teklifini, taslağı ya da açıklamayı yürürlüğe girmiş düzenleme gibi yazma.
 - "Engelli çocuk" yerine "özel gereksinimli çocuk" de.
 - Kısa ve sade Türkçe.
 
@@ -210,7 +269,14 @@ Yalnız JSON:
  "ne_degisti":"1-3 cümle",
  "kimleri_etkiler":"kısa",
  "yururluk":"metinde yazıyorsa tarih, yoksa boş",
+ "durum":"yururlukte | teklif_taslak | duyuru | bilinmiyor (kanun teklifi, taslak ya da görüşe açılan metin ise teklif_taslak; Resmî Gazete'de yayımlanan düzenleme ise yururlukte)",
+ "eski_duzenleme":"metinde önceki hal yazıyorsa kısaca, yoksa boş",
+ "yeni_duzenleme":"yeni hal kısaca, yoksa boş",
  "rakamlar":"metindeki önemli tutar/oranlar aynen, yoksa boş",
+ "basvuru_sartlari":"metinde yazıyorsa kısa, yoksa boş",
+ "gerekli_belgeler":"metinde yazıyorsa kısa, yoksa boş",
+ "basvuru_linki":"metinde açıkça geçen başvuru adresi (https ile), yoksa boş",
+ "son_basvuru":"metinde son başvuru tarihi yazıyorsa YYYY-AA-GG, yoksa boş",
  "uygulama_bolumu":"Hak Dosyası | Destek Sorgulama | Tanıdan Sonra | Engelsiz Kariyer | Yok",
  "icerik_fikri":"Instagram için tek cümlelik karusel fikri (rakam uydurma)"}`;
   for (const model of await models()) {
@@ -249,10 +315,10 @@ async function scan(manual: boolean) {
   }
   await setState("mevzuat_run", { running: true, at: Date.now() });
   try {
-    if (manual) await say("🔍 Resmî Gazete ve Aile Bakanlığı'na bakıyorum, 1-2 dakika sürebilir…");
+    if (manual) await say("🔍 Resmî Gazete, Aile Bakanlığı, SGK, İŞKUR, MEB, ÖSYM, Gelir İdaresi ve Sağlık Bakanlığı'na bakıyorum, 1-2 dakika sürebilir…");
     const deadline = Date.now() + 110_000;
     full.clear();
-    const { list, failed, days } = await collect();
+    const { list, failed, days, ekHata, ekSay } = await collect();
     const seen = new Set<string>((await getState("mevzuat_seen"))?.urls ?? []);
     const fresh = list.filter((i) => !seen.has(i.sourceUrl));
     const range = `${tr(days[DAYS - 1])} – ${tr(days[0])}`;
@@ -263,10 +329,23 @@ async function scan(manual: boolean) {
       if (a && !a.relevant) { seen.add(it.sourceUrl); continue; }
       let m = `━━━━━━━━━━\n<b>${esc(a?.baslik || it.title)}</b>\n🏛 ${esc(it.source)} · ${tr(it.date)}\n`;
       if (a) {
+        const DURUM: Record<string, string> = { yururlukte: "✅ Yürürlükte (resmî düzenleme)", teklif_taslak: "📝 TEKLİF / TASLAK — henüz yürürlükte değil", duyuru: "📣 Kurum duyurusu" };
+        if (DURUM[a.durum]) m += `${DURUM[a.durum]}\n`;
         if (a.ne_degisti) m += `📝 ${esc(a.ne_degisti)}\n`;
+        if (a.eski_duzenleme || a.yeni_duzenleme) m += `↔️ Eski: ${esc(a.eski_duzenleme || "metinde yok")}\n   Yeni: ${esc(a.yeni_duzenleme || "metinde yok")}\n`;
         if (a.kimleri_etkiler) m += `👥 ${esc(a.kimleri_etkiler)}\n`;
         if (a.rakamlar) m += `💰 ${esc(a.rakamlar)}\n`;
         if (a.yururluk) m += `📅 Yürürlük: ${esc(a.yururluk)}\n`;
+        if (a.basvuru_sartlari) m += `📋 Şartlar: ${esc(a.basvuru_sartlari)}\n`;
+        if (a.gerekli_belgeler) m += `📎 Belgeler: ${esc(a.gerekli_belgeler)}\n`;
+        if (/^https?:\/\//.test(a.basvuru_linki ?? "")) m += `🖊 <a href="${esc(a.basvuru_linki)}">Başvuru</a>\n`;
+        if (/^\d{4}-\d{2}-\d{2}$/.test(a.son_basvuru ?? "") && a.son_basvuru >= ymd(0)) {
+          m += `⏳ Son başvuru: ${tr(a.son_basvuru)} (🗓️ Başvuru Takibi'ne eklendi, 30/7/3/1 gün kala hatırlatırım)\n`;
+          await fetch(`${SUPABASE_URL}/functions/v1/takip-bot`, {
+            method: "POST", headers: { "Content-Type": "application/json", "x-story-key": KEY },
+            body: JSON.stringify({ action: "basvuru_ekle", baslik: a.baslik || it.title, son_tarih: a.son_basvuru, link: /^https?:\/\//.test(a.basvuru_linki ?? "") ? a.basvuru_linki : it.sourceUrl, kaynak: it.source, ref: `mv:${it.sourceUrl}`.slice(0, 300) }),
+          }).catch((e) => console.error("takip", String(e).slice(0, 80)));
+        }
         if (a.uygulama_bolumu && a.uygulama_bolumu !== "Yok") m += `📱 Güncellenecek bölüm: ${esc(a.uygulama_bolumu)}\n`;
         if (a.icerik_fikri) m += `💡 İçerik fikri: ${esc(a.icerik_fikri)}\n`;
       } else m += "📝 Yapay zekâ yoğun olduğu için özetleyemedim, linkten bak.\n";
@@ -275,6 +354,7 @@ async function scan(manual: boolean) {
       yeniler.push({ url: it.sourceUrl, title: String(a?.baslik || it.title).slice(0, 160), date: it.date, source: it.source, ozet: String(a?.ne_degisti ?? "").slice(0, 300) });
     }
     const warn = failed.length ? `\n⚠️ Okuyamadığım kaynaklar: ${esc(failed.sort().join(", "))}` : "";
+    const ekNot = ekHata.length ? `\nℹ️ Ek kaynaklardan okunamayan: ${esc(ekHata.join(", "))} (${ekSay - ekHata.length}/${ekSay} okundu)` : "";
     let sent = true;
     if (found.length) {
       let msg = `📜 <b>Mevzuat bekçisi</b> (${range})\n${found.length} gelişme var.\n\n`;
@@ -282,13 +362,13 @@ async function scan(manual: boolean) {
         if ((msg + f).length > 3700) { sent = (await say(msg)) && sent; msg = ""; }
         msg += f;
       }
-      sent = (await say(`${msg}\n⚠️ Özetler yapay zekâ ile hazırlandı. Rakamları paylaşmadan önce resmî metinden teyit et.${warn}`)) && sent;
+      sent = (await say(`${msg}\n⚠️ Özetler yapay zekâ ile hazırlandı. Rakamları paylaşmadan önce resmî metinden teyit et.${warn}${manual ? ekNot : ""}`)) && sent;
     } else if (manual) {
       await say(
         (failed.length === DAYS + AILE.length
           ? "⚠️ Hiçbir kaynağa ulaşamadım, biraz sonra tekrar dene."
           : `📜 <b>Mevzuat bekçisi</b> (${range})\nEngelli haklarını ilgilendiren yeni bir şey bulamadım.${
-            list.length > fresh.length ? ` Bu tarihlerden ${list.length - fresh.length} habere daha önce bakmıştım.` : ""}${warn}`),
+            list.length > fresh.length ? ` Bu tarihlerden ${list.length - fresh.length} habere daha önce bakmıştım.` : ""}${warn}${ekNot}`),
       );
     } else if (failed.length >= AILE.length) {
       await say(`📜 Mevzuat bekçisi bugün bazı kaynakları okuyamadı.${warn}\nSonra elle denemek için /mevzuat yaz.`);

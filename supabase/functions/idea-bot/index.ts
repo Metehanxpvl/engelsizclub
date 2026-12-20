@@ -6,7 +6,7 @@
 // denmeden Instagram'a hiçbir şey gitmez. Taslaklar story_queue'da kind='icerik'.
 //
 // Çağrılar (x-story-key başlığıyla):
-//   { action: "callback", cq }            admin-bot: icar:<fikir> iimg:<fikir> icpub:<id> icdel:<id>
+//   { action: "callback", cq }            admin-bot: icar:<fikir> iimg:<fikir> icpub:<id> icpk:<id> icdel:<id>
 //   { action: "edit", id, text }          admin-bot: taslağı yanıtlayarak düzeltme
 //   { action: "make", idea, fmt }         elle deneme
 //   { action: "research", idea, fmt, missing }  kendi kendine: eksik bilgiyi resmî sayfalarda arar
@@ -500,6 +500,9 @@ async function make(ideaId: number, fmt: string, prevRow: Any = null, note = "",
         },
       },
     );
+    // Doğruluk Kontrolü: taslaktaki iddialar bağımsız kaynakla karşılaştırılır (sonuç ayrı mesaj olarak gelir).
+    await fetch(`${SUPABASE_URL}/functions/v1/dogruluk-bot`, { method: "POST", headers: { "Content-Type": "application/json", "x-story-key": KEY }, body: JSON.stringify({ action: "taslak", id: row.id }) })
+      .catch((e) => console.error("dogruluk", String(e).slice(0, 100))); // dogruluk-bot hemen 200 döner, iş arka planda sürer
     if (app) await appBot({ action: "app", id: row.id, op: "goster" });
   } catch (e) {
     console.error("make", tryNo, String(e).slice(0, 200));
@@ -545,7 +548,16 @@ async function ready(id: string) {
 }
 const jpeg = (u: string) => `https://wsrv.nl/?url=${encodeURIComponent(u)}&output=jpg&q=92`;
 
-async function publish(id: number) {
+async function publish(id: number, dogrulukOnay = false) {
+  // Doğruluk Kontrolü kritik iddia bulduysa önce ayrıca onay iste.
+  const { data: on } = await db().from("story_queue").select("payload").eq("id", id).eq("kind", "icerik").maybeSingle();
+  const kritik = Number(on?.payload?.dogruluk?.kritik ?? 0);
+  if (kritik > 0 && !dogrulukOnay && !on?.payload?.dogruluk_onay) {
+    await say(`⛔ <b>İçerik #${id}</b>: Doğruluk Kontrolü <b>${kritik} kritik iddia</b> buldu (kaynakla çelişen ya da doğrulanamayan sağlık/mevzuat/tutar/tarih bilgisi). Düzeltmek için taslak mesajını yanıtla. Yine de paylaşmak istiyorsan aşağıdaki düğmeye bas.`,
+      { reply_markup: { inline_keyboard: [[{ text: "⚠️ Kontrol ettim, yine de paylaş", callback_data: `icpk:${id}` }]] } });
+    return;
+  }
+  if (dogrulukOnay && on?.payload) await db().from("story_queue").update({ payload: { ...on.payload, dogruluk_onay: true } }).eq("id", id);
   // Aynı taslak iki kez paylaşılmasın: satırı önce kilitle.
   const { data: q } = await db().from("story_queue").update({ status: "paylasiliyor" })
     .eq("id", id).eq("kind", "icerik").in("status", ["bekliyor", "hata", "onaylandi", "taslak"]).select("*").maybeSingle();
@@ -590,6 +602,10 @@ async function handleCallback(cq: Any) {
     await ack("Paylaşılıyor…");
     await noButtons();
     await publish(id);
+  } else if (act === "icpk") {
+    await ack("Paylaşılıyor…");
+    await noButtons();
+    await publish(id, true);
   } else if (act === "icdel") {
     await db().from("story_queue").update({ status: "atlandi" }).eq("id", id).eq("kind", "icerik").in("status", ["bekliyor", "hata", "onaylandi", "taslak"]);
     await ack("Vazgeçildi, fikir listede duruyor");

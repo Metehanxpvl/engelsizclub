@@ -37,6 +37,7 @@ export const MENU_RAPOR = {
 export const MENU_DIGER = {
   keyboard: [
     [{ text: "📚 Bilimsel Araştırmalar" }, { text: "⚖️ Mevzuat Kontrol" }],
+    [{ text: "🧬 Araştırma Takibi" }, { text: "🛡️ Doğruluk Kontrolü" }, { text: "🗓️ Başvuru Takibi" }],
     [{ text: "✍️ İçerik iste" }, { text: "📧 Kampanya daveti" }],
     [{ text: "👥 Takip Listesi" }, { text: "➕ Sayfa ekle" }, { text: "➖ Sayfa sil" }],
     [{ text: "🧮 Yapay zekâ kullanımı" }, { text: "🖌 Tasarım teması" }],
@@ -51,6 +52,7 @@ export const YENI: Record<string, string> = {
   "🚀 Gündem Radarı": "radar-bot", "🧮 Yapay zekâ kullanımı": "radar-bot", "🖌 Tasarım teması": "radar-bot", "🎨 Karusel Üret": "radar-bot",
   "📚 Bilimsel Araştırmalar": "radar-bot",
   "🎬 Reels Üret": "reels-bot", "📋 Yayın Onay Merkezi": "reels-bot",
+  "🧬 Araştırma Takibi": "takip-bot", "🗓️ Başvuru Takibi": "takip-bot", "🛡️ Doğruluk Kontrolü": "dogruluk-bot",
   "🧠 Ailelerin Gündemi": "gundem-bot", "🌍 Dünya Radarı": "gundem-bot", "💎 Bilgi Boşluğu": "gundem-bot",
   "📅 İçerik Takvimi": "hafiza-bot", "🕵️ Rakip Analizi": "hafiza-bot", "🧠 İçerik Hafızası": "hafiza-bot",
 };
@@ -208,6 +210,23 @@ Düğmeler: 🎨 Karusel · 🎬 Reels · 📝 Haber · 📱 Story · 🔍 Detay
 
 <b>💎 Bilgi Boşluğu</b> (Raporlar altında): yabancı kaynaklarda çok, Türkçe kaynaklarda az anlatılan konular; puanın her kalemi gösterilir.
 <b>🌍 Dünya Radarı</b>: Türkiye dışındaki gelişmeler; ülke, tarih, kaynak, durum ve sınırlılıkla. Türkiye'de bulunup bulunmadığını doğrulayamadığım için "doğrulanamadı" yazarım.`,
+  },
+  dogruluk: {
+    title: "🛡️ Doğruluk",
+    text: `<b>🛡️ Doğruluk Kontrolü</b>
+
+Düğmeye bas, sonra <b>metin</b>, <b>link</b> ya da <b>ekran görüntüsü</b> gönder. Önemli iddiaları ayırır, her birini bağımsız kaynakla karşılaştırırım: uygulamanın bilgi bankası (kaynağı ve tarihiyle), resmî gov.tr sayfaları, PubMed.
+🟢 doğrulandı · 🟡 kısmen · 🟠 güncelliği belirsiz · 🔴 çelişiyor · ⚪ kaynak yok
+
+Yapay zekânın kendi bilgisi kanıt sayılmaz. Hazırladığım karusel taslakları kendiliğinden kontrol edilir; kritik bir sorun varsa <b>✅ Instagram'da paylaş</b>'a basınca ayrıca onay isterim.`,
+  },
+  takip: {
+    title: "🧬 Takip ve hatırlatma",
+    text: `<b>🧬 Araştırma Takibi</b>
+Bir araştırmayı açıp <b>📌 Takibe Al</b>'a bas. Her sabah 07:10'da ClinicalTrials.gov ve PubMed'e bakarım: durum değişti mi, sonuç geldi mi, durduruldu mu, geri çekildi mi, düzeltme ya da endişe bildirimi var mı, yeni makale ya da bağımsız çalışma çıktı mı. Değişiklik olursa önceki ve yeni durumu bir kez yazarım.
+
+<b>🗓️ Başvuru Takibi</b>
+Mevzuat bekçisinin bulduğu, Fırsatlar ve Destekler kuyruğundaki ve senin eklediğin son başvuru tarihleri. <b>30, 7, 3 ve 1 gün kala</b> tek mesajda hatırlatırım. Süresi geçenler listeden düşer.`,
   },
   onay: {
     title: "📋 Yayın Onay Merkezi",

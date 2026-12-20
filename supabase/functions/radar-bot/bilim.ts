@@ -208,6 +208,7 @@ export async function bilimDetay(cq: Any, id: string, gorunum: "ozet" | "bilimse
     [{ text: "🎨 Karusel Hazırla", callback_data: `rd:ks:b${id}` }, { text: "🎬 Reels Senaryosu", callback_data: `rd:kr:b${id}` }],
     [{ text: "📱 Tek Sayfalık Görsel", callback_data: `rd:B:g:${id}` }, { text: "📝 Uygulama Haberi", callback_data: `rd:B:h:${id}` }],
     [{ text: "📷 Instagram Açıklaması", callback_data: `rd:B:i:${id}` }, { text: "🔄 Benzer Araştırmalar", callback_data: `rd:B:b:${id}` }],
+    [{ text: "📌 Araştırmayı Takibe Al", callback_data: `rd:B:t:${id}` }],
     ...(url ? [[{ text: "🔗 Orijinal Kaynak", url }]] : []),
     [{ text: "⬅️ Listeye dön", callback_data: "rd:B:l:hepsi:0" }],
   ]));
@@ -292,6 +293,7 @@ export async function bilimCallback(cq: Any) {
     if (!fid) return await send("Fikir kaydı oluşturulamadı.");
     return await cagir("idea-bot", { action: "make", idea: fid, fmt: "gorsel" });
   }
+  if (op === "t") { await ack(cq, "Takibe alınıyor…"); return await cagir("takip-bot", { action: "takibe_al", id: a }); }
   if (op === "k") { await ack(cq); return await konuEkrani(cq); }
   if (op === "e") { await ack(cq); await setState("menu_wait", { kind: "bilimkonu", at: Date.now() }); return await send("➕ Konuyu yaz: <code>Konu adı: terim1, terim2</code>\n(10 dakika içinde)"); }
   if (op === "x") { const kl = (await konular()).filter((k) => k.id !== a); await setState("bilim_konular", { list: kl }); await ack(cq, "Silindi"); return await konuEkrani(cq); }
