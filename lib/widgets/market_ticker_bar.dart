@@ -9,7 +9,7 @@ final _kMarketPriceFmt = NumberFormat('#,##0.00', 'tr_TR');
 final _kMarketPctFmt = NumberFormat('+0.00;-0.00', 'tr_TR');
 
 /// AppBar altı ince döviz / altın bandı (~32px). Sağ→sol sürekli marquee.
-/// İlk boyamada asla boş değildir (yerleşik yedek / önbellek).
+/// Yalnız gerçek fiyat gösterir; hiç veri yoksa bant gizlenir.
 class MarketTickerBar extends StatefulWidget {
   const MarketTickerBar({super.key});
 
@@ -23,9 +23,10 @@ class _MarketTickerBarState extends State<MarketTickerBar> {
   static const _copies = 4;
   static const _tickMs = 30;
 
-  /// Senkron yerleşik yedek — SharedPreferences gelene kadar boş şerit yok.
-  List<MarketRateItem> _items =
-      List<MarketRateItem>.from(MarketRatesService.builtInFallback);
+  List<MarketRateItem> _items = const [];
+
+  /// İlk yükleme bitene kadar bandın yeri korunur (sayfa zıplamasın).
+  bool _loading = true;
 
   final ScrollController _controller = ScrollController();
   final GlobalKey _segmentKey = GlobalKey();
@@ -44,30 +45,22 @@ class _MarketTickerBarState extends State<MarketTickerBar> {
   }
 
   Future<void> _bootstrap() async {
-    // 1) Önbellek / yerleşik (ağ yok) — hızlı güncelle.
-    try {
-      final snap = await MarketRatesService.instance.load();
-      if (!mounted) return;
-      if (!snap.isEmpty) {
-        setState(() => _items = snap.items);
-        WidgetsBinding.instance.addPostFrameCallback((_) => _measureLoop());
-      }
-    } catch (_) {
-      // Yerleşik yedek zaten ekranda; kaydırmaya devam.
+    // 1) Önbellek (ağ yok) — hızlı göster.
+    final cached = await MarketRatesService.instance.loadCached();
+    if (!mounted) return;
+    if (cached.isNotEmpty) {
+      setState(() => _items = cached);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _measureLoop());
     }
 
-    // 2) Canlı yenileme — hata olursa mevcut veri kalsın.
-    try {
-      final fresh =
-          await MarketRatesService.instance.load(forceRefresh: true);
-      if (!mounted) return;
-      if (!fresh.isEmpty) {
-        setState(() => _items = fresh.items);
-        WidgetsBinding.instance.addPostFrameCallback((_) => _measureLoop());
-      }
-    } catch (_) {
-      // Mevcut (yedek/önbellek) veri ve marquee aynen devam eder.
-    }
+    // 2) Güncel fiyatlar — hata olursa önbellek döner.
+    final fresh = await MarketRatesService.instance.refresh();
+    if (!mounted) return;
+    setState(() {
+      _items = fresh;
+      _loading = false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measureLoop());
   }
 
   void _measureLoop() {
@@ -158,9 +151,10 @@ class _MarketTickerBarState extends State<MarketTickerBar> {
 
   @override
   Widget build(BuildContext context) {
-    final items = _items.isEmpty
-        ? MarketRatesService.builtInFallback
-        : _items;
+    final items = _items;
+    if (items.isEmpty) {
+      return SizedBox(height: _loading ? MarketTickerBar.height : 0);
+    }
 
     WidgetsBinding.instance.addPostFrameCallback((_) => _measureLoop());
 
