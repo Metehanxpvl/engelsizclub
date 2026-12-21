@@ -70,9 +70,10 @@ export async function flowUret(id: number, tarz: string, yenile = false) {
   const { out } = await ai("reels-bot", `Aşağıdaki Engelsiz Club Reels senaryosunu Google Flow'da (Omni modeli) üretilecek video kliplerine böl.
 
 STİL CÜMLESİ (her klibin promptunun başına AYNEN koy): "${t.stil}"
-${t.karakter ? `ANA KARAKTER (her klipte AYNEN tekrarla): "${t.karakter}"` : "Karakterleri sen tanımla: her karakter için tek cümlelik görünüş tarifi yaz ve o karakter geçen her klipte AYNEN tekrarla."}
+${t.karakter ? `ANA KARAKTER (her klipte AYNEN tekrarla): "${t.karakter}"` : "Karakterleri sen tanımla: her karakter için tek cümlelik görünüş tarifi yaz ve o karakter geçen her klipte AYNEN tekrarla."}${s.gicik?.gorunus ? `\nGICIK KARAKTER (${s.gicik.kim}; geçtiği her klipte görünüşünü AYNEN tekrarla): "${s.gicik.gorunus}"\nGıcık karakterin sinir bozucu tavrı, Ela'nın sakin ve kendinden emin cevabı, ardından karşısındakinin bozulan yüzü jest ve mimikle net görünsün; cevap anında kamera Ela'nın yüzüne yakın olsun.` : ""}
 
 KURALLAR:
+- Seslendirmedeki "Ela:", "Görevli:" gibi etiketler yalnız konuşanı gösterir, repliğe dahil etme; her repliği prompta doğru karakterin adıyla, aynı cümle biçiminde yaz.
 - Toplam süre senaryo kadar, en fazla 40 saniye. Çok karakterli klip en fazla 10 sn, tek karakterli en fazla 13 sn.
 - prompt İngilizce sahne tarifi: stil cümlesi + karakter tarifleri + mekân + hareket + kamera açısı ve hareketi + ışık.
 - Konuşma Türkçe ve tırnak içinde, şu biçimde: Ela speaks in Turkish (Türkçe): "...". Replikleri ASLA İngilizceye çevirme; replikler senaryodaki seslendirme ve konuşma metninden AYNEN alınır; yeni bilgi, rakam, kurum adı ekleme.
