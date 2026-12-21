@@ -35,6 +35,7 @@ import 'services/app_catalog_service.dart';
 import 'services/push_notification_service.dart';
 import 'utils/async_timeout.dart';
 import 'utils/web_font_fetch.dart';
+import 'utils/web_social_browser.dart';
 import 'widgets/force_update_gate.dart';
 
 export 'meto_theme.dart';
@@ -562,11 +563,18 @@ class _MetoCareAppState extends State<MetoCareApp> {
         if (kIsWeb) {
           // Web: yalnızca başlamış ve dolmamış misafir penceresini sürdür.
           // `?misafir=destek` → izin varsa yeni/devam misafir + Destek.
+          // Instagram/Facebook iç tarayıcı: kısa viewport’ta misafir CTA
+          // kaydırma altında kalıyor; mobil gibi otomatik misafir (kota varsa).
           if (wantDestek && allowed) {
             stayGuest = true;
             await GuestLimitStore.markSessionStarted();
           } else if (started && allowed) {
             stayGuest = true;
+          } else if (!started &&
+              allowed &&
+              webIsSocialInAppBrowser()) {
+            stayGuest = true;
+            await GuestLimitStore.markSessionStarted();
           }
         } else {
           stayGuest = _user?.isGuest == true;
@@ -2115,17 +2123,19 @@ class _SplashStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bottomGap = _webBottomTapInset(context);
+    // Instagram iç tarayıcı gibi kısa ekranlarda üst markayı küçült.
+    final short = MediaQuery.sizeOf(context).height < 720;
     return Column(
       children: [
-        const _BrandHeader(
-          height: 256,
-          logoSize: 112,
-          titleSize: 24,
+        _BrandHeader(
+          height: short ? 168 : 256,
+          logoSize: short ? 72 : 112,
+          titleSize: short ? 20 : 24,
           subtitle: 'Özel gereksinimli kahramanlarımız için rehber',
         ),
         Expanded(
           child: ListView(
-            padding: EdgeInsets.fromLTRB(24, 32, 24, 16 + bottomGap),
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
             children: [
               for (final f in _features) ...[
                 Row(
@@ -2166,9 +2176,17 @@ class _SplashStep extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
               ],
-              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+        // CTA’lar sticky: Instagram WebView’da kaydırma altına saklanmasın.
+        Padding(
+          padding: EdgeInsets.fromLTRB(24, 8, 24, 12 + bottomGap),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               SizedBox(
                 width: double.infinity,
                 height: 56,
@@ -2192,36 +2210,50 @@ class _SplashStep extends StatelessWidget {
               ),
               if (showGuest) ...[
                 const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: OutlinedButton(
-                    onPressed: onGuest,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: MetoColors.primary,
-                      backgroundColor: MetoColors.card,
-                      side: BorderSide(color: MetoColors.primary, width: 1.5),
-                      tapTargetSize: MaterialTapTargetSize.padded,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      textStyle: GoogleFonts.nunito(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    child: L10nText(
-                      kIsWeb
-                          ? 'Üye olmadan göz at (5 dakika)'
-                          : 'Üye olmadan keşfet',
-                    ),
-                  ),
-                ),
+                _GuestExploreButton(onPressed: onGuest),
               ],
             ],
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Web / native ortak misafir CTA (kısa etiket web’de 5 dk uyarısı).
+class _GuestExploreButton extends StatelessWidget {
+  const _GuestExploreButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      height: 52,
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: MetoColors.primary,
+          backgroundColor: MetoColors.card,
+          side: BorderSide(color: MetoColors.primary, width: 1.5),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          textStyle: GoogleFonts.nunito(
+            fontSize: 14,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        child: L10nText(
+          kIsWeb ? 'Üye olmadan göz at (5 dakika)' : 'Üye olmadan keşfet',
+          style: TextStyle(
+            color: MetoColors.primary,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -2306,6 +2338,8 @@ class _SignInStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pinGuest = showGuest && authTab == 'giris';
+    final bottomGap = _webBottomTapInset(context);
     return Column(
       children: [
         const _BrandHeader(
@@ -2356,11 +2390,17 @@ class _SignInStep extends StatelessWidget {
               20,
               0,
               20,
-              24 + _webBottomTapInset(context),
+              pinGuest ? 12 : (24 + bottomGap),
             ),
             child: authTab == 'giris' ? _buildGiris(context) : _buildKayit(context),
           ),
         ),
+        // Instagram WebView: misafir CTA kaydırma altında kalmasın.
+        if (pinGuest)
+          Padding(
+            padding: EdgeInsets.fromLTRB(20, 0, 20, 12 + bottomGap),
+            child: _GuestExploreButton(onPressed: onGuest),
+          ),
       ],
     );
   }
@@ -2567,34 +2607,7 @@ class _SignInStep extends StatelessWidget {
             ),
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 16),
-          // Web: 5 dk misafir CTA. Native: mevcut “Üye olmadan keşfet”.
-          if (showGuest)
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: OutlinedButton(
-                onPressed: onGuest,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: MetoColors.primary,
-                  backgroundColor: MetoColors.card,
-                  side: BorderSide(color: MetoColors.primary),
-                  tapTargetSize: MaterialTapTargetSize.padded,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-                child: L10nText(
-                  kIsWeb
-                      ? 'Üye olmadan göz at (5 dakika)'
-                      : 'Üye olmadan keşfet',
-                  style: TextStyle(
-                    color: MetoColors.primary,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ),
+          // Misafir CTA altta sticky; kaydırılan formda tekrarlanmaz.
         ],
       ],
     );
