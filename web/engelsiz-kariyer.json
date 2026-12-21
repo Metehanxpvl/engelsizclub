@@ -1,13 +1,35 @@
 {
   "source": "https://esube.iskur.gov.tr/istihdam/AcikIsIlanAra.aspx",
-  "fetchedAt": "2026-12-20T00:00:49.799Z",
+  "fetchedAt": "2026-12-21T00:34:58.316Z",
   "ok": true,
-  "totalHint": 2558,
+  "totalHint": 2534,
   "counts": {
-    "kamu": 0,
-    "ozel": 2558
+    "kamu": 2,
+    "ozel": 2532
   },
   "items": [
+    {
+      "id": "00009942540",
+      "title": "Büro İşçisi",
+      "city": "İzmir / Bornova",
+      "date": "25.12.2026",
+      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=uGHJsRr1aDg%2bcDSAcWwnEQ%3d%3d",
+      "positions": "1",
+      "employerType": "Kamu",
+      "workType": "Tam Zamanlı",
+      "sektor": "kamu"
+    },
+    {
+      "id": "00009942580",
+      "title": "Beden İşçisi (Genel)",
+      "city": "Kayseri / Melikgazi",
+      "date": "25.12.2026",
+      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=boxFDAhGCYw8UmTMFXFEbA%3d%3d",
+      "positions": "1",
+      "employerType": "Kamu",
+      "workType": "Tam Zamanlı",
+      "sektor": "kamu"
+    },
     {
       "id": "00009943270",
       "title": "Beden İşçisi (Genel)",
@@ -4678,6 +4700,17 @@
       "city": "Kayseri / Melikgazi",
       "date": "12.01.2027",
       "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=olt3G8MeCbEQekBgWCdrRQ%3d%3d",
+      "positions": "1",
+      "employerType": "Özel",
+      "workType": "Tam Zamanlı",
+      "sektor": "ozel"
+    },
+    {
+      "id": "00009936799",
+      "title": "Genel Alan Temizleme Görevlisi/Meydancı",
+      "city": "Ankara / Sincan",
+      "date": "31.01.2027",
+      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=dUo0JReOcW%2fdafyH92dlTA%3d%3d",
       "positions": "1",
       "employerType": "Özel",
       "workType": "Tam Zamanlı",
@@ -12890,17 +12923,6 @@
       "sektor": "ozel"
     },
     {
-      "id": "00009923287",
-      "title": "Muhasebe Elemanı",
-      "city": "İstanbul / Sarıyer",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=QVhDOO2lt0gm%2bTUQ4SlEyg%3d%3d",
-      "positions": "2",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
       "id": "00009923322",
       "title": "Beden İşçisi (Genel)",
       "city": "İstanbul / Şişli",
@@ -16212,17 +16234,6 @@
       "sektor": "ozel"
     },
     {
-      "id": "00009918534",
-      "title": "Beden İşçisi (Genel)",
-      "city": "Düzce / Düzce merkez",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=dFaf9gr7O8DhvMGgpwgEvg%3d%3d",
-      "positions": "2",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
       "id": "00009918536",
       "title": "Beden İşçisi (Genel)",
       "city": "Gaziantep / Şehitkamil",
@@ -17840,17 +17851,6 @@
       "sektor": "ozel"
     },
     {
-      "id": "00009914912",
-      "title": "Satış Elemanı / Danışmanı",
-      "city": "İstanbul / Maltepe",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=zANJ3Q6XG4zLjONDz6pwRg%3d%3d",
-      "positions": "2",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
       "id": "00009914913",
       "title": "Beden İşçisi (Genel)",
       "city": "İstanbul / Arnavutköy",
@@ -17878,17 +17878,6 @@
       "city": "İstanbul / Esenler",
       "date": "24.12.2026",
       "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=2E5fzYWeOgr7KfkDr9hhWA%3d%3d",
-      "positions": "1",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
-      "id": "00009914926",
-      "title": "Mutfak Görevlisi",
-      "city": "İstanbul / Pendik",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=GSd56cDfwcNWgqN3TkLMaw%3d%3d",
       "positions": "1",
       "employerType": "Özel",
       "workType": "Tam Zamanlı",
@@ -18076,17 +18065,6 @@
       "city": "İzmir / Karabağlar",
       "date": "23.12.2026",
       "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=iFjuASNqxtAjJUB%2bkfxppQ%3d%3d",
-      "positions": "1",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
-      "id": "00009915038",
-      "title": "Yazılım Mühendisi",
-      "city": "İstanbul / Maltepe",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=NSUUKrvfC%2fgYGXgWeNqMIA%3d%3d",
       "positions": "1",
       "employerType": "Özel",
       "workType": "Tam Zamanlı",
@@ -18340,17 +18318,6 @@
       "city": "İstanbul / Esenyurt",
       "date": "24.12.2026",
       "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=%2f4bWrIrAHfhhSb5UNrgtwQ%3d%3d",
-      "positions": "1",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
-      "id": "00009915494",
-      "title": "Satış Elemanı / Danışmanı",
-      "city": "İstanbul / Pendik",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=Vcoc87rpKTCR%2f%2bvaPrOoVA%3d%3d",
       "positions": "1",
       "employerType": "Özel",
       "workType": "Tam Zamanlı",
@@ -19325,17 +19292,6 @@
       "sektor": "ozel"
     },
     {
-      "id": "00009913068",
-      "title": "Temizlik Görevlisi (Hastane)",
-      "city": "İstanbul / Üsküdar",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=337D81fGWfVafsvnt6TLFg%3d%3d",
-      "positions": "1",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
       "id": "00009913168",
       "title": "Servis Elemanı (Garson)",
       "city": "İstanbul / Arnavutköy",
@@ -19606,17 +19562,6 @@
       "date": "23.12.2026",
       "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=SDsftTPN%2bL9nw5zCcwC3Gw%3d%3d",
       "positions": "2",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
-      "id": "00009913341",
-      "title": "Beden İşçisi (Genel)",
-      "city": "Tekirdağ / Kapaklı",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=PmWfNA5g4NegEGgu8i%2bBZg%3d%3d",
-      "positions": "3",
       "employerType": "Özel",
       "workType": "Tam Zamanlı",
       "sektor": "ozel"
@@ -19990,17 +19935,6 @@
       "city": "İstanbul / Silivri",
       "date": "23.12.2026",
       "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=mSI%2fSwPFqQDNuDsDg%2bNfQA%3d%3d",
-      "positions": "1",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
-      "id": "00009913847",
-      "title": "Gemi İnşa Teknisyeni",
-      "city": "İstanbul / Pendik",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=kK83Yhv02o5qUryo1DCIQQ%3d%3d",
       "positions": "1",
       "employerType": "Özel",
       "workType": "Tam Zamanlı",
@@ -20662,17 +20596,6 @@
       "date": "22.12.2026",
       "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=n84L7OqRV3aMLjXVsdmApg%3d%3d",
       "positions": "2",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
-      "id": "00009910969",
-      "title": "Klinik Araştırma Saha Görevlisi",
-      "city": "Ankara / Çankaya",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=H5wHb9SivJxxlOi%2fGJljbw%3d%3d",
-      "positions": "10",
       "employerType": "Özel",
       "workType": "Tam Zamanlı",
       "sektor": "ozel"
@@ -21597,50 +21520,6 @@
       "date": "07.01.2027",
       "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=c4LDWML96m%2fW5ptBATECuQ%3d%3d",
       "positions": "2",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
-      "id": "00009910594",
-      "title": "Beden İşçisi (Genel)",
-      "city": "Gaziantep / Şehitkamil",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=QhPXqsCF%2bYF7B1beYGyEhQ%3d%3d",
-      "positions": "3",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
-      "id": "00009910660",
-      "title": "Beden İşçisi (Genel)",
-      "city": "Antalya / Alanya",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=wA62WsSzzDvabI88qquBfw%3d%3d",
-      "positions": "2",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
-      "id": "00009910728",
-      "title": "Temizlik Görevlisi",
-      "city": "Balıkesir / Gönen / Balıkesir",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=jhGeHhvALtl9KhkANtyu1A%3d%3d",
-      "positions": "1",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
-      "id": "00009910732",
-      "title": "Beden İşçisi (Genel)",
-      "city": "Antalya / Manavgat",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=IA4u8jYGIk0REzFvej6wLw%3d%3d",
-      "positions": "1",
       "employerType": "Özel",
       "workType": "Tam Zamanlı",
       "sektor": "ozel"
@@ -24099,17 +23978,6 @@
       "sektor": "ozel"
     },
     {
-      "id": "00009889778",
-      "title": "Temizlik Görevlisi",
-      "city": "İstanbul / Başakşehir",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=MC5TpStZCJXi77w1y4YwtQ%3d%3d",
-      "positions": "1",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
       "id": "00009889859",
       "title": "Beden İşçisi (Genel)",
       "city": "Tekirdağ / Ergene",
@@ -25397,17 +25265,6 @@
       "sektor": "ozel"
     },
     {
-      "id": "00009875086",
-      "title": "Satın Alma Görevlisi",
-      "city": "İstanbul / Kartal",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=d%2fCYAFvKn00NbBddrqGB3A%3d%3d",
-      "positions": "1",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
       "id": "00009875141",
       "title": "Müşteri Temsilcisi",
       "city": "İstanbul / Ümraniye",
@@ -25776,17 +25633,6 @@
       "city": "İstanbul / Sultanbeyli",
       "date": "18.01.2027",
       "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=VacRlPrYBiiC9disKZt6ig%3d%3d",
-      "positions": "2",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
-      "id": "00009871386",
-      "title": "Beden İşçisi (Genel)",
-      "city": "Mardin / Artuklu",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=FzMWwFmoK%2bRlxP9RntarVQ%3d%3d",
       "positions": "2",
       "employerType": "Özel",
       "workType": "Tam Zamanlı",
@@ -27498,17 +27344,6 @@
       "sektor": "ozel"
     },
     {
-      "id": "00009836638",
-      "title": "Büro Memuru (Genel)",
-      "city": "İstanbul / Şişli",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=C%2fKAA9wQ9SQiMZKd9WSPgw%3d%3d",
-      "positions": "3",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
       "id": "00009836791",
       "title": "Büro Memuru (Genel)",
       "city": "İstanbul / Sarıyer",
@@ -27734,17 +27569,6 @@
       "city": "İstanbul / Sancaktepe",
       "date": "27.12.2026",
       "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=ON%2bXlk%2bXZJTm06EhTmRKCg%3d%3d",
-      "positions": "1",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
-      "id": "00009828769",
-      "title": "Yazılım Mühendisi",
-      "city": "İstanbul / Maltepe",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=4ceFvhAKKBVH%2bHKKTU3aMA%3d%3d",
       "positions": "1",
       "employerType": "Özel",
       "workType": "Tam Zamanlı",
@@ -28048,100 +27872,12 @@
       "sektor": "ozel"
     },
     {
-      "id": "00009824875",
-      "title": "Büro İşçisi",
-      "city": "İstanbul / Bakırköy",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=3Th2B6Fat2Vmvfio1LZs3g%3d%3d",
-      "positions": "3",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
-      "id": "00009824967",
-      "title": "Büro Memuru (Genel)",
-      "city": "İstanbul / Avcılar",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=zCPh%2b%2b0VeZnRY3ITQSe49Q%3d%3d",
-      "positions": "9",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
       "id": "00009824986",
       "title": "Müşteri Temsilcisi",
       "city": "İstanbul / Ataşehir",
       "date": "22.12.2026",
       "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=HOhR4V2GMKRsyjQ3pzZpyw%3d%3d",
       "positions": "1",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
-      "id": "00009825340",
-      "title": "Beden İşçisi (Genel)",
-      "city": "İstanbul / Başakşehir",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=%2fE0PfRX5EpjYmPubkSuIvQ%3d%3d",
-      "positions": "2",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
-      "id": "00009826166",
-      "title": "Bulaşıkçı (Stevard)",
-      "city": "İstanbul / Başakşehir",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=jlCTG3W0Sz44wVBfTJdMWw%3d%3d",
-      "positions": "1",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
-      "id": "00009826347",
-      "title": "Perakende Satış Elemanı (Gıda)",
-      "city": "İstanbul / Başakşehir",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=uzlr6Hwc%2bFU%2fMRUKFnw3RQ%3d%3d",
-      "positions": "1",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
-      "id": "00009821921",
-      "title": "Beden İşçisi (Genel)",
-      "city": "Yalova / Altınova",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=sucjm2LMbi1x09OdaxyL8Q%3d%3d",
-      "positions": "2",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
-      "id": "00009823035",
-      "title": "Büro Memuru (Genel)",
-      "city": "Hatay / İskenderun",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=luJNtJhaweaZgBeiFwkC5w%3d%3d",
-      "positions": "2",
-      "employerType": "Özel",
-      "workType": "Tam Zamanlı",
-      "sektor": "ozel"
-    },
-    {
-      "id": "00009823114",
-      "title": "Genel Alan Temizleme Görevlisi/Meydancı",
-      "city": "İstanbul / Arnavutköy",
-      "date": "20.12.2026",
-      "applyUrl": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID=BxpGzFoh%2bcp8fCsrNwEM0Q%3d%3d",
-      "positions": "2",
       "employerType": "Özel",
       "workType": "Tam Zamanlı",
       "sektor": "ozel"
