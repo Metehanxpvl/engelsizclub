@@ -1,6 +1,6 @@
 {
   "source": "engelsiz-club-global-news",
-  "fetchedAt": "2026-12-19T00:57:01Z",
+  "fetchedAt": "2026-12-21T00:42:22Z",
   "ok": true,
   "count": 180,
   "items": [
@@ -995,6 +995,20 @@
       "source_url": "https://www.disabilityscoop.com/2026/11/10/football-coach-with-down-syndrome-is-retiring-but-his-impact-will-last/32263/",
       "image_url": "",
       "published_at": "2026-11-10T02:01:55Z",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
+      "id": "76c236c40d3457e31c700a1b",
+      "title": "İçerik Geliştirme Araçlarının Web Erişilebilirliğindeki Çarpan Etkisi",
+      "title_original": "The multiplier effect: How authoring tools can transform web accessibility",
+      "summary": "W3C WAI Direktörü Shawn Lawton Henry, içerik hazırlama ve geliştirme araçlarının daha az çabayla geniş çaplı dijital içeriği nasıl erişilebilir kılabileceğini ve bu araçların erişilebilirlikte yarattığı çarpan etkisini açıklıyor.",
+      "summary_original": "In the W3C blog post The multiplier effect: How authoring tools can transform web accessibility , W3C WAI Director Shawn Lawton Henry covers how authoring tools can help make vast amounts of content more accessible with less effort.",
+      "category": "erisilebilirlik",
+      "source_name": "W3C WAI",
+      "source_url": "https://www.w3.org/WAI/news/2026-11-10/atag-blog/",
+      "image_url": "",
+      "published_at": "2026-11-10T00:00:00Z",
       "status": "pending_review",
       "lang": "tr"
     },
@@ -2147,6 +2161,20 @@
       "lang": "tr"
     },
     {
+      "id": "a97f2f42fbe26748ae332e6b",
+      "title": "Daha Erişilebilir Kullanıcı Deneyimleri İçin WCAG 3 Geliştiriliyor",
+      "title_original": "Crafting WCAG 3 for more accessible user experiences",
+      "summary": "W3C WAI Direktörü Shawn Lawton Henry, yayımlanan blog yazısında W3C Erişilebilirlik Yönergeleri 3'ün (WCAG 3) geliştirilme sürecindeki hedefleri ve karşılaşılan zorlukları ele alıyor.",
+      "summary_original": "In the W3C blog post Crafting WCAG 3 for more accessible user experiences , W3C WAI Director Shawn Lawton Henry covers some of the stakes and challenges in developing W3C Accessibility Guidelines (WCAG) 3.",
+      "category": "erisilebilirlik",
+      "source_name": "W3C WAI",
+      "source_url": "https://www.w3.org/WAI/news/2026-09-25/wcag3-blog/",
+      "image_url": "",
+      "published_at": "2026-09-25T00:00:00Z",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
       "id": "b23465ce2b18b59fa694889b",
       "title": "Opera Praktikos, Amerikan İşaret Dili ve Bel Canto'yu Birleştiren 'La Sonnambula' Prömiyerini Yapıyor",
       "title_original": "Opera Praktikos Premieres ASL and Bel Canto La Sonnambula",
@@ -2283,6 +2311,20 @@
       "source_url": "https://www.disabilityscoop.com/2026/09/22/voucher-in-hand-no-school-to-spend-it-on-thousands-of-students-in-special-ed-returned-aid/32183/",
       "image_url": "",
       "published_at": "2026-09-22T02:01:07Z",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
+      "id": "cce7001e1cc0722a098af208",
+      "title": "WCAG 2.2 ve 2.1 Standartlarının Yetkili Fransızca Çevirileri Güncellendi",
+      "title_original": "WCAG 2.2 and 2.1 in French — Authorized translations updated",
+      "summary": "Web İçeriği Erişilebilirlik Yönergeleri (WCAG) 2.2 ve 2.1 sürümlerinin yetkili Fransızca çevirileri güncellendi. W3C yetkili çeviri sürecine uygun şekilde yenilenen bu dokümanlar, dijital erişilebilirliğin küresel standartlara uyumunu destekliyor. W3C, erişilebilirlik kaynaklarının ve standartlarının tüm dillere çevrilmesini teşvik etmeye devam ediyor.",
+      "summary_original": "The French authorized translations of Web Content Accessibility Guidelines ( WCAG ) are updated: Règles pour l’accessibilité des contenus web (WCAG) 2.2 is now based on the 12 December 2024 publication of WCAG 2.2. Règles pour l’accessibilité des contenus web (WCAG) 2.1 is now based on the 6 May 2025 publication of WCAG 2.1. These translations followed the W3C authorized translations process . Other translations of WAI resources are listed in All WAI Translations . W3C WAI thanks all who contribute to translations, and encourages translations of W3C accessibility standards and resources in all languages. If you might be interested in translating resources, see Translating WAI Resources .",
+      "category": "erisilebilirlik",
+      "source_name": "W3C WAI",
+      "source_url": "https://www.w3.org/WAI/news/2026-09-22/wcag-french/",
+      "image_url": "",
+      "published_at": "2026-09-22T00:00:00Z",
       "status": "pending_review",
       "lang": "tr"
     },
@@ -2479,48 +2521,6 @@
       "source_url": "https://www.bbc.co.uk/news/articles/cn45730j7ngo?at_medium=RSS&at_campaign=rss",
       "image_url": "",
       "published_at": "2026-09-10T06:43:59Z",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "9f9838d560b546772f0c3c86",
-      "title": "Bipolar Bozukluk ve OKB ile Yaşamak: Bir Yaşam Öyküsü",
-      "title_original": "Living With Bipolar Disorder and OCD: A Life Story",
-      "summary": "Bipolar bozukluk ve OKB ile yıllarca tanı almadan yaşamanın kişisel öyküsü; tanı sürecini, iş yeri zorluklarını, engelliliği, damgalanmayı ve aile yaşamını ele almaktadır.",
-      "summary_original": "A personal account of living undiagnosed for years with bipolar disorder and OCD, covering diagnosis, work struggles, disability, stigma, and family life",
-      "category": "haklar",
-      "source_name": "Disabled World",
-      "source_url": "https://www.disabled-world.com/disability/blogs/ocd-story.php",
-      "image_url": "",
-      "published_at": "2026-09-09T15:43:00Z",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "7144aa08e1cf8c3956f239bc",
-      "title": "Northern, ORR İncelemesinin Ardından Engellilik Eğitimini Geliştirdi",
-      "title_original": "Northern Improves Disability Training After ORR Review",
-      "summary": "Northern Trains, bu yıl Demiryolu ve Karayolu Ofisi tarafından yürütülen bir soruşturmanın ardından, yolcularla ilgilenen personelin engellilik farkındalığı eğitimini iyileştirmek için 23 eylemi tamamladı.",
-      "summary_original": "Northern Trains completed 23 actions to fix disability awareness training for passenger-facing staff after an Office of Rail and Road investigation this year",
-      "category": "erisilebilirlik",
-      "source_name": "Disabled World",
-      "source_url": "https://www.disabled-world.com/news/uk/northern.php",
-      "image_url": "",
-      "published_at": "2026-09-08T21:28:00Z",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "edd83f9e211f6c605620398d",
-      "title": "95 Yaşındaki Görme Engelli Gazi, Ehliyetini Bıraktıktan Sonra Yeniden Araç Kullandı",
-      "title_original": "'Fantastic' moment blind veteran, 95, drives again after giving up licence",
-      "summary": "Beş yıl önce ehliyetini bırakan Jim Alison, bir yardım kuruluşunun desteğiyle yeniden araç kullandı.",
-      "summary_original": "Jim Alison, who gave up his licence five years ago, has driven again with support from a charity.",
-      "category": "erisilebilirlik",
-      "source_name": "BBC Disability",
-      "source_url": "https://www.bbc.co.uk/news/articles/cvgyw8np7nmo?at_medium=RSS&at_campaign=rss",
-      "image_url": "",
-      "published_at": "2026-09-06T06:08:13Z",
       "status": "pending_review",
       "lang": "tr"
     }
