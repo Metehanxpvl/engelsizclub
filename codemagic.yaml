@@ -558,10 +558,12 @@ workflows:
           # CI=true → non-interactive (no --no-confirm in current Shorebird CLI).
           shorebird patch ios \
             --release-version="$RELEASE_VERSION" \
+            --allow-asset-diffs \
             --track=stable \
             --export-options-plist=/Users/builder/export_options.plist
           shorebird patch android \
             --release-version="$RELEASE_VERSION" \
+            --allow-asset-diffs \
             --track=stable
     publishing:
       email:
