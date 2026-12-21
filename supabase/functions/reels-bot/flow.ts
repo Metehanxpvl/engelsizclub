@@ -37,6 +37,12 @@ export function replikler(seslendirme: string, kisiler: string[]): Replik[] {
   }
   return out;
 }
+/** Senaryonun denetlenecek metni: gıcık karakterin (bilerek yanlış) replikleri hariç söylenenler, kapanış ve açıklama. */
+export function denetimMetni(s: Any): string {
+  const kisiler = konusanlar(s.sahneler ?? []);
+  const ela = (s.sahneler ?? []).flatMap((x: Any) => replikler(x.seslendirme, kisiler).filter((r) => !s.gicik || r.kim === "Ela").map((r) => r.soz));
+  return [...ela, s.gicik?.cevap ?? "", s.kapanis ?? "", s.aciklama ?? ""].filter(Boolean).join("\n");
+}
 const duz = (t: string) => t.toLocaleLowerCase("tr").replace(/[^\p{L}\d]+/gu, "");
 const replikVar = (prompt: string, r: Replik) => duz((String(prompt ?? "").match(/["“][^"“”]*["”]/g) ?? []).join(" ")).includes(duz(r.soz));
 const eksikReplikler = (prompt: string, seslendirme: string, kisiler: string[]) => replikler(seslendirme, kisiler).filter((r) => !replikVar(prompt, r));

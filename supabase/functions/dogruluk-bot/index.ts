@@ -9,7 +9,7 @@
 // idea-bot bu durumda paylaşmadan önce ayrıca onay ister.
 //
 // Çağrılar (x-story-key): button {text} · input {kind:"dogruluk", text | photo_file_id, caption}
-//   taslak {id} (idea-bot, taslak hazırlanınca) · callback {cq}
+//   taslak {id} (idea-bot, taslak hazırlanınca) · taslak {id, metin} (reels-bot, senaryo hazırlanınca) · callback {cq}
 
 import { type Any, ack, aiFetch, db, esc, GEMINI_KEY, kisa, LimitDoldu, ModelDolu, send, setState, sun, TOKEN, tg } from "./ortak.ts";
 import { type Iddia, type Kanit, kanitTopla, sonucDuzelt } from "./kanit.ts";
@@ -149,20 +149,22 @@ async function kontrol(b: Any) {
 }
 
 /** idea-bot'un hazırladığı taslağı denetler; sonucu taslağa yazar (paylaşım öncesi uyarı için). */
-async function taslak(id: number) {
-  const { data: q } = await db().from("story_queue").select("id,payload,status").eq("id", id).maybeSingle();
+async function taslak(id: number, reelsMetni = "") {
+  const { data: q } = await db().from("story_queue").select("id,kind,payload,status").eq("id", id).maybeSingle();
   const d = q?.payload?.draft;
-  if (!d) return;
-  const metin = [...(d.slides ?? []).map((s: Any) => [s.title, s.text, ...(s.bullets ?? [])].filter(Boolean).join(". ")), d.caption ?? ""].join("\n");
+  const reels = q?.kind === "reels" && !!reelsMetni;
+  if (!q || (!d && !reels)) return;
+  const ad = reels ? "Reels" : "İçerik";
+  const metin = reels ? reelsMetni : [...(d.slides ?? []).map((s: Any) => [s.title, s.text, ...(s.bullets ?? [])].filter(Boolean).join(". ")), d.caption ?? ""].join("\n");
   try {
     const s = await denetle(metin);
-    const r = rapor(`<b>İçerik #${id}</b>`, s);
+    const r = rapor(`<b>${ad} #${id}</b>`, s);
     const { data: guncel } = await db().from("story_queue").select("payload").eq("id", id).maybeSingle();
     await db().from("story_queue").update({ payload: { ...(guncel?.payload ?? q.payload), dogruluk: { kritik: r.kritik, durumlar: s.sonuc.map((x) => x.durum), tarih: new Date().toISOString() } } }).eq("id", id);
-    await gonder(r.metin);
+    await gonder(r.metin + (reels && r.kritik ? `\n\n✏️ Düzeltmek için Reels #${id} senaryo mesajını yanıtla ve hangi sözün değişeceğini yaz.` : ""));
   } catch (e) {
     console.error("taslak", id, String(e).slice(0, 150));
-    if (!(e instanceof LimitDoldu)) await send(`🛡️ İçerik #${id} için doğruluk kontrolü yapılamadı (${esc(String(e).slice(0, 80))}). Paylaşmadan önce bilgileri elle kontrol et.`);
+    if (!(e instanceof LimitDoldu)) await send(`🛡️ ${ad} #${id} için doğruluk kontrolü yapılamadı (${esc(String(e).slice(0, 80))}). Paylaşmadan önce bilgileri elle kontrol et.`);
   }
 }
 
@@ -170,11 +172,11 @@ sun((b) => {
   if (b.action === "button") {
     return (async () => {
       await setState("menu_wait", { kind: "dogruluk", at: Date.now() });
-      await send("🛡️ <b>Doğruluk Kontrolü</b>\nKontrol edilecek <b>metni</b>, <b>linki</b> ya da <b>ekran görüntüsünü</b> gönder (10 dakika içinde).\n\nHer önemli iddia uygulamanın bilgi bankası, resmî gov.tr sayfaları ve PubMed ile karşılaştırılır:\n🟢 doğrulandı · 🟡 kısmen · 🟠 güncelliği belirsiz · 🔴 çelişiyor · ⚪ kaynak yok\n\nHazırladığım karusel taslakları da kendiliğinden kontrol edilir.");
+      await send("🛡️ <b>Doğruluk Kontrolü</b>\nKontrol edilecek <b>metni</b>, <b>linki</b> ya da <b>ekran görüntüsünü</b> gönder (10 dakika içinde).\n\nHer önemli iddia uygulamanın bilgi bankası, resmî gov.tr sayfaları ve PubMed ile karşılaştırılır:\n🟢 doğrulandı · 🟡 kısmen · 🟠 güncelliği belirsiz · 🔴 çelişiyor · ⚪ kaynak yok\n\nHazırladığım karusel ve Reels taslakları da kendiliğinden kontrol edilir.");
     })();
   }
   if (b.action === "input" && b.kind === "dogruluk") return kontrol(b);
-  if (b.action === "taslak") return taslak(Number(b.id));
+  if (b.action === "taslak") return taslak(Number(b.id), String(b.metin ?? ""));
   if (b.action === "callback") return (async () => { await ack(b.cq); })();
   return null;
 });
