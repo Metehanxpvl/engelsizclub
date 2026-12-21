@@ -15,7 +15,7 @@ import { type Any, ack, ADMIN_CHAT_ID, ai, cagir, cocuk, db, esc, getState, gost
 import { addWeb, knowledge, nums } from "./bilgi.ts";
 import { isOfficial, readOfficial, type Web } from "./research.ts";
 import { type Kaynak, oku, spekCoz } from "./kaynak.ts";
-import { FLOW_STIL, flowTarzSor, flowUret } from "./flow.ts";
+import { dilEkle, FLOW_STIL, flowTarzSor, flowUret } from "./flow.ts";
 
 const STIL: Record<string, { ad: string; not: string }> = {
   gercek: { ad: "🎥 Kameraya konuşma", not: "Kişi kameraya sade, samimi konuşur; araya ekran görüntüsü ve yazı girer. Sahne tarifleri gerçek çekim için." },
@@ -25,6 +25,25 @@ const STIL: Record<string, { ad: string; not: string }> = {
 };
 
 // ---------------------------------------------------------------- Reels
+
+/** Ela bölümlerinin kurgusu: izleyiciyi sinirlendiren karakter + Ela'nın ağzının payını vermesi. */
+const ELA_KURGU = `ELA KURGUSU (konu ne olursa olsun ZORUNLU; düz bilgi anlatımı yazma, kısa bir olay yaz):
+1. SİNİR (0-3 sn): bölüm gıcık karakterin haksız, izleyiciyi anında kızdıran sözüyle açılır. "hook" bu sözdür; soru kalıbı ("biliyor musunuz?") kullanma.
+2. TIRMANIŞ: gıcık karakter geri adım atmaz, bir kez daha üstten konuşur, geçiştirir ya da işi yokuşa sürer. Ela sakin kalır; izleyici "biri şuna haddini bildirsin" der.
+3. AĞZININ PAYI: Ela bağırmadan, hakaret etmeden, kısa ve zekice tek cümleyle susturur. Hak ya da destek konusunda cevap BİLGİ BANKASI'ndaki doğru bilgiye dayanır; duygu konusunda zekâsına ve duruşuna. Bu cümle paylaşılacak kadar güçlü olsun.
+4. RAHATLAMA: gıcık karakter bozulur, susar ya da mahcup olur; hakkı alınır.
+5. KAPANIŞ: Ela kameraya dönüp konunun özünü tek cümleyle söyler ve kaydetmeye/göndermeye çağırır.
+- Gıcık karakter konuya uygun, günlük hayattan kurgusal bir tip olsun (ör. işi yokuşa süren görevli, çok bilmiş komşu, park yerine göz diken sürücü, akıl veren akraba). Gerçek kişi, marka ya da belirli bir kurum adı verme; bir mesleğin tamamını kötüleme. Son bölümlerdekilerden farklı bir tip seç. Şunlar daha önce kullanıldı ya da beğenilmedi: doktor Ela'yı küçümseyen hasta, Ela'yı yok sayan garson.
+- Gıcıklığı umursamazlık, ukalalık, bencillik ya da yanlış bilgiden gelsin; engelliliğe küfür, aşağılayıcı lakap ya da alay yazma. Ela mağdur değil, güçlü taraftır; kendi hakkını ya da haksızlığa uğrayan bir aileyi savunur.
+- Gıcık karakterin yanlış iddiası aynı bölümde Ela tarafından açıkça düzeltilmeli. Gıcık karakterin repliklerinde rakam, tutar ya da kanun maddesi kullanma.
+- Bir sahnede en fazla 2 kişi konuşsun. "konusma" ve "seslendirme" içinde her repliğin başına konuşanı yaz (ör. "Görevli: ... Ela: ...").
+- "gicik": {"kim": kısa Türkçe tanım, "gorunus": İngilizce tek cümlelik görünüş tarifi (yaş, saç, kıyafet, yüz ifadesi; Ela'dan belirgin farklı), "laf": en sinir bozucu sözü, "cevap": Ela'nın ağzının payını verdiği cümle}. Bu karakterin geçtiği her sahnenin flow_prompt'unda "gorunus" cümlesini AYNEN tekrarla ve hangi repliği kimin söylediğini açıkça yaz.`;
+
+/** Son Ela bölümlerindeki gıcık karakterler (aynı tip tekrarlanmasın diye). */
+async function sonGiciklar(): Promise<string[]> {
+  const { data } = await db().from("story_queue").select("payload").eq("kind", "reels").order("id", { ascending: false }).limit(30);
+  return [...new Set((data ?? []).map((q: Any) => String(q.payload?.script?.gicik?.kim ?? "")).filter(Boolean))].slice(0, 10) as string[];
+}
 
 async function tarzSor(ideaId: number) {
   const { data: f } = await db().from("admin_ideas").select("title").eq("id", ideaId).maybeSingle();
@@ -55,6 +74,8 @@ async function uret(ideaId: number, stil: string, onceki: Any = null, duzeltme =
     bilgi.facts[x.id] = x.text;
     bilgi.text = `[${x.id}] ANA KAYNAK "${x.title}" (${x.date || "tarihsiz"}): ${x.text}\n` + bilgi.text;
   }
+  const ela = stil === "ela";
+  const eskiTipler = ela && !onceki ? await sonGiciklar() : [];
   const prompt = `Engelsiz Club Instagram hesabı için Reels senaryosu yaz. Kitle: özel gereksinimli bireyler ve aileleri.
 TARZ: ${STIL[stil].ad}. ${STIL[stil].not}
 
@@ -66,11 +87,11 @@ DOĞRULUK (en önemli kural; yanlış rakam takipçinin güvenini bitirir):
 
 ANLATIM: samimi, bilgilendirici, güvenilir. Abartılı, korkutucu, yanıltıcı ya da sansasyonel ifade yok. "Engelli çocuk" değil "özel gereksinimli çocuk".
 İlk 3 saniyede izleyiciyi durduran, merak uyandıran ama dürüst bir giriş; izleyende "bunu kaydetmeliyim, bir aileye göndermeliyim" hissi.
-
+${ela ? `\n${ELA_KURGU}\n${eskiTipler.length ? `SON BÖLÜMLERDEKİ GICIK KARAKTERLER (tekrarlama): ${eskiTipler.join(" · ")}\n` : ""}` : ""}
 BİÇİM:
 - "hook": ilk 3 saniyede söylenecek cümle.
 - "konusma": 30-45 saniyelik konuşma metninin tamamı (yaklaşık 75-110 sözcük), hook dahil.
-- "sahneler": 4-7 sahne; her birinde "zaman" (ör. "0-3 sn"), "goruntu" (sahnede ne görünür), "ekran_yazisi" (en fazla 7 sözcük), "seslendirme" (o sahnede söylenen kısım)${stil === "ela" ? `, "flow_prompt" (Google Flow için İngilizce, yazısız sahne tarifi; Ela'nın görünüşünü her sahnede aynı cümleyle tekrarla; konuşma varsa Türkçe repliği tırnak içinde ver), "devam" (bu sahne bir öncekinin devamıysa: önceki klipten hangi kareyi, son kare mi referans görsel mi, alıp nasıl kullanacağı; değilse "yeni sahne")` : ""}.
+- "sahneler": 4-7 sahne; her birinde "zaman" (ör. "0-3 sn"), "goruntu" (sahnede ne görünür), "ekran_yazisi" (en fazla 7 sözcük), "seslendirme" (o sahnede söylenen kısım)${stil === "ela" ? `, "flow_prompt" (Google Flow için İngilizce, yazısız sahne tarifi; Ela'nın görünüşünü her sahnede aynı cümleyle tekrarla; konuşma varsa Türkçe repliği tırnak içinde "Ela speaks in Turkish (Türkçe): \"...\"" biçiminde ver; repliği asla İngilizceye çevirme), "devam" (bu sahne bir öncekinin devamıysa: önceki klipten hangi kareyi, son kare mi referans görsel mi, alıp nasıl kullanacağı; değilse "yeni sahne")` : ""}.
 - "kapanis": takipçiyi harekete geçiren son cümle (kaydet, gönder, yorum yaz ya da uygulamaya yönlendir).
 - "aciklama": Instagram açıklaması, ilk satır hook, 3-5 kısa satır, kaydet ve gönder çağrısı. Rakam kuralı burada da geçerli.
 - "hashtag": 5-8 hashtag.
@@ -85,7 +106,7 @@ ${(await gecmis()).slice(0, 60).map((p) => `- ${p}`).join("\n") || "(okunamadı)
 BİLGİ BANKASI:
 ${bilgi.text}
 
-Yalnız JSON: {"yetersiz":"","hook":"","konusma":"","sahneler":[{"zaman":"","goruntu":"","ekran_yazisi":"","seslendirme":""${stil === "ela" ? ',"flow_prompt":"","devam":""' : ""}}],"kapanis":"","aciklama":"","hashtag":[],"used":[],"benzer":""}`;
+Yalnız JSON: {"yetersiz":"","hook":"","konusma":"","sahneler":[{"zaman":"","goruntu":"","ekran_yazisi":"","seslendirme":""${stil === "ela" ? ',"flow_prompt":"","devam":""' : ""}}],${ela ? '"gicik":{"kim":"","gorunus":"","laf":"","cevap":""},' : ""}"kapanis":"","aciklama":"","hashtag":[],"used":[],"benzer":""}`;
 
   let ek = "";
   for (let deneme = 0; deneme < 2; deneme++) {
@@ -93,6 +114,7 @@ Yalnız JSON: {"yetersiz":"","hook":"","konusma":"","sahneler":[{"zaman":"","gor
     if (String(o?.yetersiz ?? "").trim()) return await kaynakIste(ideaId, stil, String(o.yetersiz), web);
     const sahneler = (Array.isArray(o?.sahneler) ? o.sahneler : []).slice(0, 8);
     if (!o?.hook || !o?.konusma || sahneler.length < 3) { ek = "\n\nÖnceki cevabın eksikti, JSON'u eksiksiz ver."; continue; }
+    if (ela && !deneme && !(o.gicik?.kim && o.gicik?.gorunus && o.gicik?.laf && o.gicik?.cevap)) { ek = "\n\nÖnceki cevabında ELA KURGUSU eksikti: gıcık karakteri ve Ela'nın ona verdiği cevabı yaz, \"gicik\" alanını eksiksiz doldur."; continue; }
     const used = (Array.isArray(o.used) ? o.used.map(String) : []).filter((u: string) => bilgi.facts[u]);
     const izinli = new Set(nums(used.map((u: string) => bilgi.facts[u]).join(" ")));
     const metin = [o.hook, o.konusma, o.kapanis, o.aciklama, ...sahneler.map((s: Any) => `${s.ekran_yazisi} ${s.seslendirme}`)].join(" ");
@@ -106,6 +128,7 @@ Yalnız JSON: {"yetersiz":"","hook":"","konusma":"","sahneler":[{"zaman":"","gor
       hook: cocuk(o.hook), konusma: cocuk(o.konusma), kapanis: cocuk(o.kapanis), aciklama: cocuk(o.aciklama), benzer: String(o.benzer ?? ""),
       hashtag: (Array.isArray(o.hashtag) ? o.hashtag : []).map((h: Any) => "#" + String(h).replace(/^#/, "").replace(/\s+/g, "")).slice(0, 8),
       sahneler: sahneler.map((s: Any) => ({ zaman: String(s.zaman ?? ""), goruntu: cocuk(s.goruntu), ekran_yazisi: cocuk(s.ekran_yazisi), seslendirme: cocuk(s.seslendirme), flow_prompt: String(s.flow_prompt ?? ""), devam: String(s.devam ?? "") })),
+      ...(ela && o.gicik?.kim ? { gicik: { kim: cocuk(o.gicik.kim), gorunus: String(o.gicik.gorunus ?? ""), laf: cocuk(o.gicik.laf), cevap: cocuk(o.gicik.cevap) } } : {}),
     };
     const sources = [...new Set(used.map((u: string) => bilgi.sources[u]).filter(Boolean))];
     const kaynakLink = web.filter((w) => used.includes(w.id) && w.url).map((w) => ({ ad: w.title || w.url, url: w.url, tarih: w.date }));
@@ -138,7 +161,9 @@ async function reelsGoster(id: number) {
   const s = q.payload.script, st = STIL[q.payload.stil] ?? STIL.gercek;
   const durum: Record<string, string> = { bekliyor: "⏳ onay bekliyor", onaylandi: "✅ onaylandı", taslak: "💾 taslak", atlandi: "❌ reddedildi" };
   await send(`🎬 <b>Reels #${id}</b> — ${st.ad} · ${durum[q.status] ?? q.status}\n\n` +
-    `🪝 <b>İlk 3 saniye:</b> ${esc(s.hook)}\n\n🎙 <b>Konuşma metni</b> (~${Math.round(s.konusma.split(/\s+/).length / 2.5)} sn)\n${esc(s.konusma)}\n\n` +
+    `🪝 <b>İlk 3 saniye:</b> ${esc(s.hook)}\n\n` +
+    (s.gicik ? `😤 <b>Gıcık karakter:</b> ${esc(s.gicik.kim)}\n„${esc(s.gicik.laf)}”\n💥 <b>Ağzının payı:</b> ${esc(s.gicik.cevap)}\n\n` : "") +
+    `🎙 <b>Konuşma metni</b> (~${Math.round(s.konusma.split(/\s+/).length / 2.5)} sn)\n${esc(s.konusma)}\n\n` +
     `🎞 <b>Sahne planı</b>\n${s.sahneler.map((x: Any, i: number) => `<b>${i + 1}. ${esc(x.zaman)}</b>\n👁 ${esc(x.goruntu)}\n🔤 Ekran: ${esc(x.ekran_yazisi)}\n🗣 ${esc(x.seslendirme)}`).join("\n\n")}\n\n` +
     `📣 <b>Kapanış:</b> ${esc(s.kapanis)}\n\n📝 <b>Açıklama</b>\n${esc(s.aciklama)}\n\n${esc(s.hashtag.join(" "))}\n\n` +
     (q.payload.sources?.length ? `📚 Kaynak: ${esc(q.payload.sources.join(" · "))}\n` : "📚 Bilgi iddiası yok, farkındalık içeriği.\n") +
@@ -147,7 +172,7 @@ async function reelsGoster(id: number) {
     kb([[{ text: "🎬 Flow klip promptları", callback_data: `rl:fp:${id}` }], ...RL(id)]));
   if (q.payload.stil === "ela" && s.sahneler.some((x: Any) => x.flow_prompt)) {
     await send(`🎬 <b>Reels #${id} — Google Flow promptları</b>\n\n` + s.sahneler.map((x: Any, i: number) =>
-      `<b>Sahne ${i + 1}</b>\n<code>${esc(x.flow_prompt)}</code>\n🔗 ${esc(x.devam || "yeni sahne")}`).join("\n\n") +
+      `<b>Sahne ${i + 1}</b>\n<code>${esc(dilEkle(x.flow_prompt))}</code>\n🔗 ${esc(x.devam || "yeni sahne")}`).join("\n\n") +
       "\n\nEkran yazılarını Flow'a değil, kurguda ekle.");
   }
 }
