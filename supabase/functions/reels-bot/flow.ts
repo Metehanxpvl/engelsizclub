@@ -14,11 +14,38 @@ import { nums } from "./bilgi.ts";
 
 /** Omni'nin replikleri İngilizceye çevirmemesi için her promptun sonuna eklenen dil bloğu (iki dilde). */
 export const DIL_BLOK = `SPOKEN LANGUAGE: TURKISH ONLY. Every character speaks ONLY in Turkish (Türkçe) with natural native Turkish pronunciation and Turkish lip-sync. Say the quoted lines exactly as written in Turkish. Do NOT translate them and do NOT speak English. / KONUŞMA DİLİ: YALNIZCA TÜRKÇE. Tırnak içindeki replikleri aynen Türkçe söyle, İngilizceye çevirme.`;
-/** Konuşma içeren prompta dil bloğunu ekler (zaten varsa eklemez). Eski kayıtlı promptlar da gösterilirken düzelir. */
+/** Replik olmayan klip: Flow kendiliğinden (İngilizce) konuşma uydurmasın. */
+const SESSIZ_BLOK = "No dialogue, no speech, no voice-over in this clip; only natural ambient sound. / Bu klipte konuşma yok.";
+/** Prompta dil bloğunu ekler (zaten varsa eklemez); replik yoksa konuşmasız klip olduğunu yazar. */
 export function dilEkle(prompt: string): string {
   const p = String(prompt ?? "").trim();
-  if (!p || /TURKISH ONLY/.test(p) || !/["“”]/.test(p)) return p;
-  return `${p}\n\n${DIL_BLOK}`;
+  if (!p || /TURKISH ONLY|No dialogue, no speech/.test(p)) return p;
+  return `${p}\n\n${/["“”]/.test(p) ? DIL_BLOK : SESSIZ_BLOK}`;
+}
+
+type Replik = { kim: string; soz: string };
+const ETIKET = /^\s*(\p{Lu}[\p{L} ]{0,24}):\s*/u;
+/** Senaryoda konuşanların adları: sahne başındaki "Şoför:" gibi etiketler ve Ela. */
+const konusanlar = (sahneler: Any[]) => [...new Set(["Ela", ...sahneler.map((x) => String(x.seslendirme ?? "").match(ETIKET)?.[1]).filter(Boolean) as string[]])];
+/** "Şoför: ... Ela: ..." metnini repliklere ayırır; etiketsiz metni Ela söyler. */
+export function replikler(seslendirme: string, kisiler: string[]): Replik[] {
+  const parca = String(seslendirme ?? "").split(new RegExp(`(?:^|(?<=[\\s'"“”‘’]))(${kisiler.join("|")}):\\s*`, "u"));
+  const out: Replik[] = [];
+  for (let i = 0; i < parca.length; i += 2) {
+    const soz = parca[i].trim().replace(/^['"“”‘’]+|['"“”‘’]+$/g, "").replace(/["“”]/g, "'").trim();
+    if (/\p{L}/u.test(soz)) out.push({ kim: i ? parca[i - 1] : "Ela", soz });
+  }
+  return out;
+}
+const duz = (t: string) => t.toLocaleLowerCase("tr").replace(/[^\p{L}\d]+/gu, "");
+const replikVar = (prompt: string, r: Replik) => duz((String(prompt ?? "").match(/["“][^"“”]*["”]/g) ?? []).join(" ")).includes(duz(r.soz));
+const eksikReplikler = (prompt: string, seslendirme: string, kisiler: string[]) => replikler(seslendirme, kisiler).filter((r) => !replikVar(prompt, r));
+/** Sahnenin Türkçe repliklerini prompta kodla ekler: yapay zekâ repliği yazmayı unutursa Flow İngilizce uyduruyor. */
+export function replikEkle(prompt: string, seslendirme: string, sahneler: Any[]): string {
+  const kisiler = konusanlar(sahneler);
+  if (!String(prompt ?? "").trim() || !eksikReplikler(prompt, seslendirme, kisiler).length) return dilEkle(prompt);
+  const satir = replikler(seslendirme, kisiler).map((r) => `${r.kim === "Ela" ? "Ela" : `The other character (${r.kim})`} speaks in Turkish (Türkçe): "${r.soz}"`).join("\n");
+  return dilEkle(`${prompt.trim()}\n\nDIALOGUE (the only spoken words in this clip, in this order; dialogue starts immediately):\n${satir}`);
 }
 
 export const FLOW_STIL: Record<string, { ad: string; stil: string; karakter: string }> = {
@@ -67,7 +94,7 @@ export async function flowUret(id: number, tarz: string, yenile = false) {
   if (kayitli && !yenile) return await flowGoster(id, tarz, kayitli);
   await send(`⏳ Reels #${id} için ${t.ad} Flow promptları hazırlanıyor…`);
   const sahneler = (s.sahneler ?? []).map((x: Any, i: number) => `${i + 1}. [${x.zaman}] Görüntü: ${x.goruntu} | Seslendirme: ${x.seslendirme} | Ekran yazısı: ${x.ekran_yazisi}`).join("\n");
-  const { out } = await ai("reels-bot", `Aşağıdaki Engelsiz Club Reels senaryosunu Google Flow'da (Omni modeli) üretilecek video kliplerine böl.
+  const istek = `Aşağıdaki Engelsiz Club Reels senaryosunu Google Flow'da (Omni modeli) üretilecek video kliplerine böl.
 
 STİL CÜMLESİ (her klibin promptunun başına AYNEN koy): "${t.stil}"
 ${t.karakter ? `ANA KARAKTER (her klipte AYNEN tekrarla): "${t.karakter}"` : "Karakterleri sen tanımla: her karakter için tek cümlelik görünüş tarifi yaz ve o karakter geçen her klipte AYNEN tekrarla."}${s.gicik?.gorunus ? `\nGICIK KARAKTER (${s.gicik.kim}; geçtiği her klipte görünüşünü AYNEN tekrarla): "${s.gicik.gorunus}"\nGıcık karakterin sinir bozucu tavrı, Ela'nın sakin ve kendinden emin cevabı, ardından karşısındakinin bozulan yüzü jest ve mimikle net görünsün; cevap anında kamera Ela'nın yüzüne yakın olsun.` : ""}
@@ -92,7 +119,20 @@ Sahneler:
 ${sahneler}
 Kapanış: ${s.kapanis}
 
-Yalnız JSON: {"karakter_referans":"","klipler":[{"no":1,"sure":10,"karakter_sayisi":1,"prompt":"","devam":""}],"ekran_yazilari":[{"zaman":"0-3 sn","yazi":""}]}`, { max: 6000, ms: 90_000, isi: 0.4 });
+Yalnız JSON: {"karakter_referans":"","klipler":[{"no":1,"sure":10,"karakter_sayisi":1,"prompt":"","devam":""}],"ekran_yazilari":[{"zaman":"0-3 sn","yazi":""}]}`;
+  const kisiler = konusanlar(s.sahneler ?? []);
+  const eksikler = (l: Any[]) => {
+    const hepsi = (Array.isArray(l) ? l : []).map((k) => String(k.prompt ?? "")).join("\n");
+    return (s.sahneler ?? []).flatMap((x: Any) => eksikReplikler(hepsi, x.seslendirme, kisiler)) as Replik[];
+  };
+  let { out } = await ai("reels-bot", istek, { max: 6000, ms: 90_000, isi: 0.4 });
+  let eksik = eksikler(out?.klipler);
+  if (eksik.length) {
+    // Replik eksik kalırsa Flow konuşmayı İngilizce uydurur; bir kez daha iste.
+    const y = await ai("reels-bot", `${istek}\n\nÖnceki cevabında şu Türkçe replikler hiçbir promptta tırnak içinde AYNEN geçmiyordu; her birini ait olduğu klibe bölmeden ekle:\n${eksik.map((r) => `- ${r.kim}: "${r.soz}"`).join("\n")}`, { max: 6000, ms: 60_000, isi: 0.2 }).catch(() => null);
+    const yeni = y ? eksikler(y.out?.klipler) : eksik;
+    if (y && yeni.length < eksik.length) { out = y.out; eksik = yeni; }
+  }
   const klipler: Klip[] = (Array.isArray(out?.klipler) ? out.klipler : []).slice(0, 8).map((k: Any, i: number) => {
     const ks = Math.max(1, Number(k.karakter_sayisi) || 1);
     const sinir = ks > 1 ? 10 : 13;
@@ -103,7 +143,7 @@ Yalnız JSON: {"karakter_referans":"","klipler":[{"no":1,"sure":10,"karakter_say
   const izinli = new Set(nums([s.hook, s.konusma, s.kapanis, ...(s.sahneler ?? []).map((x: Any) => `${x.seslendirme} ${x.ekran_yazisi} ${x.goruntu}`)].join(" ")));
   const yazilar = (Array.isArray(out?.ekran_yazilari) ? out.ekran_yazilari : []).slice(0, 10).map((y: Any) => ({ zaman: String(y.zaman ?? ""), yazi: String(y.yazi ?? "") }));
   const kotu = [...new Set(nums([...klipler.map((k) => (k.prompt.match(/"[^"]*"/g) ?? []).join(" ")), ...yazilar.map((y: Any) => y.yazi)].join(" ")).filter((n) => !izinli.has(n)))];
-  const flow = { tarz, karakter_referans: String(out?.karakter_referans ?? ""), klipler, ekran_yazilari: yazilar, kontrol: kotu, tarih: new Date().toISOString() };
+  const flow = { tarz, karakter_referans: String(out?.karakter_referans ?? ""), klipler, ekran_yazilari: yazilar, kontrol: kotu, eksik: eksik.map((r) => `${r.kim}: ${r.soz}`), tarih: new Date().toISOString() };
   const { data: g } = await db().from("story_queue").select("payload").eq("id", id).maybeSingle();
   await db().from("story_queue").update({ payload: { ...(g?.payload ?? q.payload), flow: { ...((g?.payload ?? q.payload).flow ?? {}), [tarz]: flow } } }).eq("id", id);
   await flowGoster(id, tarz, flow);
@@ -115,9 +155,10 @@ async function flowGoster(id: number, tarz: string, f: Any) {
   await send(`🎬 <b>Reels #${id} — Google Flow promptları</b>\n${t.ad} · ${f.klipler.length} klip · ~${toplam} sn\n\n` +
     `1️⃣ Önce karakter referans görselini üret, sonra her klipte <b>Ingredients</b>'a ekle (karakter tutarlılığı için):\n<code>${esc(f.karakter_referans || "—")}</code>\n\n` +
     `Model: <b>Omni</b> (Türkçe diyalog için). Her promptun sonunda "yalnızca Türkçe konuş" bloğu var; silme. Klipleri sırayla üret, her klibin altındaki "devam" notuna göre ekran görüntüsü al.` +
-    (f.kontrol?.length ? `\n\n⚠️ Promptlarda senaryoda olmayan sayı var: ${esc(f.kontrol.join(", "))}. Üretmeden önce kontrol et ya da 🔄 ile yeniden üret.` : ""));
+    (f.kontrol?.length ? `\n\n⚠️ Promptlarda senaryoda olmayan sayı var: ${esc(f.kontrol.join(", "))}. Üretmeden önce kontrol et ya da 🔄 ile yeniden üret.` : "") +
+    (f.eksik?.length ? `\n\n⚠️ Şu replikler promptlarda birebir yok, üretmeden önce kontrol et ya da 🔄 ile yeniden üret:\n${f.eksik.map((e: string) => `• ${esc(e)}`).join("\n")}` : ""));
   for (const k of f.klipler as Klip[]) {
-    await send(`🎞 <b>Klip ${k.no}</b> · ${k.sure} sn · ${k.karakter_sayisi > 1 ? `${k.karakter_sayisi} karakter` : "tek karakter"}\n<code>${esc(kisa(dilEkle(k.prompt), 3500))}</code>\n\n🔗 <b>Devam:</b> ${esc(k.devam)}`);
+    await send(`🎞 <b>Klip ${k.no}</b> · ${k.sure} sn · ${k.karakter_sayisi > 1 ? `${k.karakter_sayisi} karakter` : "tek karakter"}\n<code>${esc(dilEkle(kisa(k.prompt, 3000)))}</code>\n\n🔗 <b>Devam:</b> ${esc(k.devam)}`);
   }
   await send(`🔤 <b>Kurguda eklenecek ekran yazıları</b> (Flow yazı yazamaz)\n${(f.ekran_yazilari ?? []).map((y: Any) => `• ${esc(y.zaman)}: ${esc(y.yazi)}`).join("\n") || "• yok"}\n\nKonuşma bittikten sonra kalan sessiz kısımları kurguda kırp. Uygulama ekranı gereken yerlere gerçek ekran kaydını ekle.`,
     kb([[{ text: "🔄 Yeniden üret", callback_data: `rl:fy:${id}:${tarz}` }, { text: "🎨 Başka tarz", callback_data: `rl:fp:${id}` }], [{ text: "🎬 Senaryoya dön", callback_data: `oy:ac:${id}` }]]));
