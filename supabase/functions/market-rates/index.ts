@@ -28,10 +28,30 @@ async function getir(url: string) {
   return await r.json();
 }
 
-async function truncgil(at: string): Promise<Kalem[]> {
-  const j = await getir("https://finans.truncgil.com/v4/today.json");
-  const guncel = Date.parse(String(j.Update_Date ?? "").replace(" ", "T") + "+03:00");
-  if (!Number.isFinite(guncel) || Date.now() - guncel > KAYNAK_AZAMI_YAS_MS) throw new Error(`eski veri: ${j.Update_Date}`);
+const TRUNCGIL_V4 = "https://finans.truncgil.com/v4/today.json";
+const TRUNCGIL_API = "https://finance.truncgil.com/api/today.json";
+
+// Kaynak dosyasını her dakikanın ilk saniyelerinde yeniden yazar; pg_cron da tam o
+// anda çağırdığı için yarım JSON gelebilir. Araya bekleme koyup yeniden denenir.
+async function truncgilDene(at: string, hatalar: string[]): Promise<Kalem[]> {
+  for (const [i, url] of [TRUNCGIL_V4, TRUNCGIL_API, TRUNCGIL_V4].entries()) {
+    if (i) await new Promise((r) => setTimeout(r, 6_000));
+    try {
+      const l = await truncgil(url, at);
+      if (l.length === SIRA.length) return l;
+      hatalar.push(`truncgil ${i + 1}: ${l.length} kalem`);
+      if (i === 2) return l;
+    } catch (e) { hatalar.push(`truncgil ${i + 1}: ${e}`); }
+  }
+  return [];
+}
+
+async function truncgil(url: string, at: string): Promise<Kalem[]> {
+  const govde = await getir(url);
+  const j = govde.Rates ?? govde;
+  const tarih = govde.Meta_Data?.Update_Date ?? govde.Update_Date;
+  const guncel = Date.parse(String(tarih ?? "").replace(" ", "T") + "+03:00");
+  if (!Number.isFinite(guncel) || Date.now() - guncel > KAYNAK_AZAMI_YAS_MS) throw new Error(`eski veri: ${tarih}`);
   const out: Kalem[] = [];
   for (const id of SIRA) {
     const price = sayi(j[TRUNCGIL[id]]?.Selling);
@@ -69,8 +89,7 @@ Deno.serve(async (req) => {
 
   const at = new Date().toISOString();
   const hatalar: string[] = [];
-  let yeni: Kalem[] = [];
-  try { yeni = await truncgil(at); } catch (e) { hatalar.push(`truncgil: ${e}`); }
+  const yeni = await truncgilDene(at, hatalar);
   if (!yeni.some((k) => k.id === "usd") || !yeni.some((k) => k.id === "eur")) {
     try {
       const yedek = await erApi(at);
