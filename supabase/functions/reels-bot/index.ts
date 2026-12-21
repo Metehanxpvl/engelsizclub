@@ -15,7 +15,7 @@ import { type Any, ack, ADMIN_CHAT_ID, ai, cagir, cocuk, db, esc, getState, gost
 import { addWeb, knowledge, nums } from "./bilgi.ts";
 import { isOfficial, readOfficial, type Web } from "./research.ts";
 import { type Kaynak, oku, spekCoz } from "./kaynak.ts";
-import { dilEkle, FLOW_STIL, flowTarzSor, flowUret } from "./flow.ts";
+import { FLOW_STIL, flowTarzSor, flowUret, replikEkle } from "./flow.ts";
 
 const STIL: Record<string, { ad: string; not: string }> = {
   gercek: { ad: "🎥 Kameraya konuşma", not: "Kişi kameraya sade, samimi konuşur; araya ekran görüntüsü ve yazı girer. Sahne tarifleri gerçek çekim için." },
@@ -171,9 +171,11 @@ async function reelsGoster(id: number) {
     `\nPaylaşmadan önce bilgileri kontrol et.\n✏️ Düzeltmek için bu mesajı <b>yanıtla</b>, neyin değişeceğini yaz.`,
     kb([[{ text: "🎬 Flow klip promptları", callback_data: `rl:fp:${id}` }], ...RL(id)]));
   if (q.payload.stil === "ela" && s.sahneler.some((x: Any) => x.flow_prompt)) {
-    await send(`🎬 <b>Reels #${id} — Google Flow promptları</b>\n\n` + s.sahneler.map((x: Any, i: number) =>
-      `<b>Sahne ${i + 1}</b>\n<code>${esc(dilEkle(x.flow_prompt))}</code>\n🔗 ${esc(x.devam || "yeni sahne")}`).join("\n\n") +
-      "\n\nEkran yazılarını Flow'a değil, kurguda ekle.");
+    // Her sahne ayrı mesaj: Telegram sınırı promptun sonundaki replik ve dil bloğunu kesmesin.
+    await send(`🎬 <b>Reels #${id} — Google Flow promptları</b>\n\nTürkçe replikler ve "yalnızca Türkçe" uyarısı promptların içinde; promptu sonuna kadar kopyala. Ekran yazılarını Flow'a değil, kurguda ekle.`);
+    for (const [i, x] of s.sahneler.entries()) {
+      if (x.flow_prompt) await send(`<b>Sahne ${i + 1}</b>\n<code>${esc(replikEkle(kisa(x.flow_prompt, 2200), x.seslendirme, s.sahneler))}</code>\n🔗 ${esc(x.devam || "yeni sahne")}`);
+    }
   }
 }
 
