@@ -446,14 +446,16 @@ async function make(ideaId: number, fmt: string, prevRow: Any = null, note = "",
       pages = [{ kind: "tek", title: d.title, bullets: d.slides.map((s: Any) => s.title), source: src(d.sources), tema }];
     } else {
       const kb = addWeb(await knowledge(), web);
+      // Kaynaklar tek satıra sığıyorsa ayrı slayt açılmaz, son slaytın altına yazılır (slide_svg en fazla 70 karakter basar).
+      const tekSatir = `Kaynak: ${src(d.sources)}`.length <= 70;
       pages = [
         { kind: "kapak", title: d.title, text: d.subtitle },
         ...d.slides.map((s: Any, i: number) => TURLER[d.tur]?.iki
           ? { kind: "iki", no: i + 1, title: s.title, a: TURLER[d.tur].iki![0], text: s.text, b: TURLER[d.tur].iki![1], text2: s.text2 }
           : { kind: "madde", no: i + 1, title: s.title, text: s.text, source: opt.kv ? "" : src(s.used.map((u: string) => kb.sources[u]).filter(Boolean)) }),
         ...(opt.kv ? [{ kind: "kunye", title: opt.kv.tip === "bilim" ? "Makale künyesi" : "Kaynak", rows: opt.kv.kunye, not: opt.kv.not }]
-          : d.sources.length ? [{ kind: "tek", title: "Kaynaklar", bullets: d.sources.slice(0, 5) }] : []),
-        { kind: "son", title: d.closing, text: "Yorumlara yaz, bir aileye de gönder" },
+          : d.sources.length && !tekSatir ? [{ kind: "tek", title: "Kaynaklar", bullets: d.sources.slice(0, 5) }] : []),
+        { kind: "son", title: d.closing, text: "Yorumlara yaz, bir aileye de gönder", source: !opt.kv && tekSatir ? src(d.sources) : "" },
       ].map((p, i, a) => ({ ...p, page: i + 1, total: a.length, tema }));
     }
     const stamp = Date.now();
