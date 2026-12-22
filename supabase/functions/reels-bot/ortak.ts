@@ -1,7 +1,7 @@
 // Telegram, durum ve yapay zekâ yardımcıları (yeni içerik merkezi botlarında aynı dosya).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { ADMIN_CHAT_ID, GEMINI_KEY, IG_TOKEN, KEY, SERVICE_KEY, SUPABASE_URL, TOKEN } from "./config.ts";
-import { aiFetch, LimitDoldu, yedek } from "./temel.ts";
+import { aiFetch, durum, LimitDoldu, say, yedek } from "./temel.ts";
 export * from "./config.ts";
 export * from "./temel.ts";
 
@@ -43,7 +43,22 @@ export async function cagir(fn: string, body: unknown) {
 }
 
 const HIZLI = ["gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-flash-latest"]; // toplu iş: iyi modellerin kotasını harcama
-const IYI = ["gemini-flash-latest", "gemini-3.8-flash", "gemini-flash-lite-latest"];
+const IYI = ["gemini-flash-latest", "gemini-3.8-flash", "gemini-3-flash-preview", "gemini-flash-lite-latest"];
+/** Yoğunluk (503) alan modele bu kadar bekleyip bir kez daha sorulur. */
+const YOGUN_BEKLE_MS = 8000;
+/** Hiçbir model (yedek dahil) cevap vermedi. */
+export class AiYok extends Error {}
+/** Modellerin en erken ne zaman yeniden denenebileceğini Türkiye saatiyle söyler. */
+async function neZaman(): Promise<string> {
+  const now = Date.now();
+  const kota = (await durum())?.kota ?? {};
+  const t = Math.max(now + 60_000, Math.min(...IYI.map((m) => Number(kota[m] ?? 0) > now ? Number(kota[m]) : now + 5 * 60_000)));
+  const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", ...o });
+  const gun = (ms: number) => f({ day: "numeric", month: "long" }).format(new Date(ms));
+  // Bir dakika yukarı yuvarla: söylenen saatte bekleme kesin bitmiş olsun.
+  const saat = f({ hour: "2-digit", minute: "2-digit" }).format(new Date(t + 60_000));
+  return gun(t) === gun(now) ? saat : `${gun(t)} ${saat}`;
+}
 const dolu = new Set<string>();
 /** Model nesne yerine dizi ya da alt alta nesneler döndürse de okur. */
 export function coz(t: string): Any {
@@ -62,10 +77,17 @@ export async function ai(fn: string, prompt: string, o: { max?: number; ms?: num
     const kalan = son - Date.now();
     if (dolu.has(model) || kalan < 8000) continue;
     try {
-      const r = await aiFetch(fn, model, `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(GEMINI_KEY)}`, {
-        method: "POST", signal: AbortSignal.timeout(Math.min(45_000, kalan)), headers: { "content-type": "application/json" },
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(GEMINI_KEY)}`;
+      const istek = (ms: number): RequestInit => ({
+        method: "POST", signal: AbortSignal.timeout(Math.min(45_000, ms)), headers: { "content-type": "application/json" },
         body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: o.isi ?? 0.2, maxOutputTokens: o.max ?? 4000, responseMimeType: "application/json" } }),
-      }, o.arka);
+      });
+      let r = await aiFetch(fn, model, url, istek(kalan), o.arka);
+      if (r.status === 503 && son - Date.now() > YOGUN_BEKLE_MS + 20_000) {
+        await new Promise((ok) => setTimeout(ok, YOGUN_BEKLE_MS));
+        r = await fetch(url, istek(son - Date.now()));
+        await say(fn, model, r.ok);
+      }
       const j = await r.json().catch(() => ({}));
       if (r.status === 429) dolu.add(model);
       if (!r.ok) throw new Error(`${r.status} ${j?.error?.message ?? ""}`);
@@ -79,7 +101,7 @@ export async function ai(fn: string, prompt: string, o: { max?: number; ms?: num
   }
   const y = son - Date.now() > 8000 ? await yedek([{ text: prompt }], o.max ?? 4000, Math.min(60_000, son - Date.now())) : null;
   if (y) return { out: y, model: "yedek" };
-  throw hata ?? new Error("yapay zekâ cevap vermedi");
+  throw new AiYok(String(hata ?? "yapay zekâ cevap vermedi"));
 }
 
 export async function ig(path: string, params: Record<string, string>): Promise<Any> {
@@ -110,6 +132,8 @@ export function sun(run: (b: Any) => Promise<unknown> | null, hemen: Record<stri
       console.error(b.action, e);
       await send(e instanceof LimitDoldu
         ? "🧮 Bugünkü yapay zekâ sınırı doldu. Yarın sıfırlanır; sınırı <b>⚙️ Diğer → 🧮 Yapay zekâ kullanımı</b> bölümünden artırabilirsin."
+        : e instanceof AiYok
+        ? `⏳ Gemini şu an yoğun ya da günlük ücretsiz hakkı dolu, bu yüzden işi bitiremedim. Sende bir hata yok. <b>${await neZaman()}</b> sonrasında aynı düğmeye tekrar bas.`
         : "⚠️ Bir sorun çıktı, işi bitiremedim. Biraz sonra tekrar dener misin?");
     }));
     return json(200, { ok: true });
