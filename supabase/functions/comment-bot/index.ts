@@ -28,9 +28,11 @@ import { yedek } from "./yedek.ts";
 type Any = any;
 
 const IG_USERNAME = "engelsizclub";
-const MODELS = ["gemini-flash-latest", "gemini-3.8-flash", "gemini-flash-lite-latest"];
+const MODELS = ["gemini-flash-latest", "gemini-3.8-flash", "gemini-flash-lite-latest", "gemini-3-flash-preview"];
 const MAX_NEW_PER_SCAN = 10;
 const LOOKBACK_DAYS = 3;
+/** Yapay zekâ cevap veremezse yorum bu süre boyunca her taramada yeniden denenir; sonra taslaksız gönderilir. */
+const RETRY_MS = 6 * 3600_000;
 const THANKS = [
   "Çok teşekkür ederiz 💚",
   "Ne mutlu bize, teşekkürler 🙏💚",
@@ -161,7 +163,7 @@ async function gemini(prompt: string): Promise<Any> {
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             contents: [{ role: "user", parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.2, maxOutputTokens: 900, responseMimeType: "application/json" },
+            generationConfig: { temperature: 0.2, maxOutputTokens: 4000, responseMimeType: "application/json" },
           }),
         },
       );
@@ -173,7 +175,7 @@ async function gemini(prompt: string): Promise<Any> {
       lastErr = e;
     }
   }
-  const y = await yedek([{ text: prompt }], 900);
+  const y = await yedek([{ text: prompt }], 1800);
   if (y) return y;
   throw lastErr ?? new Error("Gemini yanıt vermedi");
 }
@@ -208,10 +210,15 @@ KESİN KURALLAR:
 - Yorum bir bilgiyi düzeltiyorsa (ör. "6 ay değil 1 yıl"), kaynaktaki bilgiyle karşılaştır; kaynak yorumu doğruluyorsa kabul et, kaynakta yoksa "kontrol edeceğiz" de ve note'a yaz.
 - Cevabı kaynaklarda GERÇEKTEN yoksa uydurma: confidence "low", note'a "Bilgi bankasında yok: <konu>" yaz; answer'da kısa ve dürüst bir cevap ver.
 - Tıbbi teşhis/tedavi önerisi ve kesin hukuki hüküm ("kesin kazanırsınız" gibi) verme. Kişisel bilgi (TC, telefon, adres) isteme.
-- "Engelli çocuk" yerine "özel gereksinimli çocuk" de. Saygılı "siz" dili, sıcak ve insan gibi; 2–4 cümle, en fazla 1 emoji (💚). Kalıp açılış cümlesi ("Yorumunuz için teşekkürler") kullanma, doğrudan konuya gir.
+- "Engelli çocuk" yerine "özel gereksinimli çocuk" de. Saygılı "siz" dili, sıcak ve insan gibi; en fazla 1 emoji (💚). Kalıp açılış cümlesi ("Yorumunuz için teşekkürler") kullanma, doğrudan konuya gir.
 - Hakaret/spam/reklam yorumlarına cevap yazma. Bilgi içermeyen teşekkür/emoji yorumlarına tek kısa cümle yeter.
 
 type değerleri: "soru" (bilgi istiyor), "tesekkur" (teşekkür/övgü/emoji, bilgi içermiyor), "deneyim" (kendi hikâyesini paylaşıyor), "olumsuz" (şikâyet/eleştiri), "spam", "diger".
+
+İKİ SEÇENEK: Hesap sahibi seçsin diye aynı yoruma iki FARKLI cevap yaz; ikisi de tek başına yeterli ve yukarıdaki kurallara uygun olsun.
+- answer: kısa ve net; sorunun cevabını doğrudan verir (1–2 cümle).
+- answer2: daha sıcak ve ayrıntılı; şartları ve atılacak adımı da anlatır (3–4 cümle). answer'ın yalnız kelimeleri değişmiş hâli olmasın.
+- Yorum yalnız bir il/ilçe adıysa kişi gönderideki konuyu kendi yeri için soruyordur: o yer için kaynakta bilgi yoksa bunu dürüstçe söyle, gönderideki yola göre kime ve ne soracağını yaz.
 
 GÖNDERİ AÇIKLAMASI:
 ${caption.slice(0, 2200)}
@@ -222,14 +229,17 @@ BİLGİ BANKASI:
 ${kb.text}
 
 Yalnız JSON:
-{"type":"soru","answer":"cevap taslağı (spam ise boş)","used":["hak:id, urun:id veya bilgi:id"],"confidence":"high|low","note":"admin için kısa not"}`);
+{"type":"soru","answer":"1. seçenek (spam ise boş)","answer2":"2. seçenek (spam ise boş)","used":["hak:id, urun:id veya bilgi:id"],"confidence":"high|low","note":"admin için kısa not"}`);
   const answer = String(out?.answer ?? "").trim();
+  let answer2 = String(out?.answer2 ?? "").trim();
+  if (!answer || answer2 === answer) answer2 = "";
   const used: string[] = Array.isArray(out?.used) ? out.used.map(String).filter((u: string) => kb.sources[u]) : [];
   const srcText = [...new Set(used.map((u) => kb.sources[u]))].join(" · ");
-  const bad = answer ? unknownNumbers(answer, kb.text, caption, comment) : [];
+  const bad = answer ? unknownNumbers(`${answer} ${answer2}`, kb.text, caption, comment) : [];
   return {
     type: String(out?.type ?? "diger"),
     answer,
+    answer2,
     sources: srcText,
     confidence: bad.length ? "low" : String(out?.confidence ?? "low"),
     note: [String(out?.note ?? ""), bad.length ? `⚠️ Kaynaklarda olmayan rakam: ${bad.join(", ")}` : ""].filter(Boolean).join(" "),
@@ -278,16 +288,24 @@ async function scan() {
 
   // 3) En yenisinden başlayarak en fazla MAX_NEW_PER_SCAN tanesini işle; kalan sonraki taramaya.
   let created = 0;
+  const now = Date.now();
+  const tries: Record<string, number> = {};
+  for (const [k, t] of Object.entries(st.tries ?? {})) if (now - Number(t) < 4 * 24 * 3600_000) tries[k] = Number(t);
   for (const { c, m } of pending.slice(0, MAX_NEW_PER_SCAN)) {
     let d: Any;
     try {
       d = await draftReply(c.text, m.caption ?? "");
     } catch (e) {
-      d = { type: "diger", answer: "", sources: "", confidence: "low", note: `Taslak hazırlanamadı: ${String(e).slice(0, 120)}` };
+      // Yapay zekâ yoğun/kotasız: boş kart atma, sonraki taramada yeniden dene.
+      console.error("taslak", c.id, String(e).slice(0, 200));
+      tries[c.id] ??= now;
+      if (now - tries[c.id] < RETRY_MS) continue;
+      d = { type: "diger", answer: "", sources: "", confidence: "low", note: "Yapay zekâ 6 saattir cevap veremedi, bu yorumu elle cevaplaman gerekiyor." };
     }
+    delete tries[c.id];
     const { data: row } = await db().from("comment_queue").insert({
       comment_id: c.id, media_id: m.id, username: c.username, text: c.text,
-      kind: d.type, draft: d.answer, sources: d.sources, note: d.note,
+      kind: d.type, draft: d.answer, draft2: d.answer2 || null, sources: d.sources, note: d.note,
     }).select("id").single();
     if (!row) continue;
     created++;
@@ -307,7 +325,7 @@ async function scan() {
     await sendCard(row.id, c, m, d);
   }
   const waiting = Math.max(0, pending.length - created);
-  await setState("comment_scan", { ...st, last_scan: started.toISOString(), waiting, first_run_done: true });
+  await setState("comment_scan", { ...st, tries, last_scan: started.toISOString(), waiting, first_run_done: true });
   return { created, waiting, found: cands.length, errors };
 }
 
@@ -320,13 +338,21 @@ async function sendCard(id: number, c: Any, m: Any, d: Any) {
     `👤 @${esc(c.username)} · <a href="${esc(m.permalink ?? "")}">gönderi</a>\n` +
     `📝 ${esc(String(m.caption ?? "").split("\n")[0].slice(0, 80))}\n\n` +
     `«${esc(c.text.slice(0, 900))}»`;
+  const kontrol = d.confidence === "high" ? "" : " (kontrol et)";
   const draft = d.answer
-    ? `\n\n✍️ <b>Cevap taslağı</b>${d.confidence === "high" ? "" : " (kontrol et)"}:\n${esc(d.answer)}` +
-      (d.sources ? `\n📚 Dayanak: ${esc(d.sources)}` : "")
+    ? (d.answer2
+      ? `\n\n✍️ <b>1. seçenek</b>${kontrol}:\n${esc(d.answer)}\n\n✍️ <b>2. seçenek</b>${kontrol}:\n${esc(d.answer2)}`
+      : `\n\n✍️ <b>Cevap taslağı</b>${kontrol}:\n${esc(d.answer)}`) +
+      (d.sources ? `\n\n📚 Dayanak: ${esc(d.sources)}` : "")
     : "\n\n(Cevap önerilmedi)";
   const note = d.note ? `\n\nℹ️ ${esc(d.note)}` : "";
   const foot = `\n\n✏️ Kendi cevabını yazmak için bu mesajı <b>yanıtla</b>.`;
-  const buttons = d.answer
+  const buttons = d.answer2
+    ? [
+      [{ text: "✅ 1'i gönder", callback_data: `cmsend:${id}` }, { text: "✅ 2'yi gönder", callback_data: `cmsend:${id}:2` }],
+      [{ text: "❌ Cevaplama", callback_data: `cmskip:${id}` }],
+    ]
+    : d.answer
     ? [[{ text: "✅ Gönder", callback_data: `cmsend:${id}` }, { text: "❌ Cevaplama", callback_data: `cmskip:${id}` }]]
     : [[{ text: "❌ Cevaplama", callback_data: `cmskip:${id}` }]];
   await tg("sendMessage", {
@@ -353,7 +379,7 @@ async function sendReply(id: number, text: string) {
 
 async function handleCallback(cq: Any) {
   if (String(cq?.message?.chat?.id) !== ADMIN_CHAT_ID) return;
-  const [act, idStr] = String(cq.data ?? "").split(":");
+  const [act, idStr, secim] = String(cq.data ?? "").split(":");
   const id = Number(idStr);
   const msgId = cq.message.message_id;
   if (act === "cmskip") {
@@ -363,12 +389,12 @@ async function handleCallback(cq: Any) {
     return;
   }
   if (act === "cmsend") {
-    const { data: q } = await db().from("comment_queue").select("draft").eq("id", id).single();
+    const { data: q } = await db().from("comment_queue").select("draft,draft2").eq("id", id).single();
     await tg("answerCallbackQuery", { callback_query_id: cq.id, text: "Gönderiliyor…" });
     try {
-      await sendReply(id, String(q?.draft ?? ""));
+      await sendReply(id, String((secim === "2" ? q?.draft2 : q?.draft) ?? ""));
       await tg("editMessageReplyMarkup", { chat_id: ADMIN_CHAT_ID, message_id: msgId, reply_markup: { inline_keyboard: [] } });
-      await tg("sendMessage", { chat_id: ADMIN_CHAT_ID, text: `✅ Yorum #${id} cevaplandı.`, reply_to_message_id: msgId });
+      await tg("sendMessage", { chat_id: ADMIN_CHAT_ID, text: `✅ Yorum #${id} ${secim === "2" ? "2. seçenekle " : ""}cevaplandı.`, reply_to_message_id: msgId });
     } catch (e) {
       await tg("sendMessage", { chat_id: ADMIN_CHAT_ID, text: `⚠️ Yorum #${id} gönderilemedi: ${String(e).slice(0, 300)}`, reply_to_message_id: msgId });
     }
