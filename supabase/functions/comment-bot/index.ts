@@ -2,7 +2,7 @@
 //
 // 10 dakikada bir son gönderilerin yorumlarını tarar. Her yeni yorum için
 // uygulamanın kendi bilgi bankasından (app_rights = Hak Sorgulama,
-// destek_sorgu_urunler = Destek Sorgulama) ve gönderinin kendi açıklamasından
+// destek_sorgu_urunler = Destek Sorgulama, bot_bilgi_bankasi = ek bilgiler) ve gönderinin kendi açıklamasından
 // cevap taslağı hazırlar ve Engelsiz Admin Telegram botuna yollar.
 // "✅ Gönder" denmeden hiçbir cevap gitmez.
 // Tek istisna: ayarlardan açılırsa, bilgi içermeyen teşekkür yorumlarına
@@ -109,13 +109,16 @@ let kbCache: { text: string; sources: Record<string, string> } | null = null;
 
 async function knowledge() {
   if (kbCache) return kbCache;
-  const [{ data: rights }, { data: urunler }] = await Promise.all([
+  const [{ data: rights }, { data: urunler }, { data: bilgiler }] = await Promise.all([
     db().from("app_rights")
       .select("id,title,amount,description,min_rate,max_age,income_limit,steps,where_text")
       .eq("active", true).order("sort_order"),
     db().from("destek_sorgu_urunler")
       .select("id,category,name,sut_price,renew_months,sut_year")
       .eq("is_active", true).order("category_sort").order("sort_order"),
+    db().from("bot_bilgi_bankasi")
+      .select("id,baslik,metin,kaynak")
+      .eq("aktif", true).order("id"),
   ]);
   const sources: Record<string, string> = {};
   const lines: string[] = ["## HAKLAR (uygulamadaki Hak Sorgulama)"];
@@ -133,6 +136,13 @@ async function knowledge() {
   for (const u of urunler ?? []) {
     sources[`urun:${u.id}`] = `SGK SUT ${u.sut_year ?? ""}`.trim();
     lines.push(`[urun:${u.id}] ${u.category} / ${u.name}: SUT ${u.sut_price ?? "?"} TL${u.renew_months ? `, ${u.renew_months} ayda bir yenilenir` : ""}${u.sut_year ? ` (SUT ${u.sut_year})` : ""}`);
+  }
+  if (bilgiler?.length) {
+    lines.push("", "## EK BİLGİLER (botların bilgi tablosu)");
+    for (const b of bilgiler) {
+      sources[`bilgi:${b.id}`] = b.kaynak || "Engelsiz Club bilgi tablosu";
+      lines.push(`[bilgi:${b.id}] ${b.baslik} — ${String(b.metin ?? "").replace(/\s+/g, " ").slice(0, 2500)}`);
+    }
   }
   kbCache = { text: lines.join("\n"), sources };
   return kbCache;
@@ -182,8 +192,13 @@ async function draftReply(comment: string, caption: string) {
 AMAÇ: Yorumu yazan kişi gerçekten işine yarayan, somut bir cevap almalı. Genel geçer, her yoruma yazılabilecek cümleler ("durumunuzu Hak Sorgulama'dan inceleyebilirsiniz" gibi) TEK BAŞINA cevap sayılmaz.
 
 KAYNAKLAR (yalnız bunlar):
-1) GÖNDERİ AÇIKLAMASI — bizim yayınladığımız, doğrulanmış içerik; yorum genelde bu gönderinin konusuyla ilgilidir.
-2) BİLGİ BANKASI — uygulamadaki haklar ve SGK destekli ürünler.
+1) GÖNDERİ AÇIKLAMASI — bizim yayınladığımız, doğrulanmış içerik; yorum bu gönderinin konusundan farklı bir şey de sorabilir.
+2) BİLGİ BANKASI — uygulamadaki haklar, SGK destekli ürünler ve ek bilgiler.
+
+ÖNCE SORUYU BUL:
+- Yorumda sorulan her şeyi tek tek belirle ("nereden alırım?" ve "yararlanabilir miyim?" iki ayrı sorudur) ve answer'da hepsine cevap ver.
+- Cevabı önce BİLGİ BANKASI'nda ara. Gönderi açıklamasını yalnız sorulan şeyi gerçekten cevaplıyorsa kullan; sorulmayan bir konuyu (gönderinin ana konusu olsa bile) anlatma.
+- Kişi rapor oranı, yaş ya da gelir yazdıysa bunu ilgili hakkın şartıyla karşılaştır ve sonucu söyle; kalan şartları da belirt, "kesin alırsınız" deme.
 
 KESİN KURALLAR:
 - Rakam, oran, tarih, süre, şart, kurum adı, mevzuat adı YALNIZ bu iki kaynaktan gelir. Kaynakta olmayan hiçbir şeyi uydurma, tahmin etme, hafızadan yazma.
@@ -207,7 +222,7 @@ BİLGİ BANKASI:
 ${kb.text}
 
 Yalnız JSON:
-{"type":"soru","answer":"cevap taslağı (spam ise boş)","used":["hak:id veya urun:id"],"confidence":"high|low","note":"admin için kısa not"}`);
+{"type":"soru","answer":"cevap taslağı (spam ise boş)","used":["hak:id, urun:id veya bilgi:id"],"confidence":"high|low","note":"admin için kısa not"}`);
   const answer = String(out?.answer ?? "").trim();
   const used: string[] = Array.isArray(out?.used) ? out.used.map(String).filter((u: string) => kb.sources[u]) : [];
   const srcText = [...new Set(used.map((u) => kb.sources[u]))].join(" · ");
