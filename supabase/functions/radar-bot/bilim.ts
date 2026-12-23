@@ -103,6 +103,8 @@ async function yayinTurleriniOku(pmidler: string[]) {
 export async function bilimListe(cq: Any, konuId: string, sayfa: number) {
   const kl = await konular();
   const konu = kl.find((k) => k.id === konuId);
+  // Konu düğmesine basılınca sonuç yeni mesajla gelir (uzun düğme listesinin üstünde gözden kaçmasın).
+  if (konu && sayfa === 0 && (cq?.message?.reply_markup?.inline_keyboard?.length ?? 0) > 4) cq = null;
   let q = db().from("scientific_researches").select("id,title,original_title,study_type,human_or_animal,publication_date,journal,source_name,pmid,nct_id")
     // Elle reddedilenler gizlenir; 3 gün onaysız kalıp otomatik düşenler (auto_expired_3d) listede görünür.
     .or("status.neq.rejected,ai_notes.ilike.*auto_expired_3d*").gte("publication_date", new Date(Date.now() - 90 * 86400_000).toISOString().slice(0, 10))
@@ -119,7 +121,7 @@ export async function bilimListe(cq: Any, konuId: string, sayfa: number) {
   const guclu = adaylar.filter((r) => gucluKanit(r, turleri(r)));
   const count = guclu.length;
   const l = guclu.slice(sayfa * 5, sayfa * 5 + 5);
-  if (konu && sayfa === 0 && !count) return await canliPubmed(cq, konu, kl);
+  if (konu && sayfa === 0 && !count) return await canliPubmed(cq, konu);
   const metin = `📚 <b>Bilimsel Araştırmalar</b> — ${esc(konu?.ad ?? "Tüm konular")} (son 90 gün)\n🟢 Yalnız güçlü kanıtlı araştırmalar: ${count} tane\n\n` +
     (l.length ? l.map((r: Any, i: number) => {
       const tur = arastirmaTuru(r, turleri(r));
@@ -132,6 +134,10 @@ export async function bilimListe(cq: Any, konuId: string, sayfa: number) {
   if (sayfa > 0) nav.push({ text: "◀️", callback_data: `rd:B:l:${konuId}:${sayfa - 1}` });
   if ((sayfa + 1) * 5 < count) nav.push({ text: "▶️", callback_data: `rd:B:l:${konuId}:${sayfa + 1}` });
   if (nav.length) rows.push(nav);
+  if (konu) {
+    rows.push([{ text: "⬅️ Tüm konular", callback_data: "rd:B:l:hepsi:0" }]);
+    return await goster(cq, metin, kb(rows));
+  }
   const kbt = [{ id: "hepsi", ad: "Tümü" }, ...kl].map((k) => ({ text: (k.id === konuId ? "• " : "") + kisa(k.ad, 22), callback_data: `rd:B:l:${k.id}:0` }));
   for (let i = 0; i < kbt.length; i += 3) rows.push(kbt.slice(i, i + 3));
   rows.push([{ text: "⚙️ Konuları düzenle", callback_data: "rd:B:k" }]);
@@ -139,7 +145,7 @@ export async function bilimListe(cq: Any, konuId: string, sayfa: number) {
 }
 
 // Veritabanında o konuda kayıt yoksa PubMed'de canlı arar (ücretsiz NCBI servisi; kayıt eklemez).
-async function canliPubmed(cq: Any, konu: Konu, kl: Konu[]) {
+async function canliPubmed(cq: Any, konu: Konu) {
   const terim = `(${konu.terimler.map(guvenliTerim).filter(Boolean).map((t) => `"${t}"[tiab]`).join(" OR ")}) AND (meta-analysis[pt] OR systematic review[pt] OR randomized controlled trial[pt])`;
   let satirlar: string[] = [], gun = 90;
   try {
@@ -158,11 +164,7 @@ async function canliPubmed(cq: Any, konu: Konu, kl: Konu[]) {
   const metin = `📚 <b>Bilimsel Araştırmalar</b> — ${esc(konu.ad)}\n\n🟢 Yalnız güçlü kanıt. Veritabanında son 90 günde güçlü kanıtlı kayıt yok. ` +
     (satirlar.length ? `PubMed'de canlı arandı (son ${gun} gün, İngilizce başlıklar):\n\n${satirlar.join("\n\n")}` : `PubMed'de son 1 yılda da güçlü kanıtlı araştırma bulunamadı.`) +
     `\n\nDeneysel yöntemler onaylı tedavi değildir; tedavi kararı için doktora danışılmalı.`;
-  const rows: Any[] = [];
-  const kbt = [{ id: "hepsi", ad: "Tümü" }, ...kl].map((k) => ({ text: (k.id === konu.id ? "• " : "") + kisa(k.ad, 22), callback_data: `rd:B:l:${k.id}:0` }));
-  for (let i = 0; i < kbt.length; i += 3) rows.push(kbt.slice(i, i + 3));
-  rows.push([{ text: "⚙️ Konuları düzenle", callback_data: "rd:B:k" }]);
-  await goster(cq, metin, kb(rows));
+  await goster(cq, metin, kb([[{ text: "⬅️ Tüm konular", callback_data: "rd:B:l:hepsi:0" }]]));
 }
 
 // ---------------------------------------------------------------- Kaynak okuma (ücretsiz resmî API'ler)
@@ -333,7 +335,7 @@ export async function konuGirdisi(text: string) {
 
 export async function bilimCallback(cq: Any) {
   const [, , op, a, b] = String(cq.data ?? "").split(":");
-  if (op === "l") { await ack(cq); return await bilimListe(cq, a || "hepsi", Number(b) || 0); }
+  if (op === "l") { await ack(cq, "Getiriliyor…"); return await bilimListe(cq, a || "hepsi", Number(b) || 0); }
   if (op === "d" || op === "s") { await ack(cq, "Hazırlanıyor…"); return await bilimDetay(cq, a, op === "s" ? "bilimsel" : "ozet"); }
   if (op === "b") { await ack(cq); return await benzer(cq, a); }
   if (op === "i") {
