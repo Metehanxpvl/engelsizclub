@@ -71,33 +71,66 @@ export function kanitGuveni(tur: string): string {
   return "❔ Belirlenemedi";
 }
 
+/** Listede yalnız güçlü kanıt: sonuçlanmış meta-analiz, sistematik derleme ve randomize kontrollü çalışma (insanda). */
+export function gucluKanit(r: Any, yayinTurleri: string[] = []): boolean {
+  if (!/^(Meta-analiz|Sistematik derleme|Randomize)/.test(arastirmaTuru(r, yayinTurleri))) return false;
+  const b = `${r.original_title ?? ""} ${r.title ?? ""}`;
+  // Mektup, düzeltme, geri çekme bildirimi = araştırmanın kendisi değil; protokol = henüz sonuç yok; pilot = küçük ön deneme.
+  if (yayinTurleri.some((t) => /^(Letter|Comment|Editorial|Published Erratum|Retraction|Retracted|Clinical Trial Protocol)/i.test(t))) return false;
+  if (/^\W*(letter|comment(ary)?|correction|corrigendum|erratum|retraction|response to|reply)\b/i.test(b.trim()) || /\breply to\b|retraction notice/i.test(b)) return false;
+  if (/study protocol|trial protocol|protocol (for|of) |[:\-–] ?(a )?(study )?protocol|study design and/i.test(b)) return false;
+  if (/\b(pilot|feasibility|exploratory|preliminary)\b|non-?\s?randomi[sz]ed|quasi-/i.test(b)) return false;
+  return !(r.human_or_animal === "animal" || /\b(mice|mouse|rats?|murine|rodents?|zebrafish|animal models?|preclinical|in vitro)\b/i.test(b));
+}
+
+const turOnbellek = new Map<string, string[]>();
+/** Yayın türlerini PubMed'den toplu okur (ücretsiz). Okunamazsa liste yalnız başlıktaki türe göre süzülür. */
+async function yayinTurleriniOku(pmidler: string[]) {
+  const eksik = [...new Set(pmidler)].filter((p) => !turOnbellek.has(p));
+  for (let i = 0; i < eksik.length; i += 200) {
+    try {
+      const j = await (await fetch(`${EUTILS}/esummary.fcgi`, {
+        method: "POST", headers: { "user-agent": UA, "content-type": "application/x-www-form-urlencoded" },
+        body: `db=pubmed&retmode=json&id=${eksik.slice(i, i + 200).join(",")}${NCBI}`, signal: AbortSignal.timeout(15_000),
+      })).json();
+      for (const p of j?.result?.uids ?? []) turOnbellek.set(String(p), j.result[p]?.pubtype ?? []);
+    } catch (e) { console.error("esummary", String(e).slice(0, 100)); }
+  }
+}
+
 // ---------------------------------------------------------------- Liste
 
 export async function bilimListe(cq: Any, konuId: string, sayfa: number) {
   const kl = await konular();
   const konu = kl.find((k) => k.id === konuId);
-  let q = db().from("scientific_researches").select("id,title,original_title,study_type,human_or_animal,publication_date,journal,source_name,pmid,nct_id", { count: "exact" })
+  let q = db().from("scientific_researches").select("id,title,original_title,study_type,human_or_animal,publication_date,journal,source_name,pmid,nct_id")
     // Elle reddedilenler gizlenir; 3 gün onaysız kalıp otomatik düşenler (auto_expired_3d) listede görünür.
-    .or("status.neq.rejected,ai_notes.ilike.*auto_expired_3d*").gte("publication_date", new Date(Date.now() - 90 * 86400_000).toISOString().slice(0, 10));
+    .or("status.neq.rejected,ai_notes.ilike.*auto_expired_3d*").gte("publication_date", new Date(Date.now() - 90 * 86400_000).toISOString().slice(0, 10))
+    .or(["meta-analy", "systematic review", "umbrella review", "randomized", "randomised"].map((x) => `original_title.ilike.*${x}*,title.ilike.*${x}*`).join(","));
   if (konu) {
     const t = konu.terimler.map(guvenliTerim).filter(Boolean);
     if (t.length) q = q.or(t.flatMap((x) => [`title.ilike.*${x}*`, `original_title.ilike.*${x}*`, `summary.ilike.*${x}*`]).join(","));
   }
-  const { data, count, error } = await q.order("publication_date", { ascending: false }).range(sayfa * 5, sayfa * 5 + 4);
+  const { data, error } = await q.order("publication_date", { ascending: false }).order("id").limit(1000);
   if (error) return await goster(cq, `Liste okunamadı: ${esc(error.message)}`);
-  const l = data ?? [];
-  if (konu && sayfa === 0 && !(count ?? 0)) return await canliPubmed(cq, konu, kl);
-  const metin = `📚 <b>Bilimsel Araştırmalar</b> — ${esc(konu?.ad ?? "Tüm konular")} (son 90 gün, ${count ?? 0} kayıt)\n\n` +
+  const adaylar: Any[] = data ?? [];
+  await yayinTurleriniOku(adaylar.map((r) => String(r.pmid ?? "")).filter((p) => /^\d+$/.test(p)));
+  const turleri = (r: Any) => turOnbellek.get(String(r.pmid)) ?? [];
+  const guclu = adaylar.filter((r) => gucluKanit(r, turleri(r)));
+  const count = guclu.length;
+  const l = guclu.slice(sayfa * 5, sayfa * 5 + 5);
+  if (konu && sayfa === 0 && !count) return await canliPubmed(cq, konu, kl);
+  const metin = `📚 <b>Bilimsel Araştırmalar</b> — ${esc(konu?.ad ?? "Tüm konular")} (son 90 gün)\n🟢 Yalnız güçlü kanıtlı araştırmalar: ${count} tane\n\n` +
     (l.length ? l.map((r: Any, i: number) => {
-      const tur = arastirmaTuru(r);
+      const tur = arastirmaTuru(r, turleri(r));
       return `<b>${sayfa * 5 + i + 1}.</b> ${esc(kisa(r.title || r.original_title, 130))}\n   🧾 ${esc(tur)} · 🗓 ${tarih(r.publication_date)}${r.journal ? ` · ${esc(kisa(r.journal, 35))}` : ""}\n   🔎 Kanıt: ${esc(kanitGuveni(tur))}`;
-    }).join("\n\n") : "Bu konuda kayıt yok.") +
+    }).join("\n\n") : "Bu konuda son 90 günde güçlü kanıtlı araştırma yok.") +
     `\n\nAyrıntı için numaraya dokun. Deneysel yöntemler onaylı tedavi değildir; tedavi kararı için doktora danışılmalı.`;
   const rows: Any[] = [];
   if (l.length) rows.push(l.map((r: Any, i: number) => ({ text: `› ${sayfa * 5 + i + 1}`, callback_data: `rd:B:d:${r.id}` })));
   const nav = [];
   if (sayfa > 0) nav.push({ text: "◀️", callback_data: `rd:B:l:${konuId}:${sayfa - 1}` });
-  if ((sayfa + 1) * 5 < (count ?? 0)) nav.push({ text: "▶️", callback_data: `rd:B:l:${konuId}:${sayfa + 1}` });
+  if ((sayfa + 1) * 5 < count) nav.push({ text: "▶️", callback_data: `rd:B:l:${konuId}:${sayfa + 1}` });
   if (nav.length) rows.push(nav);
   const kbt = [{ id: "hepsi", ad: "Tümü" }, ...kl].map((k) => ({ text: (k.id === konuId ? "• " : "") + kisa(k.ad, 22), callback_data: `rd:B:l:${k.id}:0` }));
   for (let i = 0; i < kbt.length; i += 3) rows.push(kbt.slice(i, i + 3));
@@ -107,24 +140,23 @@ export async function bilimListe(cq: Any, konuId: string, sayfa: number) {
 
 // Veritabanında o konuda kayıt yoksa PubMed'de canlı arar (ücretsiz NCBI servisi; kayıt eklemez).
 async function canliPubmed(cq: Any, konu: Konu, kl: Konu[]) {
-  const terim = konu.terimler.map(guvenliTerim).filter(Boolean).map((t) => `"${t}"[tiab]`).join(" OR ");
-  let satirlar: string[] = [], ids: string[] = [], gun = 90;
+  const terim = `(${konu.terimler.map(guvenliTerim).filter(Boolean).map((t) => `"${t}"[tiab]`).join(" OR ")}) AND (meta-analysis[pt] OR systematic review[pt] OR randomized controlled trial[pt])`;
+  let satirlar: string[] = [], gun = 90;
   try {
     for (gun of [90, 365]) {
-      const j = await (await fetch(`${EUTILS}/esearch.fcgi?db=pubmed&term=${encodeURIComponent(terim)}&datetype=pdat&reldate=${gun}&sort=pub_date&retmax=5&retmode=json${NCBI}`, { headers: { "user-agent": UA }, signal: AbortSignal.timeout(15_000) })).json();
-      ids = (j?.esearchresult?.idlist ?? []).map(String);
-      if (ids.length) break;
-    }
-    if (ids.length) {
+      const j = await (await fetch(`${EUTILS}/esearch.fcgi?db=pubmed&term=${encodeURIComponent(terim)}&datetype=pdat&reldate=${gun}&sort=pub_date&retmax=30&retmode=json${NCBI}`, { headers: { "user-agent": UA }, signal: AbortSignal.timeout(15_000) })).json();
+      const ids: string[] = (j?.esearchresult?.idlist ?? []).map(String);
+      if (!ids.length) continue;
       const s = await (await fetch(`${EUTILS}/esummary.fcgi?db=pubmed&id=${ids.join(",")}&retmode=json${NCBI}`, { headers: { "user-agent": UA }, signal: AbortSignal.timeout(15_000) })).json();
-      satirlar = ids.map((p) => s?.result?.[p]).filter(Boolean).map((x: Any, i: number) => {
+      satirlar = ids.map((p) => s?.result?.[p]).filter((x: Any) => x && gucluKanit({ title: x.title }, x.pubtype ?? [])).slice(0, 5).map((x: Any, i: number) => {
         const tur = arastirmaTuru({ title: x.title }, x.pubtype ?? []);
         return `<b>${i + 1}.</b> <a href="https://pubmed.ncbi.nlm.nih.gov/${x.uid}/">${esc(kisa(x.title, 140))}</a>\n   🧾 ${esc(tur)} · 🗓 ${esc(x.pubdate ?? "")}${x.source ? ` · ${esc(kisa(x.source, 35))}` : ""}\n   🔎 Kanıt: ${esc(kanitGuveni(tur))}`;
       });
+      if (satirlar.length) break;
     }
   } catch (e) { console.error("canli pubmed", String(e).slice(0, 100)); }
-  const metin = `📚 <b>Bilimsel Araştırmalar</b> — ${esc(konu.ad)}\n\nVeritabanında son 90 günde kayıt yok. ` +
-    (satirlar.length ? `PubMed'de canlı arandı (son ${gun} gün, İngilizce başlıklar):\n\n${satirlar.join("\n\n")}` : `PubMed'de son 1 yılda da kayıt bulunamadı.`) +
+  const metin = `📚 <b>Bilimsel Araştırmalar</b> — ${esc(konu.ad)}\n\n🟢 Yalnız güçlü kanıt. Veritabanında son 90 günde güçlü kanıtlı kayıt yok. ` +
+    (satirlar.length ? `PubMed'de canlı arandı (son ${gun} gün, İngilizce başlıklar):\n\n${satirlar.join("\n\n")}` : `PubMed'de son 1 yılda da güçlü kanıtlı araştırma bulunamadı.`) +
     `\n\nDeneysel yöntemler onaylı tedavi değildir; tedavi kararı için doktora danışılmalı.`;
   const rows: Any[] = [];
   const kbt = [{ id: "hepsi", ad: "Tümü" }, ...kl].map((k) => ({ text: (k.id === konu.id ? "• " : "") + kisa(k.ad, 22), callback_data: `rd:B:l:${k.id}:0` }));
