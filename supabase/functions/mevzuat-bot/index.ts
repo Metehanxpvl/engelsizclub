@@ -48,6 +48,28 @@ const EK_KAYNAKLAR: { ad: string; url: string }[] = [
 ];
 const EK_ANAHTAR = /engelli|özel gereksinim|ozel gereksinim|özel eğitim|ozel egitim|ekpss|evde bakım|evde bakim|ötv|otv|bakım ücreti|bakim ucreti|çözger|cozger|sağlık kurulu|rehabilitasyon|tekerlekli|ortez|protez|medikal|refakat|bep\b|ram\b|kaynaştırma|kaynastirma|engel oranı|malul|vergi indirimi/i;
 
+/** Başlığında "engelli" geçmediği halde içinde engelli haklarını ilgilendiren madde olabilen düzenlemeler:
+ *  SUT, ÖTV, Vergi Usul Kanunu tebliğleri, evde sağlık, torba kanunlar. Bunlarda metnin içine bakılır (genis: true). */
+const sade = (s: string) =>
+  s.toLocaleLowerCase("tr").replace(/süt/g, "s_t").replace(/[çğıöşüâîû]/g, (c) => "cgiosuaiu"["çğıöşüâîû".indexOf(c)]).replace(/\s+/g, " ");
+const SUT_BASLIK = /saglik uygulama teblig|\bsut\b/;
+const GENIS_BASLIK = /saglik uygulama teblig|\bsut\b|ozel tuketim vergisi|vergi usul kanunu|evde saglik|bazi kanun/;
+const GENIS_METIN = /engelli|engellilik|özel gereksinim|özel eğitim|tekerlekli|ortez|protez|rehabilitasyon|işitme cihaz|evde bakım|evde sağlık|malul|yeniden değerleme oran/gi;
+/** Uzun metinde baş kısım + anahtar kelimelerin çevresi; torba kanunda gizli madde kesilip kaybolmasın. */
+function genisMetin(t: string, max = 14_000) {
+  if (t.length <= max) return t;
+  let out = t.slice(0, 3000);
+  let son = 3000;
+  for (const m of t.matchAll(GENIS_METIN)) {
+    if (m.index! < son) continue;
+    const bas = Math.max(son, m.index! - 500);
+    son = Math.min(t.length, m.index! + 900);
+    out += `\n[...]\n${t.slice(bas, son)}`;
+    if (out.length >= max) break;
+  }
+  return out.slice(0, max);
+}
+
 const KEY = TOKEN
   ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("engelsiz-story:" + TOKEN)))]
     .map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 48)
@@ -127,7 +149,7 @@ function pageText(html: string) {
 }
 
 /** Ek kaynaktaki anahtar kelimeli bağlantılar (aynı kurum alan adı). */
-function ekBaglantilar(html: string, base: string) {
+function ekBaglantilar(html: string, base: string, sut = false) {
   const host = new URL(base).hostname.replace(/^www\./, "");
   const out = new Map<string, Any>();
   for (const m of html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
@@ -136,10 +158,12 @@ function ekBaglantilar(html: string, base: string) {
     if (!u.hostname.replace(/^www\./, "").endsWith(host) || !/^https?:$/.test(u.protocol)) continue;
     const title = pageText(m[2]).replace(/\s+/g, " ").trim() || pageText(m[0].match(/\btitle=["']([^"']*)["']/)?.[1] ?? "");
     const slug = decodeURIComponent(u.pathname.split("/").filter(Boolean).pop() ?? "").replace(/[-_]/g, " ");
-    if (title.length < 10 || !EK_ANAHTAR.test(`${title} ${slug}`)) continue;
+    const normal = EK_ANAHTAR.test(`${title} ${slug}`);
+    const genis = !normal && sut && SUT_BASLIK.test(sade(`${title} ${slug}`));
+    if (title.length < 10 || !(normal || genis)) continue;
     const tarih = u.pathname.match(/(20\d{2})-(\d{2})-(\d{2})/) ?? title.match(/(\d{2})\.(\d{2})\.(20\d{2})/);
     const date = tarih ? (tarih[1].length === 4 ? `${tarih[1]}-${tarih[2]}-${tarih[3]}` : `${tarih[3]}-${tarih[2]}-${tarih[1]}`) : ymd(0);
-    out.set(u.href, { title: title.slice(0, 300), date, summary: "", sourceUrl: u.href });
+    out.set(u.href, { title: title.slice(0, 300), date, summary: "", sourceUrl: u.href, ...(genis ? { genis } : {}) });
   }
   return [...out.values()];
 }
@@ -165,7 +189,9 @@ async function collect(days = Array.from({ length: DAYS }, (_, i) => ymd(i))) {
         else if (!html.includes("fihrist")) throw new Error("fihrist bulunamadı");
         raw.push(...all.filter((x) => x.date === d).map((x) => x.title));
         for (const it of all) {
-          if (it.date === d && isDisabilityOpportunity(it.title)) items.set(it.sourceUrl, { ...it, source: "Resmî Gazete" });
+          if (it.date !== d) continue;
+          if (isDisabilityOpportunity(it.title)) items.set(it.sourceUrl, { ...it, source: "Resmî Gazete" });
+          else if (GENIS_BASLIK.test(sade(it.title))) items.set(it.sourceUrl, { ...it, source: "Resmî Gazete", genis: true });
         }
       } catch (e) {
         failed.push(`Resmî Gazete ${tr(d)}`);
@@ -191,7 +217,7 @@ async function collect(days = Array.from({ length: DAYS }, (_, i) => ymd(i))) {
     ...ekListe.map(async (k) => {
       try {
         const html = await page(k.url, 20_000);
-        const all = ekBaglantilar(html, k.url);
+        const all = ekBaglantilar(html, k.url, k.ad === "SGK");
         const ilk = !ekBaz.has(k.url);
         for (const it of all) {
           if (ekGoruldu.has(it.sourceUrl)) continue;
@@ -243,7 +269,10 @@ async function analyze(it: Any, deadline: number): Promise<Any> {
       for (let i = 0; i < bin.length; i += 0x8000) b += String.fromCharCode(...bin.subarray(i, i + 0x8000));
       pdf = btoa(b);
       text = "(ekteki PDF)";
-    } else text = pageText(await page(it.sourceUrl, 20_000)).slice(0, 14_000) || text;
+    } else {
+      const tam = pageText(await page(it.sourceUrl, 20_000));
+      text = (it.genis ? genisMetin(tam) : tam.slice(0, 14_000)) || text;
+    }
   } catch (e) {
     console.error("sayfa", it.sourceUrl, String(e).slice(0, 100));
   }
@@ -255,7 +284,9 @@ Kurallar:
 - Yalnız metinde açıkça yazan bilgileri kullan. Rakam, oran, tarih metinde yoksa boş bırak; asla tahmin etme.
 - Kanun teklifini, taslağı ya da açıklamayı yürürlüğe girmiş düzenleme gibi yazma.
 - "Engelli çocuk" yerine "özel gereksinimli çocuk" de.
-- Kısa ve sade Türkçe.
+- Kısa ve sade Türkçe.${it.genis ? `
+- Bu genel bir düzenleme; başlığında engelli geçmiyor. Metinde engelli bireyleri ya da ailelerini doğrudan etkileyen bir madde (engelliye özel hüküm, ÖTV istisnası, tekerlekli sandalye/ortez/protez/işitme cihazı ödemesi, rehabilitasyon, evde sağlık/bakım, yeniden değerleme oranı) varsa relevant=true de ve YALNIZ o maddeyi anlat; yoksa relevant=false.
+- Metin uzunsa ilgili bölümleri [...] ile ayrılmış olarak verilmiştir.` : ""}
 
 Kaynak: ${it.source}
 Başlık: ${it.title}
