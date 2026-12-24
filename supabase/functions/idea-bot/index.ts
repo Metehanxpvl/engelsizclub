@@ -456,7 +456,8 @@ async function make(ideaId: number, fmt: string, prevRow: Any = null, note = "",
         ...(opt.kv ? [{ kind: "kunye", title: opt.kv.tip === "bilim" ? "Makale künyesi" : "Kaynak", rows: opt.kv.kunye, not: opt.kv.not }]
           : d.sources.length && !tekSatir ? [{ kind: "tek", title: "Kaynaklar", bullets: d.sources.slice(0, 5) }] : []),
         { kind: "son", title: d.closing, text: "Yorumlara yaz, bir aileye de gönder", source: !opt.kv && tekSatir ? src(d.sources) : "" },
-      ].map((p, i, a) => ({ ...p, page: i + 1, total: a.length, tema }));
+        // Bilimsel içerikte makale künyesi kapanıştan sonra, en son slaytta durur.
+      ].sort((x, y) => opt.kv?.tip === "bilim" ? Number(x.kind === "kunye") - Number(y.kind === "kunye") : 0).map((p, i, a) => ({ ...p, page: i + 1, total: a.length, tema }));
     }
     const stamp = Date.now();
     const urls: string[] = [];
