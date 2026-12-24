@@ -15,6 +15,18 @@ export async function page(url: string): Promise<string> {
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return (await r.text()).slice(0, 600_000);
 }
+/** Türkiye cep numarasını 905xxxxxxxxx biçimine çevirir; cep değilse boş döner. */
+export function cep(s: string): string {
+  const d = s.replace(/\D/g, "").replace(/^00/, "").replace(/^90(?=5)/, "").replace(/^0/, "");
+  return /^5\d{9}$/.test(d) ? "90" + d : "";
+}
+/** Sitedeki WhatsApp/telefon bağlantılarından ilk cep numarası (WhatsApp bağlantısı önce). */
+export function siteCep(html: string): string {
+  for (const re of [/(?:wa\.me\/|whatsapp\.com\/send\/?\?(?:[^"'\s]*?&(?:amp;)?)?phone=)(?:\+|%2B)?([\d\s-]{10,16})/gi, /href=["']tel:([^"']{10,22})["']/gi]) {
+    for (const m of html.matchAll(re)) { const c = cep(m[1]); if (c) return c; }
+  }
+  return "";
+}
 export const plain = (h: string) => h.replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 
 /** Yalnız sitenin kendisinde gerçekten yazan adresleri döndürür; tahmin etmez. */
@@ -37,10 +49,10 @@ export async function readSite(site: string) {
     .filter((e) => host.endsWith(e.split("@")[1]) || e.split("@")[1].endsWith(base) || FREE.test(e));
   const rank = (e: string) => (/^(info|bilgi|iletisim|destek|pazarlama|marketing|kurumsal)@/.test(e) ? 0 : FREE.test(e) ? 2 : 1);
   found.sort((a, b) => rank(a) - rank(b));
-  return { emails: found, text: plain(home).slice(0, 3500) };
+  return { emails: found, phone: siteCep(html), text: plain(home).slice(0, 3500) };
 }
 
-export function mailBody(d: Any, imza: string) {
+export function mailBody(d: Any, imza: string, video = "") {
   return `Merhaba ${d.business} ekibi,
 
 Özel gereksinimli bir çocuğu olan bir aile olarak, bizim gibi aileler için Engelsiz Club uygulamasını geliştirdik. Uygulamada aileler haklarını öğreniyor, uzmanlara ulaşıyor ve kendilerine özel kampanyaları takip ediyor.
@@ -54,7 +66,7 @@ Nasıl işliyor?
 
 İndirim oranını ve koşulları siz belirlersiniz. İlgilenirseniz bu maili yanıtlamanız yeterli, yayına hazırlığı biz yaparız.
 
-Uygulamayı incelemek isterseniz: https://engelsizclub.com
+Uygulamayı incelemek isterseniz: https://engelsizclub.com${video ? "\nKısa tanıtım videomuz: " + video : ""}
 
 Vakit ayırdığınız için teşekkür ederiz.
 
@@ -65,6 +77,24 @@ Bu konuda tekrar yazmamızı istemezseniz kısaca belirtmeniz yeterli.`;
 }
 export const subject = (d: Any) => `${d.business} için ücretsiz iş birliği daveti | Engelsiz Club`;
 export const imza = async () => String((await getState("davet_settings"))?.imza ?? "");
+
+/** Uygulama görseli ve kampanyalar videosu (bot_state.davet_medya: { gorsel, video } adresleri). */
+export const medya = async (): Promise<{ gorsel: string; video: string }> => {
+  const v = await getState("davet_medya");
+  const ok = (u: unknown) => (/^https:\/\/\S+$/.test(String(u ?? "")) ? String(u) : "");
+  return { gorsel: ok(v?.gorsel), video: ok(v?.video) };
+};
+/** WhatsApp'ı hazır metinle açan bağlantı; mesajı admin kendisi gönderir. */
+export function waLink(d: Any, imza: string, video: string) {
+  const t = `Merhaba, ${imza ? `ben ${imza}, ` : ""}Engelsiz Club'dan yazıyorum. Özel gereksinimli çocuğu olan bir aile olarak, bizim gibi aileler için bu uygulamayı geliştirdik.
+
+${d.business} olarak üyelerimize özel bir indirim tanımlarsanız, kampanyanızı uygulamamızda ve Instagram sayfamızda ücretsiz yayınlarız. Tek ricamız, indirimin genel indirimlerinizden yüksek olması.
+
+https://engelsizclub.com${video ? "\nTanıtım videomuz: " + video : ""}
+
+İlgilenirseniz detayları paylaşırım. Uygun değilse sorun değil, tekrar yazmam.`;
+  return `https://wa.me/${d.phone}?text=${encodeURIComponent(t)}`;
+}
 
 export async function davetCard(id: number) {
   const { data: d } = await db().from("kampanya_davetleri").select("*").eq("id", id).single();
@@ -81,13 +111,15 @@ export async function davetCard(id: number) {
   if (camp) warn.push(`Uygulamada benzer isimli kampanya var: ${camp.title}`);
   if (!mailReady) warn.push("Gönderen Gmail bilgisi henüz girilmedi; şimdilik metni kopyalayıp kendin gönderebilirsin.");
   const canSend = d.email && mailReady;
+  const [ad, m] = await Promise.all([imza(), medya()]);
   await send(`📧 <b>Davet #${d.id}</b> — ${esc(d.business)}\n` +
     `📮 Alıcı: ${d.email ? `<code>${esc(d.email)}</code>` : "<b>bulunamadı</b>"}\n` +
+    (d.phone ? `📱 WhatsApp: <code>+${esc(d.phone)}</code>\n` : "") +
     (d.website ? `🌐 ${esc(d.website)}\n` : "") +
     (warn.length ? `\n⚠️ ${warn.map(esc).join("\n⚠️ ")}\n` : "") +
-    `\n<b>Konu:</b> ${esc(subject(d))}\n\n<pre>${esc(mailBody(d, await imza()))}</pre>\n\n` +
-    `✏️ ${d.email ? "Adres yanlışsa" : "Göndermek için"} bu mesajı <b>mail adresiyle</b> ya da işletmenin <b>site linkiyle</b> yanıtla. Başka bir şey yazarsan işletmeye özel cümlenin yerine geçer.`,
-    buttons([[...(canSend ? [{ text: "✅ Gönder", callback_data: `mndsend:${d.id}` }] : []), { text: "❌ Vazgeç", callback_data: `mnddel:${d.id}` }]]));
+    `\n<b>Konu:</b> ${esc(subject(d))}\n\n<pre>${esc(mailBody(d, ad, m.video))}</pre>\n\n` +
+    `✏️ ${d.email ? "Adres yanlışsa" : "Göndermek için"} bu mesajı <b>mail adresiyle</b> ya da işletmenin <b>site linkiyle</b> yanıtla. WhatsApp için cep numarasıyla yanıtlayabilirsin. Başka bir şey yazarsan işletmeye özel cümlenin yerine geçer.`,
+    buttons([...(d.phone ? [[{ text: "💬 WhatsApp'ta aç", url: waLink(d, ad, m.video) }, { text: "☑️ WhatsApp'tan yazdım", callback_data: `mndwa:${d.id}` }]] : []), [...(canSend ? [{ text: "✅ Gönder", callback_data: `mndsend:${d.id}` }] : []), { text: "❌ Vazgeç", callback_data: `mnddel:${d.id}` }]]));
 }
 
 export const ascii = (t: string) => t.toLocaleLowerCase("tr").replace(/[çğıöşü]/g, (c) => "cgiosu"["çğıöşü".indexOf(c)]);
@@ -110,10 +142,11 @@ export async function guessSite(name: string): Promise<string> {
 
 /** Siteden mail adresini ve işletmeye özel cümleyi çıkarır. */
 export async function fromSite(name: string, site: string) {
-  let about = "", emails: string[] = [];
+  let about = "", phone = "", emails: string[] = [];
   try {
     const x = await readSite(site);
     emails = x.emails;
+    phone = x.phone;
     about = x.text;
   } catch (e) {
     console.error("site", site, String(e).slice(0, 150));
@@ -128,7 +161,7 @@ Yalnız JSON: {"cumle":""}`, 600);
       sentence = String(o?.cumle ?? "").trim().slice(0, 500);
     } catch (e) { console.error("cumle", String(e).slice(0, 200)); }
   }
-  return { email: emails[0] ?? "", sentence };
+  return { email: emails[0] ?? "", phone, sentence };
 }
 
 export async function davetNew(text: string) {
@@ -142,7 +175,7 @@ export async function davetNew(text: string) {
   if (!site) site = await guessSite(name);
   const info = site ? await fromSite(name, site) : null;
   const { data, error } = await db().from("kampanya_davetleri")
-    .insert({ business: name, website: info ? site : null, email: email || info?.email || null, sentence: info?.sentence ?? "" }).select("id").single();
+    .insert({ business: name, website: info ? site : null, email: email || info?.email || null, phone: info?.phone || null, sentence: info?.sentence ?? "" }).select("id").single();
   if (error || !data) return await send(`⚠️ Kaydedilemedi: ${esc(error?.message)}`);
   await davetCard(data.id);
 }
@@ -152,13 +185,14 @@ export async function davetEdit(id: number, text: string) {
   const url = email ? "" : text.trim().match(/^(?:https?:\/\/)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/\S*)?$/i)?.[0] ?? "";
   let patch: Record<string, unknown> = { sentence: text.slice(0, 600) };
   if (email) patch = { email };
+  else if (cep(text) && /^[\d\s()+-]+$/.test(text.trim())) patch = { phone: cep(text) };
   else if (url) {
     const site = /^https?:/i.test(url) ? url : "https://" + url;
     const { data: d } = await db().from("kampanya_davetleri").select("business").eq("id", id).maybeSingle();
     await send("🔍 Siteye bakıyorum…");
     const info = d ? await fromSite(d.business, site) : null;
     if (!info) return await send("⚠️ Siteyi açamadım. Mail adresini biliyorsan kartı onunla yanıtla.");
-    patch = { website: site, sentence: info.sentence, ...(info.email ? { email: info.email } : {}) };
+    patch = { website: site, sentence: info.sentence, ...(info.email ? { email: info.email } : {}), ...(info.phone ? { phone: info.phone } : {}) };
   }
   const { data } = await db().from("kampanya_davetleri").update(patch).eq("id", id).eq("status", "taslak").select("id");
   if (!data?.length) return await send(`ℹ️ Davet #${id} artık değiştirilemez (gönderilmiş ya da vazgeçilmiş).`);
@@ -181,7 +215,8 @@ export async function davetSend(cq: Any, id: number) {
     return await davetCard(id);
   }
   try {
-    await sendMail(d.email, subject(d), mailBody(d, await imza()));
+    const m = await medya();
+    await sendMail(d.email, subject(d), mailBody(d, await imza(), m.video), m.gorsel);
   } catch (e) {
     console.error("mail", String(e).slice(0, 300));
     await db().from("kampanya_davetleri").update({ status: "taslak" }).eq("id", id);
@@ -192,4 +227,11 @@ export async function davetSend(cq: Any, id: number) {
   await send(`✅ Davet #${id} gönderildi: ${esc(d.business)} (${esc(d.email)})`);
 }
 
-
+/** Admin WhatsApp'tan kendisi yazdıysa kaydı kapatır (aynı işletmeye ikinci davette uyarı çıksın). */
+export async function davetWa(cq: Any, id: number) {
+  const { data } = await db().from("kampanya_davetleri").update({ status: "gonderildi", sent_at: new Date().toISOString() })
+    .eq("id", id).eq("status", "taslak").select("business");
+  if (!data?.length) return await send(`ℹ️ Davet #${id} zaten işlenmiş.`);
+  await clearButtons(cq);
+  await send(`✅ Davet #${id} kaydedildi: ${esc(data[0].business)} (WhatsApp)`);
+}

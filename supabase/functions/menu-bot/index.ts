@@ -15,7 +15,8 @@
 
 import { type Any, ADMIN_CHAT_ID, KEY, db, json, n, tg, send, buttons, clearButtons, getState, setState, ask, trendCall, gemini } from "./core.ts";
 import { accounts, rivals, mine, topLiked, performance, weekly, opportunities, requestContent } from "./reports.ts";
-import { readSite, mailBody, guessSite, davetNew, davetEdit, davetSend } from "./davet.ts";
+import { readSite, mailBody, guessSite, davetNew, davetEdit, davetSend, davetWa } from "./davet.ts";
+import { sektorSor, adayListe, adayDavet } from "./firma.ts";
 import { mailReady } from "./mail.ts";
 
 // admin-bot/index.ts içindeki MENU ile aynı olmalı.
@@ -44,7 +45,8 @@ async function button(text: string) {
     case "✍️ İçerik iste": return await ask("icerik", "✍️ Hangi konuda içerik istiyorsun? Konuyu yaz, aklında hook varsa onu da ekle.");
     case "➕ Sayfa ekle": return await ask("ekle", "➕ Eklemek istediğin Instagram sayfasının kullanıcı adını ya da linkini gönder.");
     case "📧 Kampanya daveti":
-      return await ask("davet", "📧 İşletmenin adını yaz. Sitesinin linkini ya da mail adresini de eklersen daha sağlam olur.\n\n<code>X Medikal</code>\n<code>X Medikal, xmedikal.com</code>\n<code>X Medikal, info@xmedikal.com</code>");
+      await ask("davet", "📧 İşletmenin adını yaz. Sitesinin linkini ya da mail adresini de eklersen daha sağlam olur.\n\n<code>X Medikal</code>\n<code>X Medikal, xmedikal.com</code>\n<code>X Medikal, info@xmedikal.com</code>");
+      return await sektorSor();
     case "➖ Sayfa sil": {
       const l = await accounts();
       const rows: Any[] = [];
@@ -90,6 +92,9 @@ async function callback(cq: Any) {
     return await answer(error ? "Kaydedilemedi" : `💡 Eklendi #${data?.id}`);
   }
   if (act === "mndsend") { await answer("Gönderiliyor…"); return await davetSend(cq, Number(arg)); }
+  if (act === "mndwa") { await answer(); return await davetWa(cq, Number(arg)); }
+  if (act === "mnfs") { await answer(); return arg === "sec" ? await sektorSor() : await adayListe(arg); }
+  if (act === "mnfd") { await answer("Hazırlıyorum…"); return await adayDavet(Number(arg)); }
   if (act === "mnddel") {
     await db().from("kampanya_davetleri").update({ status: "vazgecildi" }).eq("id", Number(arg)).eq("status", "taslak");
     await answer("Vazgeçildi");
