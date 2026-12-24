@@ -18,6 +18,7 @@ export async function sektorSor() {
   const l = Object.entries(SEKTORLER).map(([k, t]) => ({ text: t, callback_data: `mnfs:${k}` }));
   const rows: Any[] = [];
   for (let i = 0; i < l.length; i += 2) rows.push(l.slice(i, i + 2));
+  rows.push([{ text: "📒 Firma takibi", callback_data: "mntl" }]);
   await send("🔎 <b>Firma bul</b>\nGoogle'da reklam veren firmalardan aday getireyim. Sektör seç:", buttons(rows));
 }
 

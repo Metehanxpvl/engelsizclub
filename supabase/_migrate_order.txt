@@ -81,3 +81,4 @@ admin_bot_faz2.sql
 admin_bot_faz3.sql
 market_rates.sql
 kampanya_firma_adaylari.sql
+kampanya_firma_takibi.sql

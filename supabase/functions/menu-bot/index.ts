@@ -7,6 +7,7 @@
 //   { action: "callback", cq }      admin-bot, mn* düğmeleri
 //   { action: "davet_edit", id, text } admin-bot, davet kartına yanıt
 //   { action: "weekly" }            pg_cron, pazar 16:00 UTC (19:00 TR)
+//   { action: "firma_gunluk" }      pg_cron, her gün 06:15 UTC (09:15 TR), firma takibi hatırlatmaları
 //   { action: "menu" }              yeni menüyü gönderir
 //   { action: "selftest" }          hiçbir mesaj atmadan veri kaynaklarını dener
 //
@@ -18,6 +19,7 @@ import { accounts, rivals, mine, topLiked, performance, weekly, opportunities, r
 import { readSite, mailBody, guessSite, davetNew, davetEdit, davetSend, davetWa } from "./davet.ts";
 import { sektorSor, adayListe, adayDavet } from "./firma.ts";
 import { mailReady } from "./mail.ts";
+import { takipCallback, takipTarih, takipGunluk } from "./takip.ts";
 
 // admin-bot/index.ts içindeki MENU ile aynı olmalı.
 const MENU = {
@@ -59,6 +61,7 @@ async function button(text: string) {
 async function input(kind: string, text: string) {
   if (kind === "icerik") return await requestContent(text);
   if (kind === "davet") return await davetNew(text);
+  if (/^ftarih-\d+$/.test(kind)) return await takipTarih(Number(kind.slice(7)), text);
   if (kind === "ekle") {
     const h = text.trim().split(/\s+/)[0].replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/^@/, "").replace(/[/?].*$/, "").toLowerCase();
     if (!/^[a-z0-9._]{1,30}$/.test(h)) return await ask("ekle", "Kullanıcı adını anlayamadım, tekrar yazar mısın? Örnek: <code>tohumotizm</code>");
@@ -93,6 +96,7 @@ async function callback(cq: Any) {
   }
   if (act === "mndsend") { await answer("Gönderiliyor…"); return await davetSend(cq, Number(arg)); }
   if (act === "mndwa") { await answer(); return await davetWa(cq, Number(arg)); }
+  if (/^mnt[a-z]$/.test(act)) { await answer(); return await takipCallback(cq, act, arg); }
   if (act === "mnfs") { await answer(); return arg === "sec" ? await sektorSor() : await adayListe(arg); }
   if (act === "mnfd") { await answer("Hazırlıyorum…"); return await adayDavet(Number(arg)); }
   if (act === "mnddel") {
@@ -128,6 +132,7 @@ Deno.serve(async (req) => {
     callback: () => callback(b.cq),
     davet_edit: () => davetEdit(Number(b.id), String(b.text ?? "").trim()),
     weekly: () => weekly(true),
+    firma_gunluk: () => takipGunluk(),
     menu: () => send("✨ <b>Yeni menün hazır.</b>\nAna menüde 10 düğme var. Raporlar ve diğer araçlar <b>📊 Raporlar</b> ile <b>⚙️ Diğer</b> altında. Hiçbir özellik kaldırılmadı; ne yaptıklarını <b>⚙️ Diğer → 📖 Nasıl çalışır?</b> içinde bulursun.", { reply_markup: MENU }),
   };
   const f = run[b.action];

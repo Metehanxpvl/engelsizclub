@@ -124,7 +124,7 @@ export async function davetCard(id: number) {
     `\n<b>${d.phone ? "Mail konusu" : "Konu"}:</b> ${esc(subject(d))}\n\n` +
     (d.phone ? `<blockquote expandable>${esc(mailBody(d, ad, m.video))}</blockquote>\n\n` : `<pre>${esc(mailBody(d, ad, m.video))}</pre>\n\n`) +
     `✏️ ${d.email ? "Adres yanlışsa" : "Göndermek için"} bu mesajı <b>mail adresiyle</b> ya da işletmenin <b>site linkiyle</b> yanıtla. WhatsApp için cep numarasıyla yanıtlayabilirsin. Başka bir şey yazarsan işletmeye özel cümlenin yerine geçer.`,
-    buttons([...(d.phone ? [[{ text: "💬 WhatsApp'ta aç", url: waLink(d, ad, m.video) }, { text: "☑️ WhatsApp'tan yazdım", callback_data: `mndwa:${d.id}` }]] : []), [...(canSend ? [{ text: d.phone ? "📮 Mail gönder" : "✅ Gönder", callback_data: `mndsend:${d.id}` }] : []), { text: "❌ Vazgeç", callback_data: `mnddel:${d.id}` }]]));
+    buttons([...(d.phone ? [[{ text: "💬 WhatsApp'ta aç", url: waLink(d, ad, m.video) }, { text: "☑️ WhatsApp'tan yazdım", callback_data: `mndwa:${d.id}` }]] : []), [...(canSend ? [{ text: d.phone ? "📮 Mail gönder" : "✅ Gönder", callback_data: `mndsend:${d.id}` }] : []), { text: "❌ Vazgeç", callback_data: `mnddel:${d.id}` }], [{ text: "🤝 Kabul etti", callback_data: `mntk:${d.id}` }]]));
 }
 
 export const ascii = (t: string) => t.toLocaleLowerCase("tr").replace(/[çğıöşü]/g, (c) => "cgiosu"["çğıöşü".indexOf(c)]);
@@ -229,7 +229,7 @@ export async function davetSend(cq: Any, id: number) {
   }
   await db().from("kampanya_davetleri").update({ status: "gonderildi", sent_at: new Date().toISOString() }).eq("id", id);
   await clearButtons(cq);
-  await send(`✅ Davet #${id} gönderildi: ${esc(d.business)} (${esc(d.email)})`);
+  await send(`✅ Davet #${id} gönderildi: ${esc(d.business)} (${esc(d.email)})`, buttons([[{ text: "🤝 Kabul etti", callback_data: `mntk:${id}` }]]));
 }
 
 /** Admin WhatsApp'tan kendisi yazdıysa kaydı kapatır (aynı işletmeye ikinci davette uyarı çıksın). */
@@ -238,5 +238,5 @@ export async function davetWa(cq: Any, id: number) {
     .eq("id", id).eq("status", "taslak").select("business");
   if (!data?.length) return await send(`ℹ️ Davet #${id} zaten işlenmiş.`);
   await clearButtons(cq);
-  await send(`✅ Davet #${id} kaydedildi: ${esc(data[0].business)} (WhatsApp)`);
+  await send(`✅ Davet #${id} kaydedildi: ${esc(data[0].business)} (WhatsApp)`, buttons([[{ text: "🤝 Kabul etti", callback_data: `mntk:${id}` }]]));
 }
