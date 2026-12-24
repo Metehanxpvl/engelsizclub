@@ -269,7 +269,7 @@ async function ac(id: number) {
   const paylasildi = q.status === "paylasildi";
   await send(`🗂 <b>İçerik #${id}</b> — ${p.fmt === "gorsel" ? "tek görsel" : "karusel"} (fikir #${p.idea}) · ${paylasildi ? "📤 paylaşıldı" : q.status === "onaylandi" ? "✅ onaylandı" : q.status === "taslak" ? "💾 taslak" : "⏳ onay bekliyor"}\n\n<b>Açıklama:</b>\n${esc(p.draft.caption)}\n\n` +
     (p.draft.sources?.length ? `📚 <b>Kaynak:</b> ${esc(p.draft.sources.join(" · "))}\n` : "") + (paylasildi ? "" : "\n✏️ Düzeltmek için bu mesajı <b>yanıtla</b>, neyin değişeceğini yaz."),
-    paylasildi ? {} : kb([[{ text: "✅ Instagram'da paylaş", callback_data: `icpub:${id}` }], ...RL(id),
+    paylasildi ? {} : kb([[{ text: "✅ Instagram'da paylaş", callback_data: `icpub:${id}` }, { text: "🗓 Zamanla", callback_data: `hz:z:${id}` }], ...RL(id),
       [{ text: "🎨 Görseli yenile", callback_data: `oy:gy:${id}` }, ...(p.kv?.url ? [{ text: "🔗 Orijinal kaynak", url: p.kv.url }] : [])],
       [{ text: `📱 Uygulama içeriği${p.app?.durum === "yayinda" ? " (yayında)" : p.app?.durum === "onaylandi" ? " (onaylı)" : ""}`, callback_data: `oy:uv:${id}` }]]));
 }
@@ -327,7 +327,7 @@ async function callback(cq: Any) {
   if (is === "on" && await durumla("onaylandi", "✅ Onaylandı")) {
     return await send(q.kind === "reels"
       ? `✅ Reels #${id} onaylandı ve <b>Onaylananlar</b> listesine geçti. Videoyu üretip paylaşabilirsin.`
-      : `✅ İçerik #${id} onaylandı. Instagram'a göndermek için taslaktaki <b>✅ Instagram'da paylaş</b> düğmesine bas.`);
+      : `✅ İçerik #${id} onaylandı. Instagram'a göndermek için taslaktaki <b>✅ Instagram'da paylaş</b> düğmesine bas ya da gün ve saat seç.`, q.kind === "reels" ? {} : kb([[{ text: "🗓 Zamanla", callback_data: `hz:z:${id}` }]]));
   }
   if (is === "ts" && await durumla("taslak", "💾 Taslaklara kaydedildi")) return;
   if (is === "rd" && await durumla("atlandi", "❌ Reddedildi")) return await tg("editMessageReplyMarkup", { chat_id: ADMIN_CHAT_ID, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } });

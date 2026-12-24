@@ -7,6 +7,7 @@
 //
 // Çağrılar (x-story-key başlığıyla):
 //   { action: "callback", cq }            admin-bot: icar:<fikir> iimg:<fikir> icpub:<id> icpk:<id> icdel:<id>
+//   { action: "publish", id }             hafiza-bot: takvimde zamanı gelen karusel
 //   { action: "edit", id, text }          admin-bot: taslağı yanıtlayarak düzeltme
 //   { action: "make", idea, fmt }         elle deneme
 //   { action: "research", idea, fmt, missing }  kendi kendine: eksik bilgiyi resmî sayfalarda arar
@@ -495,6 +496,8 @@ async function make(ideaId: number, fmt: string, prevRow: Any = null, note = "",
         reply_markup: {
           inline_keyboard: [[
             { text: "✅ Instagram'da paylaş", callback_data: `icpub:${row.id}` },
+            { text: "🗓 Zamanla", callback_data: `hz:z:${row.id}` },
+          ], [
             { text: "❌ Vazgeç", callback_data: `icdel:${row.id}` },
           ], [
             { text: "👍 Onayla", callback_data: `oy:on:${row.id}` }, { text: "🔄 Yeniden üret", callback_data: `oy:yu:${row.id}` },
@@ -555,6 +558,13 @@ async function ready(id: string) {
 }
 const jpeg = (u: string) => `https://wsrv.nl/?url=${encodeURIComponent(u)}&output=jpg&q=92`;
 
+/** Takvimdeki satırı kapatır; zamanlanmış karuselse tek sayfalık içeriği de uygulamada yayınlatır. */
+async function takvimBitti(id: number, p: Any) {
+  const { data: z } = await db().from("content_calendar").update({ status: "paylasildi" }).eq("queue_id", id).in("status", ["zamanlandi", "paylasiliyor", "hata"]).select("id");
+  await db().from("content_calendar").update({ status: "paylasildi" }).eq("queue_id", id).in("status", ["plan", "hazir"]);
+  if (z?.length && p.app && !p.app.duyuru_id) await appBot({ action: "app", id, op: "yayinla" });
+}
+
 async function publish(id: number, dogrulukOnay = false) {
   // Doğruluk Kontrolü kritik iddia bulduysa önce ayrıca onay iste.
   const { data: on } = await db().from("story_queue").select("payload").eq("id", id).eq("kind", "icerik").maybeSingle();
@@ -585,9 +595,11 @@ async function publish(id: number, dogrulukOnay = false) {
     await db().from("story_queue").update({ status: "paylasildi", ig_media_id: m.id, published_at: new Date().toISOString(), error: null }).eq("id", id);
     await db().from("admin_ideas").update({ status: "kullanildi", used_at: new Date().toISOString() }).eq("id", p.idea);
     await say(`✅ İçerik #${id} Instagram'da paylaşıldı. Fikir #${p.idea} kullanıldı olarak işaretlendi.`);
+    await takvimBitti(id, p).catch((e) => console.error("takvim", String(e).slice(0, 150)));
   } catch (e) {
     const err = String((e as Error)?.message ?? e).slice(0, 300);
     await db().from("story_queue").update({ status: "hata", error: err }).eq("id", id);
+    await db().from("content_calendar").update({ status: "hata" }).eq("queue_id", id).in("status", ["zamanlandi", "paylasiliyor"]);
     await say(
       `⚠️ İçerik #${id} paylaşılamadı: ${esc(err)}` + (sending ? "\n\nTekrar denemeden önce Instagram'a bak, gönderi çıkmış olabilir." : ""),
       { reply_markup: { inline_keyboard: [[{ text: "🔁 Tekrar dene", callback_data: `icpub:${id}` }]] } },
@@ -683,6 +695,7 @@ Deno.serve(async (req) => {
   }
   let job: Promise<unknown> | null = null;
   if (body.action === "callback") job = handleCallback(body.cq);
+  if (body.action === "publish") job = publish(Number(body.id));
   if (body.action === "edit") job = handleEdit(Number(body.id), String(body.text ?? ""), Number(body.tryNo) || 0, Array.isArray(body.web) ? body.web : null);
   if (body.action === "make") job = make(Number(body.idea), body.fmt === "gorsel" ? "gorsel" : "karusel", null, "", Number(body.tryNo) || 0, Array.isArray(body.web) ? body.web : null, !!body.quiet, { tur: body.tur, kaynak: body.kaynak, kv: body.kv });
   if (body.action === "rerender" || body.action === "anket" || body.action === "app") job = appBot(body);

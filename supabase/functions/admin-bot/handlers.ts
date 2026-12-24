@@ -429,7 +429,7 @@ export async function handleUpdate(up: Any) {
     }
     if (text && !text.startsWith("/") && !MENU_LABELS.has(text) && Date.now() - Number(wait.at) < 10 * 60_000) {
       const hedef = wait.kind === "reels" ? "reels-bot" : wait.kind === "bilimkonu" ? "radar-bot" : wait.kind === "dogruluk" ? "dogruluk-bot"
-        : wait.kind === "basvuru" ? "takip-bot" : "menu-bot";
+        : wait.kind === "basvuru" ? "takip-bot" : wait.kind === "zaman" ? "hafiza-bot" : "menu-bot";
       await botCall(hedef, { action: "input", kind: wait.kind, text });
       return;
     }
