@@ -1,9 +1,23 @@
 {
   "source": "engelsiz-club-global-news",
-  "fetchedAt": "2026-12-23T01:47:40Z",
+  "fetchedAt": "2026-12-24T02:02:51Z",
   "ok": true,
   "count": 180,
   "items": [
+    {
+      "id": "5a89f48788b0f0b27bf1e9a2",
+      "title": "Özel İhtiyaçlar Tröstü Hesaplayıcısı: Bir Çocuğun Geleceğini Finanse Etmek",
+      "title_original": "Special Needs Trust Calculator: Funding a Child's Future",
+      "summary": "2027 yılında SSI veya Medicaid haklarını kaybetmeden engelli bir çocuğun yaşam boyu masraflarını karşılamak için özel ihtiyaçlar tröstü, ABLE hesabı ve hayat sigortasının ne kadar fon barındırması gerektiğini hesaplayın.",
+      "summary_original": "Estimate how much a special needs trust, ABLE account and life insurance must hold to fund a disabled child for life without losing SSI or Medicaid in 2027",
+      "category": "haklar",
+      "source_name": "Disabled World",
+      "source_url": "https://www.disabled-world.com/calculators-charts/special-needs-life-planning.php",
+      "image_url": "https://www.disabled-world.com/pics/1/special-needs-life-planning.jpg",
+      "published_at": "2026-12-23T22:16:00Z",
+      "status": "pending_review",
+      "lang": "tr"
+    },
     {
       "id": "ec691d472ddc209408aaf96e",
       "title": "Ayakta Tutan Tekerlekli Sandalyeler İçin Devlet Desteği ve Sigorta Süreçleri",
@@ -2507,20 +2521,6 @@
       "source_url": "https://www.disabilityscoop.com/2026/09/15/governors-line-up-against-bid-to-scale-back-community-based-services/32172/",
       "image_url": "",
       "published_at": "2026-09-15T02:03:01Z",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "8cd06fb45d26819c11c5e80c",
-      "title": "Otizmli Bireyler İçin Tasarlanan Bir İşe Alım Programı",
-      "title_original": "Inside A Hiring Program Built For People With Autism",
-      "summary": "Bu program, otizmli bireyleri doğrudan işe yerleştirmek yerine, tanışma ve bağlantı kurulmasını kolaylaştırırken katılımcıların kendi iş arama süreçlerini yürütmelerini sağlayacak beceriler kazanmalarına destek oluyor.",
-      "summary_original": "Rather than placing people with autism in employment, the program facilitates introductions and connections while helping participants build the skills to experience the job search themselves. The post Inside A Hiring Program Built For People With Autism appeared first on Disability Scoop .",
-      "category": "erisilebilirlik",
-      "source_name": "Disability Scoop",
-      "source_url": "https://www.disabilityscoop.com/2026/09/15/inside-a-hiring-program-built-for-people-with-autism/32173/",
-      "image_url": "",
-      "published_at": "2026-09-15T02:02:58Z",
       "status": "pending_review",
       "lang": "tr"
     }
