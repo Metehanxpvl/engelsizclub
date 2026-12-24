@@ -2086,6 +2086,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         // Geçersiz/eksik id → ana sayfada kal, çökme yok
         return;
       }
+      // Uygulama arka plandayken üstte açık bir sayfa/diyalog kalmış olabilir
+      // (sohbet, ilan detayı, alt sayfa…). Forum/ilan yönlendirmesi sekme
+      // değiştirdiği için o sayfanın altında kalıp görünmüyordu; önce kapat.
+      final nav = Navigator.of(context);
+      if (nav.canPop()) {
+        nav.popUntil((route) => route.isFirst);
+      }
       final sohbetKey = (data['sohbet_key'] ?? '').trim();
       var actorEmail = (data['actor_email'] ?? '').trim().toLowerCase();
 

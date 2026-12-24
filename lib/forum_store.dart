@@ -210,6 +210,28 @@ Future<Set<int>> _loadMyForumLikes(SupabaseClient client, String userId) async {
   }
 }
 
+/// Bildirimden açılan tek gönderi (liste dışında kalmış olabilir).
+Future<ForumPost?> loadForumPostById(int id) async {
+  if (id <= 0) return null;
+  final client = Supabase.instance.client;
+  final user = client.auth.currentUser;
+  try {
+    final row = await withNetworkTimeout(
+      client.from('forum_posts').select().eq('id', id).maybeSingle(),
+    );
+    if (row == null) return null;
+    final liked = user != null
+        ? await _loadMyForumLikes(client, user.id)
+        : <int>{};
+    return forumPostFromRow(
+      Map<String, dynamic>.from(row),
+      likedByMe: liked.contains(id),
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
 Future<List<ForumPost>> loadForumPosts() async {
   final client = Supabase.instance.client;
   final user = client.auth.currentUser;
