@@ -446,15 +446,18 @@ async function make(ideaId: number, fmt: string, prevRow: Any = null, note = "",
       pages = [{ kind: "tek", title: d.title, bullets: d.slides.map((s: Any) => s.title), source: src(d.sources), tema }];
     } else {
       const kb = addWeb(await knowledge(), web);
+      // Kaynaklar tek satıra sığıyorsa ayrı slayt açılmaz, son slaytın altına yazılır (slide_svg en fazla 70 karakter basar).
+      const tekSatir = `Kaynak: ${src(d.sources)}`.length <= 70;
       pages = [
         { kind: "kapak", title: d.title, text: d.subtitle },
         ...d.slides.map((s: Any, i: number) => TURLER[d.tur]?.iki
           ? { kind: "iki", no: i + 1, title: s.title, a: TURLER[d.tur].iki![0], text: s.text, b: TURLER[d.tur].iki![1], text2: s.text2 }
           : { kind: "madde", no: i + 1, title: s.title, text: s.text, source: opt.kv ? "" : src(s.used.map((u: string) => kb.sources[u]).filter(Boolean)) }),
         ...(opt.kv ? [{ kind: "kunye", title: opt.kv.tip === "bilim" ? "Makale künyesi" : "Kaynak", rows: opt.kv.kunye, not: opt.kv.not }]
-          : d.sources.length ? [{ kind: "tek", title: "Kaynaklar", bullets: d.sources.slice(0, 5) }] : []),
-        { kind: "son", title: d.closing, text: "Yorumlara yaz, bir aileye de gönder" },
-      ].map((p, i, a) => ({ ...p, page: i + 1, total: a.length, tema }));
+          : d.sources.length && !tekSatir ? [{ kind: "tek", title: "Kaynaklar", bullets: d.sources.slice(0, 5) }] : []),
+        { kind: "son", title: d.closing, text: "Yorumlara yaz, bir aileye de gönder", source: !opt.kv && tekSatir ? src(d.sources) : "" },
+        // Bilimsel içerikte makale künyesi kapanıştan sonra, en son slaytta durur.
+      ].sort((x, y) => opt.kv?.tip === "bilim" ? Number(x.kind === "kunye") - Number(y.kind === "kunye") : 0).map((p, i, a) => ({ ...p, page: i + 1, total: a.length, tema }));
     }
     const stamp = Date.now();
     const urls: string[] = [];
@@ -474,7 +477,11 @@ async function make(ideaId: number, fmt: string, prevRow: Any = null, note = "",
         ? `🔗 <a href="${esc(w.url).replace(/"/g, "&quot;")}">${esc(w.title || w.url).slice(0, 90)}</a> (${w.date ? w.date.split("-").reverse().join(".") : "tarihsiz, güncelliğine bak"})\n`
         : "✍️ Senin verdiğin metinden yazıldı, resmî kaynağını sen teyit et.\n").join("");
     if (urls.length > 1) {
-      await tg("sendMediaGroup", { chat_id: ADMIN_CHAT_ID, media: urls.map((u) => ({ type: "photo", media: u })) });
+      // Telegram bir albümde en fazla 10 fotoğraf kabul eder: 10'dan fazlası eşit parçalı albümlere bölünür (11 → 6 + 5).
+      const parca = Math.ceil(urls.length / 10), boy = Math.ceil(urls.length / parca);
+      for (let i = 0; i < urls.length; i += boy) {
+        await tg("sendMediaGroup", { chat_id: ADMIN_CHAT_ID, media: urls.slice(i, i + boy).map((u) => ({ type: "photo", media: u })) });
+      }
     } else await tg("sendPhoto", { chat_id: ADMIN_CHAT_ID, photo: urls[0] });
     await say(
       `🗂 <b>İçerik #${row.id}</b> — ${label} taslağı (fikir #${ideaId})${d.tur ? ` · ${TURLER[d.tur]?.ad ?? ""}` : ""}\n` +
