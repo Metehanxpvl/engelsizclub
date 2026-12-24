@@ -88,7 +88,7 @@ export const medya = async (): Promise<{ gorsel: string; video: string }> => {
 export function waText(d: Any, imza: string, video: string): string {
   const yaz = (cumle: string) => `Merhaba, ${imza ? `ben ${imza}, ` : ""}Engelsiz Club'dan yazıyorum. Özel gereksinimli çocuğu olan bir aile olarak, bizim gibi aileler için bu uygulamayı geliştirdik.
 
-${cumle ? cumle + "\n\n" : ""}${d.business} olarak üyelerimize özel bir indirim tanımlarsanız, kampanyanızı uygulamamızda ve Instagram sayfamızda ücretsiz yayınlarız. Tek ricamız, indirimin genel indirimlerinizden yüksek olması.
+${cumle ? cumle + "\n\n" : ""}${d.business} olarak üyelerimize özel bir indirim tanımlarsanız, kampanyanızı uygulamamızda ve Instagram sayfamızda yayınlarız. İlk 3 ay ücretsiz; sonrasında devam etmek isterseniz aylık 500 TL katkı payı rica ediyoruz. Sizden ricamız, indirimin genel indirimlerinizden yüksek olması.
 
 https://engelsizclub.com${video ? "\nTanıtım videomuz: " + video : ""}
 
