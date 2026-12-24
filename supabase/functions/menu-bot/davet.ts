@@ -61,8 +61,8 @@ ${d.sentence ? d.sentence + " " : ""}Bu yüzden sizi Kampanyalar bölümümüzde
 
 Nasıl işliyor?
 • Kampanyanız uygulamamızda ve Instagram sayfamızda (@engelsizclub) yayınlanır.
-• Sizden hiçbir ücret veya komisyon almıyoruz.
-• Tek ricamız, Engelsiz Club üyelerine genel indirimlerinizden daha yüksek, onlara özel bir indirim tanımlamanız.
+• İlk 3 ay tamamen ücretsizdir, komisyon almıyoruz. Sonrasında devam etmek isterseniz, uygulamanın bakım ve işletme giderleri için aylık 500 TL katkı payı rica ediyoruz. Onayınız olmadan ücretli döneme geçilmez.
+• Sizden ricamız, Engelsiz Club üyelerine genel indirimlerinizden daha yüksek, onlara özel bir indirim tanımlamanız.
 
 İndirim oranını ve koşulları siz belirlersiniz. İlgilenirseniz bu maili yanıtlamanız yeterli, yayına hazırlığı biz yaparız.
 
@@ -75,7 +75,7 @@ Instagram: @engelsizclub
 
 Bu konuda tekrar yazmamızı istemezseniz kısaca belirtmeniz yeterli.`;
 }
-export const subject = (d: Any) => `${d.business} için ücretsiz iş birliği daveti | Engelsiz Club`;
+export const subject = (d: Any) => `${d.business} için iş birliği daveti | Engelsiz Club`;
 export const imza = async () => String((await getState("davet_settings"))?.imza ?? "");
 
 /** Uygulama görseli ve kampanyalar videosu (bot_state.davet_medya: { gorsel, video } adresleri). */
