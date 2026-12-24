@@ -730,6 +730,8 @@ class ForumPageState extends State<ForumPage> {
         }
       }
     }
+    // Gönderi son 100 listesinde değilse (eski gönderi) tek başına getir.
+    found ??= await loadForumPostById(id);
     if (found == null || !mounted) return;
     await _openPost(found);
     final commentId = widget.openCommentId;
