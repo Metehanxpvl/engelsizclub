@@ -84,17 +84,20 @@ export const medya = async (): Promise<{ gorsel: string; video: string }> => {
   const ok = (u: unknown) => (/^https:\/\/\S+$/.test(String(u ?? "")) ? String(u) : "");
   return { gorsel: ok(v?.gorsel), video: ok(v?.video) };
 };
-/** WhatsApp'ı hazır metinle açan bağlantı; mesajı admin kendisi gönderir. */
-export function waLink(d: Any, imza: string, video: string) {
-  const t = `Merhaba, ${imza ? `ben ${imza}, ` : ""}Engelsiz Club'dan yazıyorum. Özel gereksinimli çocuğu olan bir aile olarak, bizim gibi aileler için bu uygulamayı geliştirdik.
+/** WhatsApp davet metni. İşletmeye özel cümle, bağlantı çok uzamayacaksa eklenir. */
+export function waText(d: Any, imza: string, video: string): string {
+  const yaz = (cumle: string) => `Merhaba, ${imza ? `ben ${imza}, ` : ""}Engelsiz Club'dan yazıyorum. Özel gereksinimli çocuğu olan bir aile olarak, bizim gibi aileler için bu uygulamayı geliştirdik.
 
-${d.business} olarak üyelerimize özel bir indirim tanımlarsanız, kampanyanızı uygulamamızda ve Instagram sayfamızda ücretsiz yayınlarız. Tek ricamız, indirimin genel indirimlerinizden yüksek olması.
+${cumle ? cumle + "\n\n" : ""}${d.business} olarak üyelerimize özel bir indirim tanımlarsanız, kampanyanızı uygulamamızda ve Instagram sayfamızda ücretsiz yayınlarız. Tek ricamız, indirimin genel indirimlerinizden yüksek olması.
 
 https://engelsizclub.com${video ? "\nTanıtım videomuz: " + video : ""}
 
 İlgilenirseniz detayları paylaşırım. Uygun değilse sorun değil, tekrar yazmam.`;
-  return `https://wa.me/${d.phone}?text=${encodeURIComponent(t)}`;
+  const uzun = yaz(String(d.sentence ?? "").trim());
+  return encodeURIComponent(uzun).length <= 1700 ? uzun : yaz("");
 }
+/** WhatsApp'ı hazır metinle açan bağlantı; mesajı admin kendisi gönderir. */
+export const waLink = (d: Any, imza: string, video: string) => `https://wa.me/${d.phone}?text=${encodeURIComponent(waText(d, imza, video))}`;
 
 export async function davetCard(id: number) {
   const { data: d } = await db().from("kampanya_davetleri").select("*").eq("id", id).single();
@@ -117,9 +120,11 @@ export async function davetCard(id: number) {
     (d.phone ? `📱 WhatsApp: <code>+${esc(d.phone)}</code>\n` : "") +
     (d.website ? `🌐 ${esc(d.website)}\n` : "") +
     (warn.length ? `\n⚠️ ${warn.map(esc).join("\n⚠️ ")}\n` : "") +
-    `\n<b>Konu:</b> ${esc(subject(d))}\n\n<pre>${esc(mailBody(d, ad, m.video))}</pre>\n\n` +
+    (d.phone ? `\n💬 <b>WhatsApp mesajı:</b>\n<pre>${esc(waText(d, ad, m.video))}</pre>\n` : "") +
+    `\n<b>${d.phone ? "Mail konusu" : "Konu"}:</b> ${esc(subject(d))}\n\n` +
+    (d.phone ? `<blockquote expandable>${esc(mailBody(d, ad, m.video))}</blockquote>\n\n` : `<pre>${esc(mailBody(d, ad, m.video))}</pre>\n\n`) +
     `✏️ ${d.email ? "Adres yanlışsa" : "Göndermek için"} bu mesajı <b>mail adresiyle</b> ya da işletmenin <b>site linkiyle</b> yanıtla. WhatsApp için cep numarasıyla yanıtlayabilirsin. Başka bir şey yazarsan işletmeye özel cümlenin yerine geçer.`,
-    buttons([...(d.phone ? [[{ text: "💬 WhatsApp'ta aç", url: waLink(d, ad, m.video) }, { text: "☑️ WhatsApp'tan yazdım", callback_data: `mndwa:${d.id}` }]] : []), [...(canSend ? [{ text: "✅ Gönder", callback_data: `mndsend:${d.id}` }] : []), { text: "❌ Vazgeç", callback_data: `mnddel:${d.id}` }]]));
+    buttons([...(d.phone ? [[{ text: "💬 WhatsApp'ta aç", url: waLink(d, ad, m.video) }, { text: "☑️ WhatsApp'tan yazdım", callback_data: `mndwa:${d.id}` }]] : []), [...(canSend ? [{ text: d.phone ? "📮 Mail gönder" : "✅ Gönder", callback_data: `mndsend:${d.id}` }] : []), { text: "❌ Vazgeç", callback_data: `mnddel:${d.id}` }]]));
 }
 
 export const ascii = (t: string) => t.toLocaleLowerCase("tr").replace(/[çğıöşü]/g, (c) => "cgiosu"["çğıöşü".indexOf(c)]);
