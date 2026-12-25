@@ -233,7 +233,7 @@ async function takvim(cq: Any = null, gunSay = 7, kur = false) {
     `\n\nPlan; radardaki doğrulanmış konulardan, bekleyen ve onaylı taslaklarından ve farkındalık günlerinden kurulur. Aynı konu türü arka arkaya önerilmez; son 60 günde planlanan konu tekrar önerilmez.`;
   const satir = gunSay === 7 ? l.filter((c: Any) => c.kind === "oneri").slice(0, 6).map((c: Any) => [{ text: `🎨 ${gunAdi(c.day)} ${c.slot === "reels" ? "Reels" : "karusel"} hazırla`, callback_data: `hz:yap:${c.id}` }]) : [];
   const zamanli = l.filter((c: Any) => c.status === "zamanlandi").slice(0, 10).map((c: Any) => [{ text: `⏰ ${gunAdi(c.day)} ${saatYaz(c.publish_at)} · ${kisa(c.title, 24)}`, callback_data: `hz:zd:${c.id}` }]);
-  const bekleyen = gunSay === 7 ? l.filter((c: Any) => c.slot === "karusel" && c.queue_id && ["plan", "hazir", "hata"].includes(c.status)).slice(0, 7).map((c: Any) => [{ text: `🗓 Zamanla: ${kisa(c.title, 30)}`, callback_data: `hz:z:${c.queue_id}` }]) : [];
+  const bekleyen = gunSay === 7 ? l.filter((c: Any) => c.slot === "karusel" && c.queue_id && ["plan", "hazir", "hata"].includes(c.status)).slice(0, 7).map((c: Any) => [{ text: `🗓 Zamanla: ${kisa(c.title, 30)}`, callback_data: `oy:ac:${c.queue_id}` }]) : [];
   await goster(cq, metin.slice(0, 4000), kb([...zamanli, ...bekleyen, ...satir,
     [{ text: "✅ Haftayı zamanla", callback_data: "hz:hf" }],
     [{ text: "🗓 Planı oluştur / tamamla", callback_data: `hz:kur:${gunSay}` }, { text: gunSay === 7 ? "📆 Aylık görünüm" : "📅 Haftalık görünüm", callback_data: `hz:tk:${gunSay === 7 ? 30 : 7}` }],
