@@ -1,6 +1,6 @@
 {
   "source": "engelsiz-club-global-news",
-  "fetchedAt": "2026-12-24T02:02:51Z",
+  "fetchedAt": "2026-12-25T01:50:26Z",
   "ok": true,
   "count": 180,
   "items": [
@@ -15,6 +15,20 @@
       "source_url": "https://www.disabled-world.com/calculators-charts/special-needs-life-planning.php",
       "image_url": "https://www.disabled-world.com/pics/1/special-needs-life-planning.jpg",
       "published_at": "2026-12-23T22:16:00Z",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
+      "id": "3464bcde4066da15008f3d33",
+      "title": "Katlanabilir Hareketlilik Skuteri ile Uçak Yolculuğu: Batarya Kuralları",
+      "title_original": "Flying With a Folding Mobility Scooter: Battery Rules",
+      "summary": "ABD'de katlanabilir veya taşınabilir bir hareketlilik skuteriyle uçak yolculuğu yapmadan önce lityum bataryanın watt-saat değerini, havayolu şirketinin onay süreçlerini, biniş kapısında teslim adımlarını ve hasar tazminatı haklarınızı kontrol edin.",
+      "summary_original": "Check lithium battery watt-hours, airline approval, gate check steps and damage claim rights before flying in the US with a folding or travel mobility scooter",
+      "category": "erisilebilirlik",
+      "source_name": "Disabled World",
+      "source_url": "https://www.disabled-world.com/assistivedevices/mobility/scooters/compact/air-travel.php",
+      "image_url": "https://www.disabled-world.com/pics/1/folding-scooter-air-travel.jpg",
+      "published_at": "2026-12-23T22:14:00Z",
       "status": "pending_review",
       "lang": "tr"
     },
@@ -57,6 +71,34 @@
       "source_url": "https://www.disabled-world.com/calculators-charts/ssdi-family-benefits.php",
       "image_url": "https://www.disabled-world.com/pics/1/ssdi-family-benefits.jpg",
       "published_at": "2026-12-22T20:05:00Z",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
+      "id": "bb7e7a658efa41fe80a566c6",
+      "title": "Ev Erişilebilirliği Maliyet Hesaplayıcısı: Hibeler ve Vergi Kuralları",
+      "title_original": "Home Modification Cost Calculator: Grants and Tax Rules",
+      "summary": "Geliştirilen hesaplama aracı; rampa, merdiven asansörü, engelsiz duş veya genişletilmiş kapı gibi ev düzenlemelerinin VA hibeleri, USDA 504 desteği ve vergi indirimleri sonrasındaki net maliyetini belirlemeye yardımcı oluyor.",
+      "summary_original": "Estimate what a ramp, stair lift, roll-in shower or wider doors will cost you after VA SAH, SHA and HISA grants, USDA 504 aid and the IRS medical expense rules",
+      "category": "erisilebilirlik",
+      "source_name": "Disabled World",
+      "source_url": "https://www.disabled-world.com/calculators-charts/home-modification-costs.php",
+      "image_url": "https://www.disabled-world.com/pics/1/home-modification-cost.jpg",
+      "published_at": "2026-12-22T15:35:00Z",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
+      "id": "28d03c6b25bac662aa80eb8f",
+      "title": "ReelAbilities: Engellilik Odaklı Film Festivalinin Perde Arkası",
+      "title_original": "ReelAbilities: Inside the Disability Film Festival and More",
+      "summary": "ReelAbilities Film Festivali'nin işleyişi ve organizasyon yapısı inceleniyor. Etkinlikte altyazı ve sesli betimleme gibi erişilebilirlik standartlarının nasıl uygulandığı ele alınırken, festivalin izleyiciler ve sinemacılar için sunduğu kültürel imkanlar aktarılıyor.",
+      "summary_original": "Learn what ReelAbilities is, who runs the disability film festival, how its captions and audio description work, and what it offers viewers and filmmakers",
+      "category": "kultur",
+      "source_name": "Disabled World",
+      "source_url": "https://www.disabled-world.com/communication/broadcasts/reelabilities.php",
+      "image_url": "https://www.disabled-world.com/pics/1/reelabilities-infographic.jpg",
+      "published_at": "2026-12-22T14:58:00Z",
       "status": "pending_review",
       "lang": "tr"
     },
@@ -2479,48 +2521,6 @@
       "source_url": "https://www.disabilityscoop.com/2026/09/16/autism-researcher-admits-to-stealing-cdc-funds/32175/",
       "image_url": "",
       "published_at": "2026-09-16T02:01:53Z",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "7b05bc68cb820ea92b70c5e9",
-      "title": "Duyusal Sorunlar ve Davranışlar: Kaşıntılı Bir Döküntüden Alınan Dersler",
-      "title_original": "Sensory Issues and Behaviors: Lessons From an Itchy Rash",
-      "summary": "Geçici kaşıntılı bir döküntünün duyusal sorunlar ile davranışlar arasındaki bağlantıyı nasıl ortaya koyduğunu ve bu durumun engelli bireylere yönelik empatiyi neden artırdığını ele alan kişisel bir bakış açısı.",
-      "summary_original": "A personal look at how a temporary itchy rash reveals the link between sensory issues and behaviors, and why noticing them builds empathy for disabled people",
-      "category": "erisilebilirlik",
-      "source_name": "Disabled World",
-      "source_url": "https://www.disabled-world.com/disability/blogs/tsara/itchy-rash.php",
-      "image_url": "",
-      "published_at": "2026-09-15T18:33:00Z",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "4d9d0e751ff9b2453758b69f",
-      "title": "Kilit engellilik yardımı alan kişilerin sayısı rekor seviyeye ulaştı",
-      "title_original": "Number of people claiming key disability benefit hits record high",
-      "summary": "Kişisel Bağımsızlık Ödemeleri (Pip) üzerine devam eden bir inceleme, sistemin \"amaç için uygun olmadığını\" ortaya koydu.",
-      "summary_original": "An ongoing review into Personal Independence Payments (Pip) has found the system is \"not fit for purpose\".",
-      "category": "haklar",
-      "source_name": "BBC Disability",
-      "source_url": "https://www.bbc.co.uk/news/articles/cqr7djnl3000o?at_medium=RSS&at_campaign=rss",
-      "image_url": "",
-      "published_at": "2026-09-15T13:36:33Z",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "a34d996e680fd8e352d4d522",
-      "title": "Valilerden Toplum Temelli Hizmetlerin Azaltılması Girişimine Karşı Duruş",
-      "title_original": "Governors Line Up Against Bid To Scale Back Community-Based Services",
-      "summary": "18 eyaletin liderleri, ABD Adalet Bakanlığı'na, engelli bireylerin toplum içinde hizmetlere erişim haklarını zayıflatma çabalarından vazgeçmesi çağrısında bulunuyor.",
-      "summary_original": "Leaders of 18 states are calling on the U.S. Department of Justice to abandon efforts to weaken the rights of people with disabilities to access services in the community. The post Governors Line Up Against Bid To Scale Back Community-Based Services appeared first on Disability Scoop .",
-      "category": "haklar",
-      "source_name": "Disability Scoop",
-      "source_url": "https://www.disabilityscoop.com/2026/09/15/governors-line-up-against-bid-to-scale-back-community-based-services/32172/",
-      "image_url": "",
-      "published_at": "2026-09-15T02:03:01Z",
       "status": "pending_review",
       "lang": "tr"
     }
