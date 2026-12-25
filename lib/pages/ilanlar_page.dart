@@ -7581,6 +7581,10 @@ class _SohbetPageState extends State<SohbetPage> {
     }
   }
 
+  /// Admin mesajlarında iletişim bilgisi gizlenmez; diğer üyelerde gizli kalır.
+  String _mesajMetni(SohbetMesaj m) =>
+      isAppAdmin(m.senderEmail) ? m.body : scrubEmailsInText(m.body);
+
   void _mesajMenu(SohbetMesaj m, bool ben) {
     final canDelete = ben || _isAdmin;
     showModalBottomSheet<void>(
@@ -7596,7 +7600,7 @@ class _SohbetPageState extends State<SohbetPage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
               child: Text(
-                scrubEmailsInText(m.body),
+                _mesajMetni(m),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 13, color: MetoColors.mutedFg),
@@ -7817,7 +7821,7 @@ class _SohbetPageState extends State<SohbetPage> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Text(scrubEmailsInText(m.body),
+                                        Text(_mesajMetni(m),
                                             style: TextStyle(
                                                 color: ben
                                                     ? Colors.white
