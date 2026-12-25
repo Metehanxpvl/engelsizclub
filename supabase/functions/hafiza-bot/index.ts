@@ -5,9 +5,10 @@
 // Rakip: takip listesindeki herkese açık hesapların yalnız herkese açık verileri (beğeni, yorum, tür, açıklama).
 // Takvim: radardaki doğrulanmış konular, bekleyen/onaylı taslaklar ve farkındalık günlerinden haftalık/aylık plan.
 //
-// Çağrılar (x-story-key): button · callback · topla (pg_cron, her gece) · test
+// Çağrılar (x-story-key): button · callback · topla (pg_cron, her gece) · tik (pg_cron, 5 dk: zamanı gelen karusel) · input · test
 
 import { type Any, ack, ai, cagir, db, esc, getState, goster, ig, IG_USER_ID, kb, kisa, send, setState, sun, tarih } from "./ortak.ts";
+import { saatGirdi, saatYaz, tik, zamanCallback } from "./zamanla.ts";
 
 const n = (v: unknown) => v == null ? "—" : new Intl.NumberFormat("tr-TR").format(Number(v));
 const GUN = 86400_000;
@@ -216,6 +217,7 @@ async function takvimKur(gunSay: number) {
 }
 
 const SLOT: Record<string, string> = { karusel: "🖼", reels: "🎬", gun: "🎗" };
+const ZAMAN: Record<string, string> = { zamanlandi: "⏰ zamanlandı", paylasiliyor: "📤 paylaşılıyor", paylasildi: "📤 paylaşıldı", hata: "⚠️ paylaşılamadı" };
 const DURUM: Record<string, string> = { oneri: "💡 öneri", onemli_gun: "🎗 önemli gün", taslak: "⏳ onay bekliyor", onayli: "✅ hazır" };
 async function takvim(cq: Any = null, gunSay = 7, kur = false) {
   if (kur) await takvimKur(gunSay);
@@ -226,17 +228,21 @@ async function takvim(cq: Any = null, gunSay = 7, kur = false) {
   for (const c of l) gr.set(c.day, [...(gr.get(c.day) ?? []), c]);
   const gunAdi = (d: string) => new Intl.DateTimeFormat("tr-TR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(d + "T00:00:00Z"));
   const metin = `📅 <b>İçerik Takvimi</b> — ${gunSay === 7 ? "bu hafta" : "30 gün"}\n\n` + (l.length
-    ? [...gr.entries()].map(([d, a]) => `<b>${gunAdi(d)}</b>\n${a.map((c: Any) => `${SLOT[c.slot] ?? "•"} ${esc(kisa(c.title, 90))} · ${DURUM[c.kind] ?? ""}`).join("\n")}`).join("\n\n")
+    ? [...gr.entries()].map(([d, a]) => `<b>${gunAdi(d)}</b>\n${a.map((c: Any) => `${SLOT[c.slot] ?? "•"} ${c.publish_at ? `<b>${saatYaz(c.publish_at)}</b> ` : ""}${esc(kisa(c.title, 90))} · ${ZAMAN[c.status] ?? DURUM[c.kind] ?? ""}`).join("\n")}`).join("\n\n")
     : "Takvim boş. <b>🗓 Planı oluştur</b>'a bas.") +
     `\n\nPlan; radardaki doğrulanmış konulardan, bekleyen ve onaylı taslaklarından ve farkındalık günlerinden kurulur. Aynı konu türü arka arkaya önerilmez; son 60 günde planlanan konu tekrar önerilmez.`;
   const satir = gunSay === 7 ? l.filter((c: Any) => c.kind === "oneri").slice(0, 6).map((c: Any) => [{ text: `🎨 ${gunAdi(c.day)} ${c.slot === "reels" ? "Reels" : "karusel"} hazırla`, callback_data: `hz:yap:${c.id}` }]) : [];
-  await goster(cq, metin.slice(0, 4000), kb([...satir,
+  const zamanli = l.filter((c: Any) => c.status === "zamanlandi").slice(0, 10).map((c: Any) => [{ text: `⏰ ${gunAdi(c.day)} ${saatYaz(c.publish_at)} · ${kisa(c.title, 24)}`, callback_data: `hz:zd:${c.id}` }]);
+  const bekleyen = gunSay === 7 ? l.filter((c: Any) => c.slot === "karusel" && c.queue_id && ["plan", "hazir", "hata"].includes(c.status)).slice(0, 7).map((c: Any) => [{ text: `🗓 Zamanla: ${kisa(c.title, 30)}`, callback_data: `hz:z:${c.queue_id}` }]) : [];
+  await goster(cq, metin.slice(0, 4000), kb([...zamanli, ...bekleyen, ...satir,
+    [{ text: "✅ Haftayı zamanla", callback_data: "hz:hf" }],
     [{ text: "🗓 Planı oluştur / tamamla", callback_data: `hz:kur:${gunSay}` }, { text: gunSay === 7 ? "📆 Aylık görünüm" : "📅 Haftalık görünüm", callback_data: `hz:tk:${gunSay === 7 ? 30 : 7}` }],
     [{ text: "🧹 Önerileri sıfırla", callback_data: `hz:sil:${gunSay}` }]]));
 }
 
 async function callback(cq: Any) {
   const [, is, x] = String(cq.data ?? "").split(":");
+  if (await zamanCallback(cq)) return;
   if (is === "topla") { await ack(cq, "Güncelleniyor…"); const r = await topla(); await send(`🔄 ${r.toplam} gönderi okundu (${r.yeni} yeni). ${r.okunamayan ? `${r.okunamayan} gönderinin ayrıntılı sayıları okunamadı.` : ""}`); return await hafiza(); }
   if (is === "fikir") { await ack(cq); return await fikirUret(); }
   if (is === "ekle") {
@@ -269,6 +275,8 @@ sun((b) => {
     return takvim(null, 7);
   }
   if (b.action === "callback") return callback(b.cq);
+  if (b.action === "input" && b.kind === "zaman") return saatGirdi(String(b.text ?? ""));
+  if (b.action === "tik") return tik().then((r) => { if (r.bakilan || r.takili) console.log("zaman", JSON.stringify(r)); });
   if (b.action === "topla") return topla().then((r) => console.log("hafıza", JSON.stringify(r)));
   return null;
 }, {
