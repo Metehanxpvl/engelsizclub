@@ -9,7 +9,7 @@
 // idea-bot bu durumda paylaşmadan önce ayrıca onay ister.
 //
 // Çağrılar (x-story-key): button {text} · input {kind:"dogruluk", text | photo_file_id, caption}
-//   taslak {id} (idea-bot, taslak hazırlanınca) · taslak {id, metin} (reels-bot, senaryo hazırlanınca) · callback {cq}
+//   taslak {id} (idea-bot, taslak hazırlanınca) · taslak {id, metin} (reels-bot, senaryo hazırlanınca) · taslak {…, elle:true} (🛡️ Kaynak doğrula düğmesi) · callback {cq}
 
 import { type Any, ack, aiFetch, db, esc, GEMINI_KEY, kisa, LimitDoldu, ModelDolu, send, setState, sun, TOKEN, tg } from "./ortak.ts";
 import { type Iddia, type Kanit, kanitTopla, sonucDuzelt } from "./kanit.ts";
@@ -149,7 +149,7 @@ async function kontrol(b: Any) {
 }
 
 /** idea-bot'un hazırladığı taslağı denetler; sonucu taslağa yazar (paylaşım öncesi uyarı için). */
-async function taslak(id: number, reelsMetni = "") {
+async function taslak(id: number, reelsMetni = "", elle = false) {
   const { data: q } = await db().from("story_queue").select("id,kind,payload,status").eq("id", id).maybeSingle();
   const d = q?.payload?.draft;
   const reels = q?.kind === "reels" && !!reelsMetni;
@@ -157,6 +157,7 @@ async function taslak(id: number, reelsMetni = "") {
   const ad = reels ? "Reels" : "İçerik";
   const metin = reels ? reelsMetni : [...(d.slides ?? []).map((s: Any) => [s.title, s.text, ...(s.bullets ?? [])].filter(Boolean).join(". ")), d.caption ?? ""].join("\n");
   try {
+    if (elle) await send(`🔍 <b>${ad} #${id}</b>: iddiaları ayırıp kaynaklarla karşılaştırıyorum (30-60 sn)…`);
     const s = await denetle(metin);
     const r = rapor(`<b>${ad} #${id}</b>`, s);
     const { data: guncel } = await db().from("story_queue").select("payload").eq("id", id).maybeSingle();
@@ -164,7 +165,8 @@ async function taslak(id: number, reelsMetni = "") {
     await gonder(r.metin + (reels && r.kritik ? `\n\n✏️ Düzeltmek için Reels #${id} senaryo mesajını yanıtla ve hangi sözün değişeceğini yaz.` : ""));
   } catch (e) {
     console.error("taslak", id, String(e).slice(0, 150));
-    if (!(e instanceof LimitDoldu)) await send(`🛡️ ${ad} #${id} için doğruluk kontrolü yapılamadı (${esc(String(e).slice(0, 80))}). Paylaşmadan önce bilgileri elle kontrol et.`);
+    if (e instanceof LimitDoldu) { if (elle) await send(`🧮 ${ad} #${id} kontrol edilemedi: ${esc((e as Error).message)}. Ayarlar'dan sınırı değiştirebilirsin.`); }
+    else await send(`🛡️ ${ad} #${id} için doğruluk kontrolü yapılamadı (${esc(String(e).slice(0, 80))}). Paylaşmadan önce bilgileri elle kontrol et.`);
   }
 }
 
@@ -176,7 +178,7 @@ sun((b) => {
     })();
   }
   if (b.action === "input" && b.kind === "dogruluk") return kontrol(b);
-  if (b.action === "taslak") return taslak(Number(b.id), String(b.metin ?? ""));
+  if (b.action === "taslak") return taslak(Number(b.id), String(b.metin ?? ""), b.elle === true);
   if (b.action === "callback") return (async () => { await ack(b.cq); })();
   return null;
 });

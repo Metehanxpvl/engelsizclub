@@ -504,6 +504,8 @@ async function make(ideaId: number, fmt: string, prevRow: Any = null, note = "",
           ], [
             { text: "📚 Kaynaklar", callback_data: `oy:ky:${row.id}` }, { text: "💾 Taslağa kaydet", callback_data: `oy:ts:${row.id}` },
           ], [
+            { text: "🛡️ Kaynak doğrula", callback_data: `oy:dk:${row.id}` },
+          ], [
             { text: "🎨 Görseli yenile", callback_data: `oy:gy:${row.id}` },
             ...(opt.kv?.url ? [{ text: "🔗 Orijinal kaynak", url: opt.kv.url }] : []),
           ]],
