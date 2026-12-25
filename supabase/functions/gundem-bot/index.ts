@@ -201,12 +201,12 @@ async function boslukListe(cq: Any = null, sayfa = 0) {
   const v = await topla();
   const l = bosluk(v, await gizliler());
   const dilim = l.slice(sayfa * 6, sayfa * 6 + 6);
-  const rows = dilim.map((b) => [{ text: `${KATEGORI[b.id].ad} ›`, callback_data: `gd:bd:${b.id}` }]);
+  const rows = dilim.map((b, i) => [{ text: `${sayfa * 6 + i + 1}. ${KATEGORI[b.id].ad} ›`, callback_data: `gd:bd:${b.id}` }, { text: `🎨 ${sayfa * 6 + i + 1}. Karusel Üret`, callback_data: `gd:bk:${b.id}` }]);
   const nav = [];
   if (sayfa > 0) nav.push({ text: "◀️", callback_data: `gd:bl:${sayfa - 1}` });
   if ((sayfa + 1) * 6 < l.length) nav.push({ text: "▶️ Devamı", callback_data: `gd:bl:${sayfa + 1}` });
   if (nav.length) rows.push(nav);
-  await goster(cq, `💎 <b>Bilgi Boşluğu</b>\nAilelerin ilgilendiği ama Türkçe kaynaklarda az anlatılan konular. Yabancı kaynak = bilimsel kayıtlar ve dünya haberleri; Türkçe kaynak = haber/duyuru kuyrukları, uygulama bilgi bankası, yayınlananlar (60 gün).\n\n` +
+  await goster(cq, `💎 <b>Bilgi Boşluğu</b>\nAilelerin ilgilendiği ama Türkçe kaynaklarda az anlatılan konular. Yabancı kaynak = bilimsel kayıtlar ve dünya haberleri; Türkçe kaynak = haber/duyuru kuyrukları, uygulama bilgi bankası, yayınlananlar (60 gün).\n\n👇 Konu seçmek ya da karusel ürettirmek için bu mesajın en altındaki düğmelere dokun.\n\n` +
     (dilim.length ? dilim.map((b, i) => `<b>${sayfa * 6 + i + 1}. ${esc(KATEGORI[b.id].ad)}</b> — ${b.puan}/100${b.olcum < 100 ? ` <i>(ölçülebilen ${b.olcum} puan üzerinden)</i>` : ""}\n   ${b.parca.slice(0, 3).map((p) => `${p.ad.split(" ")[0]} ${p.deger ?? "—"}/${p.max}`).join(" · ")}`).join("\n\n") : "Yabancı kaynak kaydı bulunan konu yok.") +
     `\n\nPuan ağırlıkları: ilgi 25 · Türkçe eksiklik 25 · güvenilirlik 20 · uyum 15 · güncellik 10 · paylaşılabilirlik 5. Verisi olmayan kalem 0 sayılır ve "—" ile gösterilir.`, kb(rows));
 }
