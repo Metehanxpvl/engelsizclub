@@ -44,10 +44,10 @@ async function gundemListe(cq: Any = null, sayfa = 0) {
   const nav = [];
   if (sayfa > 0) nav.push({ text: "◀️", callback_data: `gd:l:${sayfa - 1}` });
   if ((sayfa + 1) * 8 < l.length) nav.push({ text: "▶️ Devamı", callback_data: `gd:l:${sayfa + 1}` });
-  const rows = dilim.map((k) => [{ text: `${KATEGORI[k.id].ad} ›`, callback_data: `gd:d:${k.id}` }]);
+  const rows = dilim.map((k, i) => [{ text: `${sayfa * 8 + i + 1}. ${KATEGORI[k.id].ad} ›`, callback_data: `gd:d:${k.id}` }, { text: `🎨 ${sayfa * 8 + i + 1}. Karusel Üret`, callback_data: `gd:k:${k.id}` }]);
   if (nav.length) rows.push(nav);
   rows.push([{ text: "♻️ Gizlenenleri geri al", callback_data: "gd:u" }, { text: "❓ Puan nasıl?", callback_data: "gd:n" }]);
-  await goster(cq, `🧠 <b>Ailelerin Gündemi</b>\nAilelerin en çok sorduğu ve araştırdığı konular. Kaynak: Instagram yorumları, forum, uygulamadaki hak/destek takibi ve sabah toplanan haberler (son 60 gün).\n\n` +
+  await goster(cq, `🧠 <b>Ailelerin Gündemi</b>\nAilelerin en çok sorduğu ve araştırdığı konular. Kaynak: Instagram yorumları, forum, uygulamadaki hak/destek takibi ve sabah toplanan haberler (son 60 gün).\n\n👇 Konu seçmek ya da karusel ürettirmek için bu mesajın en altındaki düğmelere dokun.\n\n` +
     (dilim.length ? dilim.map(satir).join("\n\n") : "Henüz yeterli kayıt yok.") +
     `\n\nGoogle Trends, YouTube yorumları ve Reddit bağlı değil (resmî ücretsiz bağlantıları yok ya da anahtar gerekiyor); bu yüzden puanlar yalnız yukarıdaki kaynaklara dayanır.${not}`, kb(rows));
 }
