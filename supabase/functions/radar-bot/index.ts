@@ -220,6 +220,9 @@ const DOG = (t: Any) => t.verification === "resmi" ? "🟢 Resmî kaynak" : t.ve
 const satirYaz = (t: Any, i = 0) =>
   `<b>${i + 1}. ${esc(kisa(t.title, 110))}</b>\n⭐ ${t.score}/100 · 🔥 ${t.viral} · ${DOG(t)}\n${KAT[t.category] ?? ""} · ${esc(kisa(t.sources[0]?.ad, 28))}${t.source_count > 1 ? ` +${t.source_count - 1}` : ""} · ${tarih(t.published_at)}`;
 const secim = (l: Any[]) => [l.map((t: Any, i: number) => ({ text: String(i + 1), callback_data: `rd:d:${t.id}` })), GERI];
+/** Her konu için bir satır: konuyu aç + listeden doğrudan karusel üret (doğrulanmamış konuda karusel düğmesi çıkmaz). */
+const konuSatirlari = (l: Any[]) => l.map((t: Any, i: number) => [{ text: `${i + 1}. ${kisa(t.title, 30)} ›`, callback_data: `rd:d:${t.id}` },
+  ...(t.verification !== "dogrulanmadi" ? [{ text: `🎨 ${i + 1}. Karusel Üret`, callback_data: `rd:ky:t${t.id}:otomatik` }] : [])]);
 
 const LISTE: Record<string, { ad: string; not?: string }> = {
   gun: { ad: "🕐 Son 24 saat" }, hafta: { ad: "📅 Son 7 gün" }, top: { ad: "⭐ Günün en önemli 5 konusu", not: "Doğrulanmamış konular bu listeye girmez." },
@@ -249,9 +252,8 @@ async function liste(cq: Any, tur: string, sayfa: number) {
   const gez = [];
   if (!tek && sayfa > 0) gez.push({ text: "◀️ Önceki", callback_data: `rd:l:${tur}:${sayfa - 1}` });
   if (!tek && (sayfa + 1) * 5 < n) gez.push({ text: "Sonraki ▶️", callback_data: `rd:l:${tur}:${sayfa + 1}` });
-  const [sec, geri] = secim(l);
-  await goster(cq, `<b>${LISTE[tur].ad}</b>${!tek && n > 5 ? ` (${sayfa * 5 + 1}-${sayfa * 5 + l.length} / ${n})` : ""}\n\n${l.map(satirYaz).join("\n\n")}\n\n${LISTE[tur].not ? `ℹ️ ${LISTE[tur].not}\n` : ""}Ayrıntı için numaraya dokun.`,
-    kb([sec, ...(gez.length ? [gez] : []), geri]));
+  await goster(cq, `<b>${LISTE[tur].ad}</b>${!tek && n > 5 ? ` (${sayfa * 5 + 1}-${sayfa * 5 + l.length} / ${n})` : ""}\n\n${l.map(satirYaz).join("\n\n")}\n\n${LISTE[tur].not ? `ℹ️ ${LISTE[tur].not}\n` : ""}Ayrıntı için konuya, karusel ürettirmek için 🎨 düğmesine dokun.`,
+    kb([...konuSatirlari(l), ...(gez.length ? [gez] : []), GERI]));
 }
 async function detay(cq: Any, id: number) {
   const { data: t } = await db().from("content_topics").select("*").eq("id", id).maybeSingle();
@@ -286,7 +288,7 @@ async function fikir(id: number): Promise<number> {
 async function menu(cq: Any = null) {
   const [{ l }, son] = await Promise.all([listele("top", 0), getState("radar_son")]);
   await goster(cq, `🚀 <b>Gündem Radarı</b>\n${son?.at ? `Son tarama: ${new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(son.at))}${son.kalan ? ` · ${son.kalan} konu puan bekliyor` : ""}` : "Henüz tarama yapılmadı."}\n\n` +
-    (l.length ? `⭐ <b>Öne çıkanlar</b>\n${l.slice(0, 3).map((t: Any, i: number) => `${i + 1}. ${esc(kisa(t.title, 90))} (${t.score})`).join("\n")}\n\n` : "") + "Hangisine bakalım?", kb(ANA));
+    (l.length ? `⭐ <b>Öne çıkanlar</b>\n${l.slice(0, 3).map((t: Any, i: number) => `${i + 1}. ${esc(kisa(t.title, 90))} (${t.score})`).join("\n")}\n\n` : "") + "Hangisine bakalım?", kb([...konuSatirlari(l.slice(0, 3)), ...ANA]));
 }
 
 async function kullanim(cq: Any = null) {
