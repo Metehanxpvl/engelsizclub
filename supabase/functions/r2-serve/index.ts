@@ -2,6 +2,8 @@
 // Deploy: supabase functions deploy r2-serve --no-verify-jwt
 //
 // GET /r2-serve?key=ilanlar/...   veya  /r2-serve/ilanlar/...
+// GET /r2-serve?key=forum/...     (eski forum fotoğrafları)
+// GET /r2-serve?key=icerik/...    (Engelsiz Admin botunun ürettiği görseller)
 
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { AwsClient } from "https://esm.sh/aws4fetch@1.0.20";
@@ -45,7 +47,11 @@ serve(async (req) => {
     if (parts.length > 1) key = decodeURIComponent(parts[1]).replace(/^\/+/, "");
   }
   key = key.replace(/^\/+/, "");
-  if (!key || key.includes("..") || !key.startsWith("ilanlar/")) {
+  if (
+    !key || key.includes("..") ||
+    !(key.startsWith("ilanlar/") || key.startsWith("forum/") ||
+      key.startsWith("icerik/"))
+  ) {
     return new Response(JSON.stringify({ error: "Geçersiz key." }), {
       status: 400,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
