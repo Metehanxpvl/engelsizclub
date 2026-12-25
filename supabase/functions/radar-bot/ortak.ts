@@ -43,7 +43,7 @@ export async function cagir(fn: string, body: unknown) {
 }
 
 const HIZLI = ["gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-flash-latest"]; // toplu iş: iyi modellerin kotasını harcama
-const IYI = ["gemini-flash-latest", "gemini-3.8-flash", "gemini-flash-lite-latest"];
+const IYI = ["gemini-flash-latest", "gemini-3.8-flash", "gemini-flash-lite-latest", "gemini-3.5-flash-lite"];
 const dolu = new Set<string>();
 /** Model nesne yerine dizi ya da alt alta nesneler döndürse de okur. */
 export function coz(t: string): Any {
