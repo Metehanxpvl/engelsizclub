@@ -5,7 +5,7 @@
 // Çağrılar (x-story-key): render {slide, key} (idea-bot de kullanır) · app {id, op: goster|onayla|yenile|duzelt|ciz|yayinla, not} · rerender {id} · anket {kaynak}
 
 import { type Any, ai, cagir, db, esc, send, sun, tg } from "./ortak.ts";
-import { ADMIN_CHAT_ID } from "./config.ts";
+import { ADMIN_CHAT_ID, SUPABASE_URL } from "./config.ts";
 import { addWeb, knowledge, nums } from "./bilgi.ts";
 import { putPng } from "./r2.ts";
 import { initWasm, Resvg } from "https://esm.sh/@resvg/resvg-wasm@2.6.2";
@@ -94,6 +94,11 @@ async function appGoster(id: number, a: Any) {
     ] },
   });
 }
+/** Mobil uygulama pub-*.r2.dev adresini açamıyor; görsel diğer duyurular gibi r2-serve üzerinden verilir. */
+const uygulamaGorsel = (u: string) => {
+  const m = String(u ?? "").match(/^https:\/\/[^/]+\.r2\.dev\/(icerik\/.+)$/);
+  return m ? `${SUPABASE_URL}/functions/v1/r2-serve?key=${encodeURIComponent(m[1])}` : String(u ?? "");
+};
 /** op: goster · onayla · yenile (metni yeniden yaz) · ciz (görseli yeniden çiz) · yayinla (Güncel Duyurular) · duzelt */
 async function appIslem(id: number, op: string, not = "") {
   const { data: q } = await db().from("story_queue").select("*").eq("id", id).eq("kind", "icerik").maybeSingle();
@@ -106,7 +111,7 @@ async function appIslem(id: number, op: string, not = "") {
   if (op === "yayinla" && a) {
     if (a.duyuru_id) { await say(`📲 Bu içerik uygulamada zaten var (duyuru #${a.duyuru_id}).`); return; }
     const { data: dy, error } = await db().from("duyurular").insert({
-      title: a.baslik.slice(0, 200), body: appMetin(a, kv), image_url: a.url || "", source_url: a.link || "",
+      title: a.baslik.slice(0, 200), body: appMetin(a, kv), image_url: uygulamaGorsel(a.url), source_url: a.link || "",
       created_by: (Deno.env.get("ADMIN_BOT_CREATED_BY") ?? "admin-bot").trim(), is_active: true,
     }).select("id").single();
     if (error) { await say(`⚠️ Uygulamaya eklenemedi: ${esc(error.message)}`); return; }
