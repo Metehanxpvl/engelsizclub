@@ -454,11 +454,11 @@ async function make(ideaId: number, fmt: string, prevRow: Any = null, note = "",
         ...d.slides.map((s: Any, i: number) => TURLER[d.tur]?.iki
           ? { kind: "iki", no: i + 1, title: s.title, a: TURLER[d.tur].iki![0], text: s.text, b: TURLER[d.tur].iki![1], text2: s.text2 }
           : { kind: "madde", no: i + 1, title: s.title, text: s.text, source: opt.kv ? "" : src(s.used.map((u: string) => kb.sources[u]).filter(Boolean)) }),
-        ...(opt.kv ? [{ kind: "kunye", title: opt.kv.tip === "bilim" ? "Makale künyesi" : "Kaynak", rows: opt.kv.kunye, not: opt.kv.not }]
-          : d.sources.length && !tekSatir ? [{ kind: "tek", title: "Kaynaklar", bullets: d.sources.slice(0, 5) }] : []),
-        { kind: "son", title: d.closing, text: "Yorumlara yaz, bir aileye de gönder", source: !opt.kv && tekSatir ? src(d.sources) : "" },
-        // Bilimsel içerikte makale künyesi kapanıştan sonra, en son slaytta durur.
-      ].sort((x, y) => opt.kv?.tip === "bilim" ? Number(x.kind === "kunye") - Number(y.kind === "kunye") : 0).map((p, i, a) => ({ ...p, page: i + 1, total: a.length, tema }));
+        // Kapanış ve kaynak tek sayfadadır, hep en son slaytta durur.
+        { kind: "son", title: d.closing, text: "Yorumlara yaz, bir aileye de gönder", source: !opt.kv && tekSatir ? src(d.sources) : "",
+          ...(opt.kv ? { baslik2: opt.kv.tip === "bilim" ? "Makale künyesi" : "Kaynak", rows: opt.kv.kunye, not: opt.kv.not }
+            : d.sources.length && !tekSatir ? { baslik2: "Kaynaklar", bullets: d.sources.slice(0, 5) } : {}) },
+      ].map((p, i, a) => ({ ...p, page: i + 1, total: a.length, tema }));
     }
     const stamp = Date.now();
     const urls: string[] = [];
@@ -503,6 +503,8 @@ async function make(ideaId: number, fmt: string, prevRow: Any = null, note = "",
             { text: "👍 Onayla", callback_data: `oy:on:${row.id}` }, { text: "🔄 Yeniden üret", callback_data: `oy:yu:${row.id}` },
           ], [
             { text: "📚 Kaynaklar", callback_data: `oy:ky:${row.id}` }, { text: "💾 Taslağa kaydet", callback_data: `oy:ts:${row.id}` },
+          ], [
+            { text: "🛡️ Kaynak doğrula", callback_data: `oy:dk:${row.id}` },
           ], [
             { text: "🎨 Görseli yenile", callback_data: `oy:gy:${row.id}` },
             ...(opt.kv?.url ? [{ text: "🔗 Orijinal kaynak", url: opt.kv.url }] : []),

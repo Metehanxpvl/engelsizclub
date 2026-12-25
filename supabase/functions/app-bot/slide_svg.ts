@@ -52,7 +52,39 @@ export function slideSvg(s: Any, logoB64: string) {
   o.push(`<rect x="572" y="80" width="438" height="64" rx="32" fill="${C.tag}"/><text x="791" y="122" text-anchor="middle" ${F(800)} font-size="28" fill="${C.tagText}">${s.kind === "app" ? "BİLMENİZ GEREKENLER" : "KAYDET, LAZIM OLACAK"}</text>`);
 
   const mid = `text-anchor="middle"`;
-  if (s.kind === "kapak" || s.kind === "son") {
+  if (s.kind === "son" && (s.rows?.length || s.bullets?.length)) {
+    // Kapanış ve kaynak tek sayfada: üstte soru ve çağrı, altta kaynak kutusu.
+    const t = fit(s.title, [66, 60, 54, 48, 42], 920, 250);
+    const p = fit(s.text, [36, 32], 900, 90);
+    o.push(`<rect x="460" y="196" width="160" height="14" rx="7" fill="${C.red}"/>`);
+    o.push(block(t, 540, 236, `${mid} ${F(800)} fill="${C.green}"`));
+    o.push(block(p, 540, 236 + t.h + 18, `${mid} ${F(600)} fill="${C.red}"`));
+    const ust = 236 + t.h + 18 + p.h + 34, alan = 1092 - ust;
+    const satirlar: [string, string][] = s.rows?.length ? s.rows.slice(0, 8) : s.bullets.filter(Boolean).slice(0, 5).map((b: string) => ["", b]);
+    let fs = 32, sat: Any[] = [], h = 0;
+    for (fs of [32, 30, 28, 26, 24, 22, 20, 18]) {
+      const enCok = Math.floor(820 / (fs * 0.58)) - 1;
+      sat = satirlar.map(([ad, b]) => {
+        // Boşluksuz uzun bağlantılar kutudan taşmasın diye bölünür.
+        const metin = String(b).replace(/^https?:\/\//, "").replace(/\S+/g, (w) => w.length > enCok ? w.match(new RegExp(`.{1,${enCok}}`, "gu"))!.join(" ") : w);
+        return { ad: ad ? `${ad}:` : "", f: fit(`${ad ? `${ad}: ` : ""}${metin}`, [fs], 920, 9999) };
+      });
+      h = 104 + sat.reduce((x, r) => x + r.f.h + 14, 0) + (s.not ? fs * 1.24 + 10 : 0);
+      if (h <= alan) break;
+    }
+    o.push(`<rect x="70" y="${ust}" width="940" height="${Math.round(h)}" rx="36" fill="${C.card}"/>`);
+    o.push(`<text x="115" y="${ust + 58}" ${F(800)} font-size="30" fill="${C === BEYAZ ? C.red : C.tag}">${esc(s.baslik2 || "Kaynak")}</text>`);
+    let y = ust + 80;
+    for (const r of sat) {
+      r.f.lines.forEach((l: string, i: number) => {
+        const ad = i === 0 && r.ad && l.startsWith(r.ad) ? r.ad : "";
+        o.push(`<text x="115" y="${Math.round(y + fs * 0.95 + i * r.f.lh)}" font-size="${fs}" ${F(600)} fill="${C.green}">${ad ? `<tspan ${F(800)}>${esc(ad)}</tspan>` : ""}${esc(l.slice(ad.length))}</text>`);
+      });
+      y += r.f.h + 14;
+    }
+    if (s.not) o.push(block(fit(s.not, [fs], 850, 9999), 115, y + 4, `${F(600)} fill="${C.red}"`));
+    o.push(`<rect x="300" y="1120" width="480" height="100" rx="50" fill="${C.green}"/><text x="540" y="1184" ${mid} ${F(800)} font-size="40" fill="#FFF">engelsizclub.com</text>`);
+  } else if (s.kind === "kapak" || s.kind === "son") {
     const t = fit(s.title, [92, 84, 76, 68, 60, 52], 920, 480);
     const p = fit(s.text, [48, 44, 40, 36], 880, 240);
     const total = t.h + 36 + p.h;

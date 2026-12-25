@@ -182,6 +182,7 @@ async function kaynakIste(ideaId: number, stil: string, eksik: string, web: Web[
 const RL = (id: number) => [
   [{ text: "✅ Onayla", callback_data: `oy:on:${id}` }, { text: "🔄 Yeniden üret", callback_data: `oy:yu:${id}` }],
   [{ text: "📚 Kaynaklar", callback_data: `oy:ky:${id}` }, { text: "💾 Taslağa kaydet", callback_data: `oy:ts:${id}` }],
+  [{ text: "🛡️ Kaynak doğrula", callback_data: `oy:dk:${id}` }],
   [{ text: "❌ Reddet", callback_data: `oy:rd:${id}` }],
 ];
 async function reelsGoster(id: number) {
@@ -313,6 +314,14 @@ async function callback(cq: Any) {
   if (is === "l" && BOLUM[x]) { await ack(cq); return await liste(cq, x, Number(y) || 0); }
   if (is === "ac") { await ack(cq); return await ac(id); }
   if (is === "ky") { await ack(cq); return await kaynaklar(id); }
+  if (is === "dk") { // 🛡️ Kaynak doğrula: raporu dogruluk-bot ayrı mesaj olarak yollar
+    const { data: t } = await db().from("story_queue").select("kind,payload").eq("id", id).in("kind", ["icerik", "reels"]).maybeSingle();
+    const s = t?.payload?.script;
+    if (!s && !t?.payload?.draft) return await ack(cq, "Kontrol edilecek taslak bulunamadı");
+    await ack(cq, "Kaynaklar kontrol ediliyor…");
+    return await cagir("dogruluk-bot", { action: "taslak", id, elle: true, ...(t?.kind === "reels" ? { metin: denetimMetni(s) } : {}) })
+      .catch((e) => { console.error("kaynak doğrula", String(e).slice(0, 100)); return send(`⚠️ #${id} için kaynak kontrolü başlatılamadı. Biraz sonra tekrar bas.`); });
+  }
   const APP: Record<string, string> = { ua: "onayla", ur: "yenile", ug: "ciz", up: "yayinla", uv: "goster" };
   if (APP[is]) { await ack(cq, is === "up" ? "Uygulamaya ekleniyor…" : ""); return await cagir("idea-bot", { action: "app", id, op: APP[is] }); }
   if (is === "gy") { await ack(cq, "Görseller yeniden çiziliyor…"); return await cagir("idea-bot", { action: "rerender", id }); }
