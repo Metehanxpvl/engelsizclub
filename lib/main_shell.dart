@@ -545,6 +545,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       _guestSessionTimer = null;
       WidgetsBinding.instance.removeObserver(this);
       unawaited(GuestLimitStore.clearAll());
+      // Mobil açılış misafirle başlar; oturum gelince bildirim dinleyicisini kur.
+      if (_pushOpenSub == null) _listenPushOpens();
     }
     if (oldWidget.user.email != widget.user.email ||
         oldWidget.user.isGuest != widget.user.isGuest) {
