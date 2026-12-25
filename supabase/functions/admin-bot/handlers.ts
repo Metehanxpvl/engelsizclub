@@ -272,6 +272,10 @@ export async function handleUpdate(up: Any) {
       await botCall("hafiza-bot", { action: "callback", cq });
       return;
     }
+    if (act === "gd") {
+      await botCall("gundem-bot", { action: "callback", cq });
+      return;
+    }
     if (act.startsWith("mn")) {
       await botCall("menu-bot", { action: "callback", cq });
       return;
