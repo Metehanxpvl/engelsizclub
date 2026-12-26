@@ -44,8 +44,8 @@ async function rgAdaylari(maddeler: RgMadde[], son: number): Promise<Aday[]> {
 async function kurumAdaylari(l: Duyuru[]): Promise<Aday[]> {
   const sec = l.slice(0, BELGE), metin = await duyuruMetinleri(sec);
   return sec.map((d, i) => {
-    const m = metin[i] ?? "", kisaMetin = m.length < d.baslik.length + 80;
-    return { tip: "kurum", kat: d.kat, baslik: d.baslik, haberler: [{ baslik: d.baslik, url: d.url, kaynak: `${d.kurum} ${d.gun.split("-").reverse().join(".")}`, t: Date.parse(d.gun) }], metin: m, uyari: kisaMetin ? ["Duyurunun metni okunamadı; yalnız başlığa dayanıyor"] : [], tamMetin: kisaMetin };
+    const m = metin[i] ?? "", kisaMetin = m.replaceAll(d.baslik, "").trim().length < 200;
+    return { tip: "kurum", kat: d.kat, baslik: d.baslik, haberler: [{ baslik: d.baslik, url: d.url, kaynak: `${d.kurum} ${d.gun.split("-").reverse().join(".")}`, t: Date.parse(d.gun) }], metin: m, uyari: kisaMetin ? [/\.(?:pdf|xlsx?|docx?)\b/i.test(m) ? "Ayrıntı duyurunun ekindeki dosyada; paylaşmadan önce dosyayı aç" : "Duyurunun metni okunamadı; yalnız başlığa dayanıyor"] : [], tamMetin: kisaMetin };
   });
 }
 const mevzuatBulunan = async () => ((await getState("mevzuat_bulunan"))?.list ?? []) as { url: string; title: string }[];

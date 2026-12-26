@@ -46,8 +46,10 @@ const GURULTU = /ihale|zeyilname|teklife çağrı|satış ilan|satın al[ıi]m|g
 const KORU = /ekpss|engelli|özel gereksinim|ödeme|ödeneğ|destek|başvuru/u;
 const HEP = /konuştu|katıldı|ziyaret|bir araya|görüştü|toplantı|tören|ihale|satış ilan|zeyilname|teklife çağrı|protokol/u;
 const ALIM = /personel|işçi alım|memur alım/u, ENGELLI = /ekpss|engelli|özel gereksinim/u;
+// Sitede kısaltılmış başlıkların ("...") tamamı linkte yazar.
+const LINK_GURULTU = /(?:isci|personel|memur)i?-alim|ihale|zeyilname/;
 /** Vatandaşın cebini ya da hakkını etkilemeyen duyurular elenir. */
-export const duyuruEle = (b: string) => { const k = kucuk(b); return !HEP.test(k) && (!ALIM.test(k) || ENGELLI.test(k)) && (!GURULTU.test(k) || KORU.test(k)); };
+export const duyuruEle = (b: string, url = "") => { const k = kucuk(b); return (!LINK_GURULTU.test(url) || ENGELLI.test(k)) && !HEP.test(k) && (!ALIM.test(k) || ENGELLI.test(k)) && (!GURULTU.test(k) || KORU.test(k)); };
 
 async function sayfa(url: string): Promise<string> {
   const r = await fetch(url, { headers: { "user-agent": UA, accept: "text/html" }, signal: AbortSignal.timeout(18_000) });
@@ -65,7 +67,7 @@ export function govde(html: string, baslik: string): string {
   // Başlık sayfanın sonunda da geçebilir; ardından yeterince metin gelen en son yer seçilir.
   while (i > 0 && t.length - i < 400) { const o = k.lastIndexOf(ara, i - 1); if (o < 0) break; i = o; }
   if (i < 0 && h1) i = t.indexOf(duzMetin(h1[1]).slice(0, 40));
-  return i < 0 ? "" : t.slice(i, i + 3000).trim();
+  return i < 0 ? "" : t.slice(i, i + 3000).split("Erişilebilirlik Menüsü")[0].trim();
 }
 
 // ---- Frankfurt tarafı
@@ -97,7 +99,7 @@ export async function kurumTara(ilkGun: string, gorulen: (u: string[]) => Promis
   try {
     const j = await uzak({});
     const yeni = (j.duyurular as Duyuru[]).filter((d) => d.gun >= ilkGun);
-    const uygun = yeni.filter((d) => duyuruEle(d.baslik)).sort((a, b) => b.gun.localeCompare(a.gun));
+    const uygun = yeni.filter((d) => duyuruEle(d.baslik, d.url)).sort((a, b) => b.gun.localeCompare(a.gun));
     const g = await gorulen(uygun.map((d) => d.url));
     return { duyurular: uygun.filter((d) => !g.has(d.url)), toplam: yeni.length, hatalar: j.hatalar };
   } catch (e) { console.error("kurumlar", String(e).slice(0, 120)); return { duyurular: [], toplam: 0, hatalar: ["Kurum duyuruları (SGK, İŞKUR, bakanlıklar)"] }; }
