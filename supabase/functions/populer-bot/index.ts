@@ -17,7 +17,7 @@ import * as depo from "./depo.ts";
 import type { Konu } from "./depo.ts";
 import { SEED } from "./seed.ts";
 
-const EN_COK = 8, BELGE = 8;
+const EN_COK = 8, BELGE = 8, RG_GUN = 7; // RG_GUN: Resmî Gazete bugün + önceki 6 gün
 const gunKod = (geri = 0) => new Date(Date.now() + 3 * 3600_000 - geri * 86400_000).toISOString().slice(0, 10);
 
 // ---------------------------------------------------------------- Tarama
@@ -42,7 +42,7 @@ async function rgAdaylari(maddeler: RgMadde[], son: number): Promise<Aday[]> {
 
 async function topla(tur: string, son: number) {
   const [rg, h] = await Promise.all([
-    rgTara([gunKod(0), gunKod(1)], depo.gorulen),
+    rgTara(Array.from({ length: RG_GUN }, (_, i) => gunKod(i)), depo.gorulen),
     tur === "aksam" ? Promise.resolve({ haberler: [], trendler: [] as Aday[], hatalar: [] as string[] }) : haberTara(),
   ]);
   const g = await depo.gorulen(h.haberler.map((x) => x.url).concat(h.trendler.flatMap((t) => t.haberler.map((x) => x.url))));
