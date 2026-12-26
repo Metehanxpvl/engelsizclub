@@ -3,7 +3,7 @@
 import { type Any, db } from "./ortak.ts";
 
 export type Durum = "Önerildi" | "Onay bekliyor" | "Yapıldı" | "Pas";
-export type Kanit = { basliklar?: { b: string; k: string; u: string }[]; rg?: { url: string; metin: string; baslik: string }; not?: string };
+export type Kanit = { basliklar?: { b: string; k: string; u: string }[]; rg?: { url: string; metin: string; baslik: string; ad?: string }; not?: string };
 export type Konu = {
   id: number; tarih: string; konu_basligi: string; kategori: string; anahtar_kelimeler: string[]; kaynak_url: string | null; durum: Durum;
   icerik_taslagi: Any; puan: number | null; kanca: string; ozet: string; format: string; uyari: string[]; tam_metin: boolean; guncelleme: string; kanit: Kanit;

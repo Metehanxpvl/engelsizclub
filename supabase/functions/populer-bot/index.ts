@@ -1,7 +1,7 @@
 // Engelsiz Admin — 📡 Popüler Konular.
 //
 // Engelli hakları öncelikli olmak üzere SGK, sağlık, sosyal yardım, tüketici/vergi ve herkese faydalı bilgileri Google Haberler, Google Trends ve
-// Resmî Gazete'den tarar; daha önce yapılanları eler, kalan güçlü konuları tek tek kart olarak gönderir.
+// Resmî Gazete'den, sabah ve elle taramada SGK, İŞKUR, Aile ve Sağlık Bakanlığı duyurularından tarar; daha önce yapılanları eler, kalan güçlü konuları tek tek kart olarak gönderir.
 // Hiçbir şeyi kendiliğinden paylaşmaz: içerik paketi yalnız düğmeye basılınca hazırlanır.
 //
 // Çağrılar (x-story-key): { action: "tara", tur: "sabah" | "aksam" } pg_cron 07:30 ve 18:30 (TR)
@@ -12,6 +12,7 @@ import { type Any, ack, ADMIN_CHAT_ID, cagir, db, esc, getState, kb, kilitAl, ki
 import { benzerlik, KATEGORI, type Kat, kategoriBul, kokler } from "./kural.ts";
 import { type Aday, haberTara, konuHaberleri, kumele } from "./feeds.ts";
 import { bekle, belgeOku, type RgMadde, rgTara } from "./resmi_gazete.ts";
+import { bildirildi, type Duyuru, duyuruMetinleri, kurumTara, sitelerOku } from "./siteler.ts";
 import { type Paket, paketUret, pdfOku, sec, type Secim } from "./ai_editor.ts";
 import * as depo from "./depo.ts";
 import type { Konu } from "./depo.ts";
@@ -40,27 +41,40 @@ async function rgAdaylari(maddeler: RgMadde[], son: number): Promise<Aday[]> {
   return out;
 }
 
+async function kurumAdaylari(l: Duyuru[]): Promise<Aday[]> {
+  const sec = l.slice(0, BELGE), metin = await duyuruMetinleri(sec);
+  return sec.map((d, i) => {
+    const m = metin[i] ?? "", kisaMetin = m.replaceAll(d.baslik, "").trim().length < 200;
+    return { tip: "kurum", kat: d.kat, baslik: d.baslik, haberler: [{ baslik: d.baslik, url: d.url, kaynak: `${d.kurum} ${d.gun.split("-").reverse().join(".")}`, t: Date.parse(d.gun) }], metin: m, uyari: kisaMetin ? [/\.(?:pdf|xlsx?|docx?)\b/i.test(m) ? "Ayrıntı duyurunun ekindeki dosyada; paylaşmadan önce dosyayı aç" : "Duyurunun metni okunamadı; yalnız başlığa dayanıyor"] : [], tamMetin: kisaMetin };
+  });
+}
+const mevzuatBulunan = async () => ((await getState("mevzuat_bulunan"))?.list ?? []) as { url: string; title: string }[];
+
 async function topla(tur: string, son: number) {
-  const [rg, h] = await Promise.all([
+  const [rg, h, k, bulunan] = await Promise.all([
     rgTara(Array.from({ length: RG_GUN }, (_, i) => gunKod(i)), depo.gorulen),
     tur === "aksam" ? Promise.resolve({ haberler: [], trendler: [] as Aday[], hatalar: [] as string[] }) : haberTara(),
+    tur === "aksam" ? Promise.resolve({ duyurular: [] as Duyuru[], toplam: 0, hatalar: [] as string[] }) : kurumTara(gunKod(RG_GUN - 1), depo.gorulen),
+    mevzuatBulunan(),
   ]);
   const g = await depo.gorulen(h.haberler.map((x) => x.url).concat(h.trendler.flatMap((t) => t.haberler.map((x) => x.url))));
+  const [rgA, kurumA] = await Promise.all([rgAdaylari(rg.maddeler, son), kurumAdaylari(k.duyurular.filter((d) => !bildirildi(d, bulunan)))]);
   const adaylar = [
-    ...(await rgAdaylari(rg.maddeler, son)),
+    ...rgA,
+    ...kurumA,
     ...h.trendler.filter((t) => !t.haberler.every((x) => g.has(x.url))).slice(0, 8),
     ...kumele(h.haberler.filter((x) => !g.has(x.url))),
   ];
-  return { adaylar, hatalar: [...rg.hatalar, ...h.hatalar], rgToplam: rg.toplam, rgSecilen: rg.maddeler.length, haber: h.haberler.length, trend: h.trendler.length };
+  return { adaylar, hatalar: [...rg.hatalar, ...h.hatalar, ...k.hatalar], duyuru: k.toplam, rgToplam: rg.toplam, rgSecilen: rg.maddeler.length, haber: h.haberler.length, trend: h.trendler.length };
 }
 
 async function tara(tur: string) {
   const elle = tur === "elle";
   if (!(await kilitAl("populer:tara", 150))) { if (elle) await send("⏳ Tarama zaten sürüyor, birazdan sonuçlar gelir."); return; }
-  if (elle) await send("📡 Haberleri, Google Trends'i ve Resmî Gazete'yi tarıyorum. 1-2 dakika sürer…");
+  if (elle) await send("📡 Haberleri, Google Trends'i, Resmî Gazete'yi ve SGK, İŞKUR, Aile, Sağlık Bakanlığı duyurularını tarıyorum. 1-2 dakika sürer…");
   const bas = Date.now();
   const t = await topla(tur, bas + 55_000);
-  const kaydet = (v: Record<string, unknown>) => setState("populer_son", { at: Date.now(), tur, aday: t.adaylar.length, haber: t.haber, trend: t.trend, rg: `${t.rgSecilen}/${t.rgToplam}`, hatalar: t.hatalar, ...v });
+  const kaydet = (v: Record<string, unknown>) => setState("populer_son", { at: Date.now(), tur, aday: t.adaylar.length, haber: t.haber, trend: t.trend, rg: `${t.rgSecilen}/${t.rgToplam}`, duyuru: t.duyuru, hatalar: t.hatalar, ...v });
   const not = t.hatalar.length ? `\n⚠️ Okunamayan kaynak: ${esc(t.hatalar.join(", "))}` : "";
   if (!t.adaylar.length) {
     await kaydet({ onerilen: 0 });
@@ -68,8 +82,11 @@ async function tara(tur: string) {
     return;
   }
   const [konular, paylasilan] = await Promise.all([depo.sonKonular(), depo.paylasilanlar()]);
-  const { secilen, islenen } = await sec(t.adaylar, konular, paylasilan, EN_COK, Math.max(25_000, bas + 125_000 - Date.now()));
-  if (secilen.length) await send(`📡 <b>Popüler olabilecek ${secilen.length} yeni konu</b>\n${t.haber} haber, ${t.trend} trend ve ${t.rgToplam} Resmî Gazete maddesinden seçtim. Daha önce yaptıklarını eledim.${not}`);
+  const { secilen: hepsi, islenen } = await sec(t.adaylar, konular, paylasilan, EN_COK, Math.max(25_000, bas + 125_000 - Date.now()));
+  // Mevzuat bekçisi aynı saatte çalışır; bu arada bildirdiği kurum duyurusu ikinci kez gönderilmez.
+  const bulunan = await mevzuatBulunan();
+  const secilen = hepsi.filter((s) => s.aday.tip !== "kurum" || !bildirildi(s.aday.haberler[0], bulunan));
+  if (secilen.length) await send(`📡 <b>Popüler olabilecek ${secilen.length} yeni konu</b>\n${t.haber} haber, ${t.trend} trend, ${t.rgToplam} Resmî Gazete maddesi${t.duyuru ? ` ve ${t.duyuru} kurum duyurusundan` : "nden"} seçtim. Daha önce yaptıklarını eledim.${not}`);
   else if (elle || (tur === "sabah" && t.hatalar.length)) await send(`📡 Taradım; önermeye değer, daha önce yapmadığın güçlü bir konu çıkmadı.${not}`);
   for (const s of secilen) await kart(await depo.konuEkle(satir(s)));
   await depo.gorulduYaz(islenen.flatMap((a) => a.haberler.map((h) => ({ url: h.url, kaynak: h.kaynak.slice(0, 80) }))));
@@ -78,7 +95,7 @@ async function tara(tur: string) {
 const satir = (s: Secim): Partial<Konu> => ({
   tarih: gunKod(), konu_basligi: s.baslik, kategori: s.kat, anahtar_kelimeler: s.anahtar, kaynak_url: s.aday.haberler[0].url, durum: "Önerildi", puan: s.puan, kanca: s.kanca, ozet: s.ozet,
   format: s.format, uyari: s.uyari, tam_metin: s.tamMetin, guncelleme: s.guncelleme,
-  kanit: { basliklar: s.aday.haberler.slice(0, 10).map((h) => ({ b: h.baslik, k: h.kaynak, u: h.url })), ...(s.aday.tip === "rg" ? { rg: { url: s.aday.haberler[0].url, metin: s.aday.metin ?? "", baslik: s.aday.baslik } } : {}) },
+  kanit: { basliklar: s.aday.haberler.slice(0, 10).map((h) => ({ b: h.baslik, k: h.kaynak, u: h.url })), ...(s.aday.tip === "rg" || s.aday.tip === "kurum" ? { rg: { url: s.aday.haberler[0].url, metin: s.aday.metin ?? "", baslik: s.aday.baslik, ...(s.aday.tip === "kurum" ? { ad: s.aday.haberler[0].kaynak } : {}) } } : {}) },
 });
 
 // ---------------------------------------------------------------- Kart
@@ -95,7 +112,7 @@ async function kart(k: Konu) {
 
 async function kaynakHazirla(k: Konu): Promise<{ metin: string; ad: string; resmi: boolean }> {
   const rg = k.kanit.rg;
-  if (rg && !rg.metin) {
+  if (rg && !rg.metin && !rg.ad) {
     try { rg.metin = (await belgeOku(rg.url, pdfOku)).metin; await depo.konuGuncelle(k.id, { kanit: k.kanit }); } catch (e) { console.error("belge", String(e).slice(0, 100)); }
   }
   const [haber, bilgi] = await Promise.all([konuHaberleri(k.konu_basligi).catch(() => []), depo.bilgiBankasi().catch(() => [])]);
@@ -103,12 +120,12 @@ async function kaynakHazirla(k: Konu): Promise<{ metin: string; ad: string; resm
   const uygun = bilgi.map((b) => ({ b, p: benzerlik(kokler(b.baslik), kk) })).filter((x) => x.p >= 0.5).sort((a, b) => b.p - a.p).slice(0, 3).map((x) => x.b);
   const haberler = [...(k.kanit.basliklar ?? []).filter((x) => x.u !== rg?.url).map((x) => `${x.b} (${x.k})`), ...haber.map((h) => `${h.baslik} (${h.kaynak}, ${tarih(h.t ? new Date(h.t).toISOString() : null)})`)];
   const metin = [
-    rg ? `RESMÎ GAZETE: ${rg.baslik}\n${rg.metin || "(metin okunamadı, yalnız başlık var)"}` : "",
+    rg ? `${rg.ad ? `RESMÎ DUYURU, ${rg.ad}` : "RESMÎ GAZETE"}: ${rg.baslik}\n${rg.metin || "(metin okunamadı, yalnız başlık var)"}` : "",
     ...uygun.map((b) => `UYGULAMA BİLGİ BANKASI, ${b.baslik}: ${b.metin}`),
     haberler.length ? `HABER BAŞLIKLARI (resmî teyit değil):\n${[...new Set(haberler)].slice(0, 16).map((x) => `- ${x}`).join("\n")}` : "",
   ].filter(Boolean).join("\n\n");
   const gun = rg?.url.match(/(\d{4})(\d{2})(\d{2})(?:M\d+)?-[\w-]+\.\w+$/);
-  const ad = gun ? `Resmî Gazete, ${gun[3]}.${gun[2]}.${gun[1]}` : uygun[0]?.kaynak ? kisa(uygun[0].kaynak, 80) : k.kanit.basliklar?.[0]?.k || haber[0]?.kaynak || "[kontrol edilecek]";
+  const ad = gun ? `Resmî Gazete, ${gun[3]}.${gun[2]}.${gun[1]}` : rg?.ad ? rg.ad : uygun[0]?.kaynak ? kisa(uygun[0].kaynak, 80) : k.kanit.basliklar?.[0]?.k || haber[0]?.kaynak || "[kontrol edilecek]";
   return { metin, ad, resmi: !!rg?.metin || uygun.length > 0 };
 }
 
@@ -168,7 +185,7 @@ async function callback(cq: Any) {
 async function durumGoster() {
   const [s, son] = await Promise.all([depo.sayimlar(), getState("populer_son")]);
   const saat = (t: number) => new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(t));
-  await send(`📡 <b>Popüler Konular hafızası</b>\n\n${Object.entries(s.durum).map(([k, n]) => `• ${k}: <b>${n}</b>`).join("\n")}\n• Görülen kaynak linki: ${s.gorulen}\n\n${son?.at ? `Son tarama: ${saat(son.at)} (${son.haber} haber, ${son.trend} trend, Resmî Gazete ${son.rg}) → ${son.onerilen} öneri${son.hatalar?.length ? `\n⚠️ Okunamayan: ${esc(son.hatalar.join(", "))}` : ""}` : "Henüz tarama yapılmadı."}\n\nOtomatik tarama: 07:30 ve 18:30`,
+  await send(`📡 <b>Popüler Konular hafızası</b>\n\n${Object.entries(s.durum).map(([k, n]) => `• ${k}: <b>${n}</b>`).join("\n")}\n• Görülen kaynak linki: ${s.gorulen}\n\n${son?.at ? `Son tarama: ${saat(son.at)} (${son.haber} haber, ${son.trend} trend, Resmî Gazete ${son.rg}${son.duyuru ? `, ${son.duyuru} kurum duyurusu` : ""}) → ${son.onerilen} öneri${son.hatalar?.length ? `\n⚠️ Okunamayan: ${esc(son.hatalar.join(", "))}` : ""}` : "Henüz tarama yapılmadı."}\n\nOtomatik tarama: 07:30 ve 18:30`,
     kb([[{ text: "📡 Şimdi tara", callback_data: "pk:t:0" }]]));
 }
 async function konuEkle(konu: string) {
@@ -208,6 +225,7 @@ sun((b) => {
   if (b.action === "callback") return b.cq?.data === "pk:t:0" ? guvenli(async () => { await ack(b.cq, "Tarama başlıyor"); await tara("elle"); }, "Tarama") : guvenli(() => callback(b.cq), "İşlem");
   return null;
 }, {
+  siteler: (b) => sitelerOku(b),
   test: async (b) => {
     const t = await topla("test", Date.now() + (b.ai ? 40_000 : 0));
     const s = b.ai ? await sec(t.adaylar, await depo.sonKonular(), await depo.paylasilanlar(), EN_COK, 70_000) : null;
