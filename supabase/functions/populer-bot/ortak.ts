@@ -45,10 +45,26 @@ export async function cagir(fn: string, body: unknown) {
 const HIZLI = ["gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-flash-latest"]; // toplu iş: iyi modellerin kotasını harcama
 const IYI = ["gemini-flash-latest", "gemini-3.8-flash", "gemini-flash-lite-latest"];
 const dolu = new Set<string>();
+function ilkNesne(x: string): string | null {
+  const bas = x.indexOf("{");
+  if (bas < 0 || (x.indexOf("[") >= 0 && x.indexOf("[") < bas)) return null;
+  let derin = 0, tirnak = false;
+  for (let i = bas; i < x.length; i++) {
+    const c = x[i];
+    if (tirnak) { if (c === "\\") i++; else if (c === '"') tirnak = false; continue; }
+    if (c === '"') tirnak = true;
+    else if (c === "{") derin++;
+    else if (c === "}" && --derin === 0) return x.slice(bas, i + 1);
+  }
+  return null;
+}
 /** Model nesne yerine dizi ya da alt alta nesneler döndürse de okur. */
 export function coz(t: string): Any {
   const x = t.replace(/```(?:json)?/gi, "").trim();
   try { return JSON.parse(x); } catch { /* aşağıda */ }
+  // Doğru JSON'un ardına fazladan karakter eklenmişse ilk tam nesne alınır.
+  const ilk = ilkNesne(x);
+  if (ilk) { try { return JSON.parse(ilk); } catch { /* aşağıda */ } }
   const n = x.indexOf("{"), d = x.indexOf("[");
   if (d >= 0 && (n < 0 || d < n)) { try { return JSON.parse(x.slice(d, x.lastIndexOf("]") + 1)); } catch { /* aşağıda */ } }
   try { return JSON.parse(x.slice(n, x.lastIndexOf("}") + 1)); } catch { /* aşağıda */ }

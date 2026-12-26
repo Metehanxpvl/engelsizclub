@@ -9,13 +9,14 @@ const kelime = (l: string) => `(?<![\\p{L}\\p{N}])(?:${l})(?![\\p{L}\\p{N}])`;
 const kok = (l: string) => `(?<![\\p{L}\\p{N}])(?:${l})`;
 const re = (kisaltma: string, kokler: string) => new RegExp(`${kelime(kisaltma)}|${kok(kokler)}`, "u");
 
-export type Kat = "SGK_Calisma" | "Saglik_GSS" | "Sosyal_Yardim_Egitim" | "Tuketici_Vergi_Finans" | "Engelli_Erisim";
+export type Kat = "SGK_Calisma" | "Saglik_GSS" | "Sosyal_Yardim_Egitim" | "Tuketici_Vergi_Finans" | "Engelli_Erisim" | "Herkese_Faydali";
 export const KATEGORI: Record<Kat, { ad: string; re: RegExp }> = {
-  Engelli_Erisim: { ad: "♿ Engelli hakları ve erişim", re: re("ötv|ekpss", "engelli|engellilik|erişilebilir|özel tüketim vergi|ortopedik|korumalı iş ?yeri|bakım merkez|özel gereksinim|tekerlekli sandalye") },
+  Engelli_Erisim: { ad: "♿ Engelli hakları ve erişim", re: re("ötv|ekpss", "engelli|engellilik|erişilebilir|özel tüketim vergi|ortopedik|korumalı iş ?yeri|bakım merkez|özel gereksinim|tekerlekli sandalye|otizm|down sendrom|serebral palsi") },
   SGK_Calisma: { ad: "💼 SGK ve çalışma", re: re("sgk|ssk|5510|4857|5521", "bağ-?kur|emekli|kıdem|ihbar tazminat|asgari ücret|işsizlik (?:maaş|ödene|sigorta)|borçlanma|ihya|kısa çalışma|sosyal sigorta|sosyal güvenlik|çalışma ve sosyal|iş kanun|doğum izni|analık|yıllık izin|malul|maluliyet") },
   Saglik_GSS: { ad: "🩺 Sağlık ve GSS", re: re("sut|gss|mhrs|4736", "sağlık uygulama teblig|sağlık uygulama tebliğ|genel sağlık sigorta|sağlık bakanlı|sağlık hizmet|ilaç|ilac|tıbbi cihaz|tıbbî cihaz|geri ödeme|katılım pay|aile hekim|e-?nabız|reçete|çözger|sağlık kurulu|hastane|hasta hak") },
   Sosyal_Yardim_Egitim: { ad: "🤝 Sosyal yardım ve eğitim", re: re("kyk|toki|2022 sayılı", "aile ve sosyal hizmet|sosyal hizmet|sosyal yardım|sosyal destek|evde bakım|yaşlı(?:lık)? ayl|muhtaç|doğum yardım|kreş|burs|özel eğitim|rehabilitasyon|kira yardım|aile kart") },
   Tuketici_Vergi_Finans: { ad: "🧾 Tüketici, vergi ve kira", re: re("6502|mtv|bddk|tcmb|kvkk", "tüketici|ticaret bakanlı|ayıplı (?:mal|hizmet)|cayma hak|kira|tahliye|yeniden değerleme|vergi usul|harç|motorlu taşıtlar vergi|gelir vergi|kredi kart|kişisel veri") },
+  Herkese_Faydali: { ad: "🇹🇷 Herkese faydalı bilgi", re: re("dask|hgs|mernis", "e-?devlet|fatura|doğal ?gaz|elektrik (?:destek|tarife|abone)|ehliyet|sürücü belge|trafik (?:ceza|sigorta)|araç muayene|kimlik kart|pasaport|bedelli asker|toplu taşıma|ücretsiz ulaşım|konut kredi|sosyal konut|kentsel dönüşüm|dolandırıcı|miras|nafaka|emlak vergi|okul kayıt|öğrenci affı|faizsiz kredi|evlilik kredi|genç(?:lere|ler için) destek") },
 };
 export const KATLAR = Object.keys(KATEGORI) as Kat[];
 export const kategoriBul = (s: unknown): Kat | null => { const k = kucuk(s); return KATLAR.find((x) => KATEGORI[x].re.test(k)) ?? null; };

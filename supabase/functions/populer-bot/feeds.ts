@@ -8,6 +8,10 @@ const SORGU: Record<string, string> = {
   "Haberler: Sağlık/GSS": '(GSS OR MHRS OR "sağlık bakanlığı" OR "ilaç raporu") when:7d',
   "Haberler: Sosyal yardım/Hak": '("sosyal yardım" OR "evde bakım" OR "tüketici hakem" OR "kıdem tazminatı") when:7d',
   "Haberler: Engelli hakları": '("engelli maaşı" OR "ÖTV muafiyeti" OR "engelli hakları") when:7d',
+  "Haberler: Engelli gündemi": '(engelli OR "özel gereksinimli" OR EKPSS OR ÇÖZGER OR otizm) when:7d',
+  "Haberler: Günlük hayat": '("e-Devlet" OR ehliyet OR "trafik cezası" OR "doğal gaz desteği" OR "araç muayene") when:7d',
+  "Haberler: Tüketici/vergi/kira": '("kira artışı" OR "gelir vergisi" OR MTV OR "kredi kartı" OR "tüketici hakları") when:7d',
+  "Haberler: Aile ve gençler": '("doğum izni" OR "doğum yardımı" OR KYK OR TOKİ OR "evlilik kredisi") when:7d',
 };
 const TRENDS = "https://trends.google.com/trending/rss?geo=TR";
 
@@ -48,7 +52,7 @@ export const trendAday = (l: ReturnType<typeof trendCoz>): Aday[] => l.flatMap((
 
 const MAGAZIN = /burç|maç |fenerbahçe|galatasaray|beşiktaş|vefat|hayatını kaybet|cinayet|yangın|kaza yap|gözaltı|tutuklan|ziyaret et|nöbetçi eczane/u;
 /** Haberleri konu konu birleştirir; çok kaynakta geçen konu öne çıkar. */
-export function kumele(l: Haber[], enCok = 45, katBasi = 12): Aday[] {
+export function kumele(l: Haber[], enCok = 60, katBasi = 12): Aday[] {
   const g: { k: Set<string>; a: Aday }[] = [];
   const gorulen = new Set<string>();
   for (const h of [...l].sort((a, b) => b.t - a.t)) {

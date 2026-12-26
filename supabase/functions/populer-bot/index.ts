@@ -1,6 +1,6 @@
 // Engelsiz Admin — 📡 Popüler Konular.
 //
-// SGK, sağlık, sosyal yardım, tüketici/vergi ve engelli hakları gündemini Google Haberler, Google Trends ve
+// Engelli hakları öncelikli olmak üzere SGK, sağlık, sosyal yardım, tüketici/vergi ve herkese faydalı bilgileri Google Haberler, Google Trends ve
 // Resmî Gazete'den tarar; daha önce yapılanları eler, kalan güçlü konuları tek tek kart olarak gönderir.
 // Hiçbir şeyi kendiliğinden paylaşmaz: içerik paketi yalnız düğmeye basılınca hazırlanır.
 //
@@ -17,7 +17,7 @@ import * as depo from "./depo.ts";
 import type { Konu } from "./depo.ts";
 import { SEED } from "./seed.ts";
 
-const EN_COK = 6, BELGE = 8;
+const EN_COK = 8, BELGE = 8;
 const gunKod = (geri = 0) => new Date(Date.now() + 3 * 3600_000 - geri * 86400_000).toISOString().slice(0, 10);
 
 // ---------------------------------------------------------------- Tarama

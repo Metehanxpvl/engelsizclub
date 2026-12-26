@@ -10,9 +10,10 @@ const FORMAT = ["Reels", "Carousel", "Story"];
 export const adayMetni = (a: Aday) => `${a.haberler.slice(0, 8).map((h) => h.baslik).join("\n")}\n${a.metin ?? ""}`;
 
 export async function sec(adaylar: Aday[], konular: Konu[], paylasilan: string[], enCok: number, ms: number): Promise<{ secilen: Secim[]; islenen: Aday[] }> {
-  const { out } = await ai("populer-bot", `Engelsiz Club, 14 binden fazla takipçili bir Instagram sayfası ve uygulamadır. Artık yalnız engelli haklarını değil, Türkiye'de HERKESİ ilgilendiren SGK, sağlık, sosyal yardım, çalışan, tüketici, vergi/kira konularını da işliyor.
+  const { out } = await ai("populer-bot", `Engelsiz Club, 14 binden fazla takipçili bir Instagram sayfası ve uygulamadır. Sayfanın özü engelli bireyler ve aileleridir; buna ek olarak Türkiye'de HERKESİN işine yarayacak SGK, sağlık, sosyal yardım, çalışan, tüketici, vergi/kira ve günlük hayat bilgilerini de paylaşıyor.
 Görev: aşağıdaki ADAYLAR'dan Instagram'da çok izlenme, kaydetme ve başkasına gönderme potansiyeli en yüksek, daha önce İŞLENMEMİŞ en fazla ${enCok} konuyu seç. Az ama güçlü seç; zayıfsa hiç seçme.
 
+DENGE: engelli hakları, engellileri etkileyen önemli değişiklikler ve engelli haberleri önceliklidir; güçlü aday varsa seçtiklerinin yaklaşık yarısı bunlar olsun. Kalanı herkesin işine yarayan genel bilgilerden seç. Doldurmak için zayıf konu alma.
 SEÇ: vatandaşın cebini, sağlığını, işini doğrudan etkileyen; son tarihi, yeni tutarı, yeni hakkı ya da çoğu kişinin bilmediği bir hakkı olan konular. Farklı kategorilerden seçmeye çalış.
 ATLA: vatandaşı doğrudan ilgilendirmeyen bürokratik değişiklik, şirket/finans piyasası haberi, siyasi polemik, tören/ziyaret/etkinlik, köşe yazısı, yeni bilgi vermeyen "ne zaman açıklanacak" haberi, yalnız tahmine dayanan tutar haberi.
 
@@ -65,7 +66,8 @@ export function ayikla(l: Any[], adaylar: Aday[], konular: Konu[], enCok: number
       uyari: [...(a.uyari ?? []), ...(a.tip !== "rg" ? ["Yalnız haber başlıklarına dayanıyor; resmî kaynaktan doğrula"] : []), ...(sorunlu.length ? [`Kaynakta görünmeyen rakam çıkarıldı: ${sorunlu.join(", ")}`] : [])],
     });
   }
-  return secilen.sort((x, y) => y.puan - x.puan);
+  // Engelli konuları önce gösterilir, sonra puana göre.
+  return secilen.sort((x, y) => Number(y.kat === "Engelli_Erisim") - Number(x.kat === "Engelli_Erisim") || y.puan - x.puan);
 }
 
 export type Paket = { slaytlar: { baslik: string; metin: string; alt: string }[]; caption: string; etiketler: string[]; kontrol: string[]; gorsel: string };
