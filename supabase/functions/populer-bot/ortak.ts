@@ -44,7 +44,7 @@ export async function cagir(fn: string, body: unknown) {
 
 const HIZLI = ["gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-flash-latest"]; // toplu iş: iyi modellerin kotasını harcama
 // Her modelin ücretsiz kotası ayrıdır: biri doluysa sıradaki denenir.
-const IYI = ["gemini-flash-latest", "gemini-3.8-flash", "gemini-3.5-flash", "gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"];
+const IYI = ["gemini-flash-latest", "gemini-3.8-flash", "gemini-3-flash-preview", "gemini-flash-lite-latest", "gemini-3.5-flash-lite"];
 const dolu = new Set<string>();
 function ilkNesne(x: string): string | null {
   const bas = x.indexOf("{");
@@ -80,7 +80,7 @@ export async function ai(fn: string, prompt: string, o: { max?: number; ms?: num
     if (dolu.has(model) || kalan < 8000) continue;
     try {
       const r = await aiFetch(fn, model, `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(GEMINI_KEY)}`, {
-        method: "POST", signal: AbortSignal.timeout(Math.min(45_000, kalan)), headers: { "content-type": "application/json" },
+        method: "POST", signal: AbortSignal.timeout(Math.min(28_000, kalan)), headers: { "content-type": "application/json" },
         body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: o.isi ?? 0.2, maxOutputTokens: o.max ?? 4000, responseMimeType: "application/json" } }),
       }, o.arka);
       const j = await r.json().catch(() => ({}));
