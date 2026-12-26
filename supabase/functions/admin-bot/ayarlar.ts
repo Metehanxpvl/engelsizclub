@@ -7,6 +7,7 @@ import { AI_VARSAYILAN } from "./sayac.ts";
 export const MODULLER: { ad: string; etiket: string; bot: string }[] = [
   { ad: "radar", etiket: "🚀 Gündem Radarı · Bilim", bot: "radar-bot" },
   { ad: "gundem-bot", etiket: "🧠 Aile Gündemi · Boşluk · Dünya", bot: "gundem-bot" },
+  { ad: "populer-bot", etiket: "📡 Popüler Konular", bot: "populer-bot" },
   { ad: "idea-bot", etiket: "🎨 Karusel/görsel taslağı", bot: "idea-bot" },
   { ad: "reels-bot", etiket: "🎬 Reels senaryosu", bot: "reels-bot" },
   { ad: "app-bot", etiket: "📱 Uygulama içeriği", bot: "app-bot" },

@@ -14,6 +14,7 @@ export const HELP = `👋 <b>Engelsiz Admin</b>
 /** Alttaki kalıcı menü: 12 düğme. Kalan özellikler Raporlar ve Diğer altında. */
 export const MENU = {
   keyboard: [
+    [{ text: "📡 Popüler Konuları Tara" }],
     [{ text: "🚀 Gündem Radarı" }, { text: "🔥 Viral kontrol" }],
     [{ text: "🎨 Karusel Üret" }, { text: "🎬 Reels Üret" }],
     [{ text: "🧠 Ailelerin Gündemi" }, { text: "🌍 Dünya Radarı" }],
@@ -49,6 +50,7 @@ export const MENU_DIGER = {
 };
 /** Yeni modüllerin düğmeleri: hangi fonksiyon karşılar. */
 export const YENI: Record<string, string> = {
+  "📡 Popüler Konuları Tara": "populer-bot",
   "🚀 Gündem Radarı": "radar-bot", "🧮 Yapay zekâ kullanımı": "radar-bot", "🖌 Tasarım teması": "radar-bot", "🎨 Karusel Üret": "radar-bot",
   "📚 Bilimsel Araştırmalar": "radar-bot",
   "🎬 Reels Üret": "reels-bot", "📋 Yayın Onay Merkezi": "reels-bot",
@@ -259,6 +261,10 @@ Sınır dolunca iş durur ve sana yazarım; ertesi gün sıfırlanır. Toplu iş
     title: "⌨️ Tüm komutlar",
     text: `<b>⌨️ Tüm komutlar</b>
 
+/tara → popüler konuları hemen tara (SGK, sağlık, yardım, tüketici, engelli hakları)
+/durum → popüler konu hafızasının özeti
+<code>/ekle konu</code> → konuyu sen ver, içerik paketini hazırlayayım
+/seed → başlangıç konularını yükle
 /fikirler → bekleyen fikirlerin
 /trend → trend avcısının takip ettiği hesaplar
 <code>/trendekle kullaniciadi</code> → hesap ekle

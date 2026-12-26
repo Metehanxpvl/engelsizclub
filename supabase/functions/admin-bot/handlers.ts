@@ -276,6 +276,10 @@ export async function handleUpdate(up: Any) {
       await botCall("gundem-bot", { action: "callback", cq });
       return;
     }
+    if (act === "pk") {
+      await botCall("populer-bot", { action: "callback", cq });
+      return;
+    }
     if (act.startsWith("mn")) {
       await botCall("menu-bot", { action: "callback", cq });
       return;
@@ -342,6 +346,11 @@ export async function handleUpdate(up: Any) {
   const icerikId = String(msg.reply_to_message?.text ?? "").match(/İçerik #(\d+)/)?.[1];
   if (icerikId && text) {
     await botCall("idea-bot", { action: "edit", id: Number(icerikId), text });
+    return;
+  }
+
+  if (/^\/(tara|durum|ekle|seed)(@\w+)?(\s|$)/i.test(text)) {
+    await botCall("populer-bot", { action: "command", text });
     return;
   }
 
