@@ -49,15 +49,27 @@ export const KONTROL = "[kontrol edilecek]";
 /** Kaynakta geçmeyen rakamları "[kontrol edilecek]" yapar; değiştirilenleri döndürür. */
 export function rakamDenetle(metin: unknown, kanit: Set<string>): { metin: string; sorunlu: string[] } {
   const sorunlu: string[] = [];
-  const m = String(metin ?? "").replace(/%?\s?\d+(?:[.,]\d+)*(?:\s?(?:TL|₺|lira))?/g, (x) => {
+  const m = String(metin ?? "").replace(/%?\s?\d+(?:[.,]\d+)*(?:\s?(?:bin|milyon)(?![\p{L}]))?(?:\s?(?:TL|₺|lira))?/gu, (x) => {
     const n = sayilar(x)[0];
+    // "237 bin" ile "237.000" aynı tutardır.
+    const kat = /milyon/.test(x) ? 1e6 : /bin/.test(x) ? 1000 : 1;
+    if (kat > 1 && kanit.has(String(Math.round(Number(n.replace(",", ".")) * kat)))) return x;
     if (!n || kanit.has(n) || kanit.has(n.replace(/^0+(?=\d)/, ""))) return x;
     sorunlu.push(n);
     return (/^\s/.test(x) ? " " : "") + KONTROL;
   });
   return { metin: m, sorunlu };
 }
-export const kanitSayilari = (s: string) => new Set(sayilar(s).flatMap((n) => [n, n.replace(/^0+(?=\d)/, "")]));
+export const kanitSayilari = (s: string) => new Set([
+  ...sayilar(s).flatMap((n) => [n, n.replace(/^0+(?=\d)/, "")]),
+  ...[...s.matchAll(/(\d+(?:,\d+)?)\s?(bin|milyon)(?![\p{L}])/giu)].map((m) => String(Math.round(Number(m[1].replace(",", ".")) * (m[2].toLowerCase() === "bin" ? 1000 : 1e6)))),
+]);
+
+const SORU = /ne kadar olacak|olacak mı|gelecek mi|tahmin|senaryo|beklenen|bekleniyor|ne zaman|kaç tl|ne kadar\?|hesaplama|formül|teklif|masada|iddia/u;
+const KESIN = /netleş|belli oldu|belirlendi|açıklandı|resmiyet|kesinleşti|yükseldi|arttı|zamlandı|oldu(?![\p{L}])/u;
+/** Haberlerin çoğu tahmin ya da soru başlığıysa konu henüz kesinleşmemiştir. */
+export const tahminMi = (basliklar: string[]) => basliklar.length > 0 && basliklar.filter((b) => SORU.test(kucuk(b))).length / basliklar.length >= 0.4;
+export const kesinDiyor = (s: string) => KESIN.test(kucuk(s));
 
 const EMOJI = /[\p{Extended_Pictographic}\u{FE0F}\u{200D}\u{1F3FB}-\u{1F3FF}]+/gu;
 export const emojisiz = (s: unknown) => String(s ?? "").replace(EMOJI, "").replace(/\*\*|__/g, "").replace(/[ \t]+/g, " ").trim();

@@ -50,7 +50,7 @@ export const trendAday = (l: ReturnType<typeof trendCoz>): Aday[] => l.flatMap((
   return kat && t.haberler.length ? [{ tip: "trend" as const, kat, baslik: `${t.arama}: ${t.haberler[0].baslik}`, haberler: t.haberler }] : [];
 });
 
-const MAGAZIN = /burç|maç |fenerbahçe|galatasaray|beşiktaş|vefat|hayatını kaybet|cinayet|yangın|kaza yap|gözaltı|tutuklan|ziyaret et|nöbetçi eczane/u;
+const MAGAZIN = /burç|maç |fenerbahçe|galatasaray|beşiktaş|vefat|hayatını kaybet|cinayet|yangın|kaza yap|iş kazası|öldür|dehşet|bıçakla|gözaltı|tutuklan|ziyaret et|nöbetçi eczane/u;
 /** Haberleri konu konu birleştirir; çok kaynakta geçen konu öne çıkar. */
 export function kumele(l: Haber[], enCok = 60, katBasi = 12): Aday[] {
   const g: { k: Set<string>; a: Aday }[] = [];
