@@ -12,6 +12,7 @@ import { type Any, ack, ADMIN_CHAT_ID, cagir, db, esc, getState, kb, kilitAl, ki
 import { benzerlik, KATEGORI, type Kat, kategoriBul, kokler } from "./kural.ts";
 import { type Aday, haberTara, konuHaberleri, kumele } from "./feeds.ts";
 import { bekle, belgeOku, type RgMadde, rgTara } from "./resmi_gazete.ts";
+import { hamSiteler } from "./siteler.ts";
 import { type Paket, paketUret, pdfOku, sec, type Secim } from "./ai_editor.ts";
 import * as depo from "./depo.ts";
 import type { Konu } from "./depo.ts";
@@ -208,6 +209,7 @@ sun((b) => {
   if (b.action === "callback") return b.cq?.data === "pk:t:0" ? guvenli(async () => { await ack(b.cq, "Tarama başlıyor"); await tara("elle"); }, "Tarama") : guvenli(() => callback(b.cq), "İşlem");
   return null;
 }, {
+  siteler: async () => ({ ham: await hamSiteler() }),
   test: async (b) => {
     const t = await topla("test", Date.now() + (b.ai ? 40_000 : 0));
     const s = b.ai ? await sec(t.adaylar, await depo.sonKonular(), await depo.paylasilanlar(), EN_COK, 70_000) : null;
