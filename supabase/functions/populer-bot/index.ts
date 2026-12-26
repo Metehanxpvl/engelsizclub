@@ -128,10 +128,10 @@ async function paketGoster(k: Konu, p: Paket, resmi: boolean) {
   await send(`📝 <b>Açıklama</b> (dokununca kopyalanır)\n\n<code>${esc(p.caption)}\n\n${esc(p.etiketler.join(" "))}</code>`);
   await send(`♿ <b>Alternatif metinler</b>\n\n${p.slaytlar.map((s, i) => `<b>${i + 1}.</b> <code>${esc(s.alt)}</code>`).join("\n\n")}`);
   await send(`🔎 <b>Paylaşmadan önce</b>\n${!resmi ? "🟡 Dayanak yalnız haber başlıkları. Resmî kaynaktan doğrulamadan paylaşma.\n" : ""}${k.uyari.map((u) => `⚠️ ${esc(u)}\n`).join("")}${p.kontrol.map((x) => `☐ ${esc(x)}\n`).join("")}☐ Yazılar arka plandan net ayrılıyor mu, telefonda okunuyor mu?\n☐ Alternatif metinleri Instagram'a ekledin mi?\n☐ Reels yapıyorsan altyazısı var mı?${k.kaynak_url ? `\n\n🔗 <a href="${esc(k.kaynak_url)}">Kaynağı aç</a>` : ""}\n\nHiçbir şey paylaşılmadı. Metinleri kopyalayıp Meta Business Suite'ten paylaşabilir ya da görselli karusel hazırlatabilirsin.\n<i>Popüler #${k.id}</i>`,
-    kb([[{ text: "🖼 Görselli karusel hazırla", callback_data: `pk:k:${k.id}` }], [{ text: "🔄 Yeniden üret", callback_data: `pk:u:${k.id}` }], ...dugme(k.id).slice(1)]));
+    kb([[{ text: "🖼 Görselli karusel hazırla", callback_data: `pk:k:${k.id}` }], [{ text: "🎬 Reels senaryosu", callback_data: `pk:r:${k.id}` }, { text: "📷 Tek görsel", callback_data: `pk:t1:${k.id}` }], [{ text: "🔄 Yeniden üret", callback_data: `pk:u:${k.id}` }], ...dugme(k.id).slice(1)]));
 }
-/** Mevcut karusel üreticisine verir; o da resmî kaynağı kendisi okur ve onay ister. */
-async function karusel(id: number) {
+/** Mevcut üreticilere verir (karusel, tek görsel, Reels); onlar da resmî kaynağı kendisi okur ve onay ister. */
+async function gorselli(id: number, tur: "karusel" | "gorsel" | "reels") {
   const k = await depo.konuAl(id);
   if (!k) return;
   const isaret = `Popüler #${id}`;
@@ -142,7 +142,8 @@ async function karusel(id: number) {
     if (error) throw new Error(error.message);
     f = data.id;
   }
-  await cagir("idea-bot", { action: "make", idea: f, fmt: "karusel" });
+  if (tur === "reels") await cagir("reels-bot", { action: "make", idea: f });
+  else await cagir("idea-bot", { action: "make", idea: f, fmt: tur });
 }
 
 // ---------------------------------------------------------------- Düğmeler ve komutlar
@@ -152,7 +153,9 @@ async function callback(cq: Any) {
   const [, op, x] = String(cq.data ?? "").split(":");
   const id = Number(x);
   if (op === "u") { await ack(cq, "Hazırlanıyor…"); return await uret(id); }
-  if (op === "k") { await ack(cq, "Karusel hazırlanıyor…"); return await karusel(id); }
+  if (op === "k") { await ack(cq, "Karusel hazırlanıyor…"); return await gorselli(id, "karusel"); }
+  if (op === "t1") { await ack(cq, "Görsel hazırlanıyor…"); return await gorselli(id, "gorsel"); }
+  if (op === "r") { await ack(cq, "Reels için tarz sorulacak…"); return await gorselli(id, "reels"); }
   if (op === "y" || op === "p") {
     await depo.konuGuncelle(id, { durum: op === "y" ? "Yapıldı" : "Pas" });
     await ack(cq, op === "y" ? "Arşivlendi, bir daha önermem" : "Geçildi, bir daha önermem");
