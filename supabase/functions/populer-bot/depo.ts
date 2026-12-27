@@ -40,10 +40,21 @@ export async function paylasilanlar(): Promise<string[]> {
 }
 export async function gorulen(urls: string[]): Promise<Set<string>> {
   const out = new Set<string>();
-  for (let i = 0; i < urls.length; i += 40) { // uzun Google linkleri adres sınırını aşmasın
-    const { data, error } = await db().from(S).select("url").in("url", urls.slice(i, i + 40));
-    hata(error);
-    for (const x of data ?? []) out.add(x.url);
+  // Uzun Google linkleri adres sınırını aşmasın: paketler toplam uzunluğa göre bölünür.
+  const paket: string[][] = [[]];
+  let boy = 0;
+  for (const u of new Set(urls)) {
+    const n = encodeURIComponent(u).length + 7;
+    if (boy + n > 7000 && paket.at(-1)!.length) { paket.push([]); boy = 0; }
+    paket.at(-1)!.push(u);
+    boy += n;
+  }
+  for (let i = 0; i < paket.length; i += 6) {
+    await Promise.all(paket.slice(i, i + 6).filter((p) => p.length).map(async (p) => {
+      const { data, error } = await db().from(S).select("url").in("url", p);
+      hata(error);
+      for (const x of data ?? []) out.add(x.url);
+    }));
   }
   return out;
 }

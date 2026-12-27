@@ -17,7 +17,7 @@ const TRENDS = "https://trends.google.com/trending/rss?geo=TR";
 
 export type Haber = { baslik: string; url: string; kaynak: string; t: number; trafik?: string };
 /** Aynı konuyu anlatan haberler tek aday olur. */
-export type Aday = { tip: "haber" | "trend" | "rg" | "kurum"; kat: Kat; baslik: string; haberler: Haber[]; metin?: string; uyari?: string[]; tamMetin?: boolean };
+export type Aday = { tip: "haber" | "trend" | "rg" | "kurum" | "ig"; oran?: number; kat: Kat; baslik: string; haberler: Haber[]; metin?: string; uyari?: string[]; tamMetin?: boolean };
 
 const coz = (s: string) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
   .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
