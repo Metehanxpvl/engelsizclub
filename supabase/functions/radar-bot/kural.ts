@@ -13,7 +13,17 @@ const ILGILI = new RegExp([
   "erişilebilir", "rehabilitasyon", "fizik tedavi", "fizyoterap", "ergoterap", "dil ve konuşma terap", "evde bakım", "bakım (yardım|maaş|aylığ|parası)",
   "ötv (muaf|istisna)", "ötv['’]?siz", "ekpss", "sosyal yardım", "sosyal destek", "aile kart", "çözger", "medikal", "refakat", "erken müdahale", "dehb", "disleksi", "nöroloj", "burs başvuru", "65 yaş aylığ",
 ].join("|"), "u");
-export const ilgili = (h: { title: string; summary: string }) => ILGILI.test(sade(`${h.title} ${h.summary}`));
+/** Herkesi ilgilendiren sosyal haklar ve kanunlar. Yalnız başlığa bakılır; özetler çok geniş. */
+const GENEL = new RegExp(`(?<!\\p{L})(?:${[
+  "asgari ücret", "emekli", "sgk(?!\\p{L})", "ssk(?!\\p{L})", "bağ-?kur", "gss(?!\\p{L})", "genel sağlık sigorta", "kıdem tazminat", "ihbar tazminat", "işsizlik (?:maaş|ödene|sigorta)", "kısa çalışma",
+  "fazla mesai", "yıllık izin", "iş kanun", "işçi hak", "çalışan hak", "doğum (?:yardım|para|izni|borçlan)", "analık", "babalık izni", "süt (?:izni|parası)", "evlilik kredi", "evlenecek", "genç çift", "aile yılı", "çocuk yardım", "kreş",
+  "kira (?:art|zam|yardım|destek|sözleşme)", "kiracı", "ev sahib", "tahliye dava", "tüketici", "hakem heyet", "cayma hak", "kyk(?!\\p{L})", "burs(?:u|lar|ları|ların)?(?!\\p{L})", "toki(?!\\p{L})", "sosyal konut", "sosyal hak", "sosyal güvenlik", "yaşlı(?:lık)? (?:aylığ|maaş)",
+  "mtv(?!\\p{L})", "vergi (?:iade|indirim|muaf|istisna|af)", "gelir vergi", "yeniden değerleme", "trafik ceza", "ehliyet", "araç muayene", "e-?devlet", "mhrs", "hasta hak", "katılım pay", "geri ödeme list", "aile hekim",
+  "fatura destek", "doğal ?gaz (?:destek|yardım)", "elektrik (?:destek|yardım)", "nafaka", "miras(?:çı| (?:pay|hak|hukuk|dava))", "yargı paket", "kanun teklif", "yeni kanun", "yasa teklif", "yeni yasa", "resmi gazete", "dolandırıcı", "kredi kart", "borç yapılandır", "prim (?:borc|gün|af)", "eyt(?!\\p{L})", "ücretsiz ulaşım",
+].join("|")})`, "u");
+const GENEL_GURULTU = /vietnam|(?<!\p{L})vnd(?!\p{L})|personel al[ıi]m|işçi al[ıi]m|memur al[ıi]m|ihale|kimdir|cinayet|öldür|hayatını kaybet|vefat|yangın|gözalt|tutukla|kaza (?:yap|geçir)|emekli (?:öğretmen|polis|asker|albay|general|imam|müdür|başkan)|ziyaret|kermes|ödül|yarışma/u;
+export const genelHak = (h: { title: string; source_name?: string }) => { const t = sade(h.title); return GENEL.test(t) && !GENEL_GURULTU.test(`${t} ${sade(h.source_name ?? "")}`); };
+export const ilgili = (h: { title: string; summary: string; source_name?: string }) => ILGILI.test(sade(`${h.title} ${h.summary}`)) || genelHak(h);
 
 const ULUSAL = ["anadolu ajansı", "aa", "trt haber", "hürriyet", "milliyet", "sabah", "sözcü", "habertürk", "cnn türk", "ntv", "dha", "demirören haber ajansı", "iha", "ihlas haber ajansı",
   "türkiye gazetesi", "yeni şafak", "karar", "cumhuriyet", "birgün", "t24", "haber 7", "haber7", "a haber", "ekonomim", "dünya gazetesi", "euronews", "bbc", "gazete duvar", "bianet", "evrensel"];

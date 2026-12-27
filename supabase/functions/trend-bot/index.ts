@@ -185,7 +185,7 @@ Açıklama: ${String(m.caption ?? "").slice(0, 1500)}
 
 1) "konu": gönderinin ne anlattığını tek cümleyle yaz (açıklamada yazmayan şey uydurma).
 2) "neden": neden ilgi görmüş olabilir, tek kısa cümle (ör. güçlü hook, kaydetmelik liste, duygusal hikâye).
-3) "fikir": Engelsiz Club (özel gereksinimli bireyler ve aileleri için haklar, destekler, uzmanlar, ikinci el ilanlar uygulaması) için bu formatı KOPYALAMADAN uyarlayan tek cümlelik karusel/Reels fikri. Rakam uydurma. "Engelli çocuk" yerine "özel gereksinimli çocuk" de.
+3) "fikir": Engelsiz Club (özel gereksinimli bireyler ve aileleri için haklar, destekler, uzmanlar, ikinci el ilanlar uygulaması; sayfasında HERKESİ ilgilendiren sosyal haklar, kanunlar, SGK, çalışma, sağlık, tüketici ve kira bilgilerini de paylaşır) için bu formatı KOPYALAMADAN uyarlayan tek cümlelik karusel/Reels fikri. Gönderi herkesi ilgilendiren bir hak ya da kanunu anlatıyorsa fikri de herkese yönelik yaz, zorla engellilikle ilişkilendirme. Rakam uydurma. "Engelli çocuk" yerine "özel gereksinimli çocuk" de.
 Yalnız JSON: {"konu":"","neden":"","fikir":""}`);
     } catch (e) {
       out = { konu: String(m.caption ?? "").split("\n")[0].slice(0, 120), neden: "", fikir: "" };
