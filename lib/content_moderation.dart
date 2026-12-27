@@ -1,31 +1,56 @@
 /// Basit kullanıcı içeriği filtresi (forum, ilan, yorum).
 library;
 
-/// Yaygın küfür / hakaret kalıpları (kısmi eşleşme, küçük harf).
-const _blockedPatterns = [
+/// Yalnızca kelimenin tamamı buysa engellenir ("psikiyatri", "eksik",
+/// "normal" gibi masum kelimelere takılmaması için).
+const _blockedWords = {
   'amk',
-  'aq ',
-  'orospu',
+  'aq',
   'piç',
+  'piçi',
+  'piçin',
+  'piçler',
+  'piçlik',
   'sik',
+  'shit',
+};
+
+/// Kelime bunlardan biriyle başlıyorsa engellenir (ekli küfür biçimleri).
+const _blockedPrefixes = [
+  'orospu',
+  'siktir',
+  'siktiğ',
+  'sikey',
+  'siker',
+  'sikik',
+  'sikim',
+  'sikiş',
   'yarrak',
-  'mal ',
-  'salak',
-  'aptal',
   'gerizekalı',
   'kahpe',
   'pezevenk',
   'fuck',
-  'shit',
   'bitch',
 ];
 
+final _wordSeparator = RegExp(r'[^a-zçğıöşü0-9]+');
+
 /// Metinde uygunsuz ifade var mı?
 bool containsBlockedContent(String text) {
-  final normalized = text.toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
-  if (normalized.trim().isEmpty) return false;
-  for (final p in _blockedPatterns) {
-    if (normalized.contains(p)) return true;
+  // Türkçe küçük harf: "SIK SIK" → "sık sık", "SİK" değil.
+  // Türkçe klavyesiz yazılan "sik sik" (sık sık) da masumdur.
+  final turkish = text
+      .replaceAll('İ', 'i')
+      .replaceAll('I', 'ı')
+      .toLowerCase()
+      .replaceAll(RegExp(r'\bsik\s+sik\b'), ' ');
+  for (final word in turkish.split(_wordSeparator)) {
+    if (word.isEmpty) continue;
+    if (_blockedWords.contains(word)) return true;
+    if (_blockedPrefixes.any(word.startsWith)) return true;
+    // İngilizce büyük harfli yazım: "SHIT" → "shıt" → "shit".
+    final english = word.replaceAll('ı', 'i');
+    if (english == 'shit' || english.startsWith('bitch')) return true;
   }
   return false;
 }
