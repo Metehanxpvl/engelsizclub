@@ -35,4 +35,23 @@ void main() {
       expect(containsBlockedContent(t), isTrue, reason: t);
     }
   });
+
+  test('uzaktan liste koddaki listenin yerine geçer', () {
+    final remote = {
+      'words': ['Mal'],
+      'prefixes': ['deneme'],
+    };
+    expect(containsBlockedContentWith('mal!', remote), isTrue);
+    expect(containsBlockedContentWith('normal bir gün', remote), isFalse);
+    expect(containsBlockedContentWith('denemeler', remote), isTrue);
+    expect(containsBlockedContentWith('amk', remote), isFalse);
+  });
+
+  test('bozuk ya da eksik ayarda yedek liste çalışır', () {
+    for (final remote in [null, 'x', <String, dynamic>{}, {'words': 5}]) {
+      expect(containsBlockedContentWith('amk', remote), isTrue);
+      expect(containsBlockedContentWith('siktir', remote), isTrue);
+      expect(containsBlockedContentWith('psikiyatri', remote), isFalse);
+    }
+  });
 }
