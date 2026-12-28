@@ -9,6 +9,7 @@
 // Çağrılar (x-story-key başlığıyla):
 //   { action: "scan" }                 pg_cron, her gün 17:00 UTC
 //   { action: "test" }                 elle deneme (son 7 gün, gönderilmiş olanları da gösterir)
+//   { action: "incele", account, kod } mesaj atmaz: tek gönderinin bildirim metnini döndürür (kod = linkteki kısa ad)
 //   { action: "callback", cq }         admin-bot, tridea düğmesi
 //   { action: "command", text }        admin-bot, /trend komutları
 //
@@ -64,7 +65,7 @@ async function accounts(): Promise<string[]> {
 
 async function discover(username: string, limit = 25) {
   const fields = `business_discovery.username(${username}){username,name,followers_count,` +
-    `media.limit(${limit}){id,caption,like_count,comments_count,media_type,media_product_type,permalink,timestamp}}`;
+    `media.limit(${limit}){id,caption,like_count,comments_count,media_type,media_product_type,media_url,permalink,timestamp}}`;
   const q = new URLSearchParams({ fields, access_token: IG_TOKEN });
   const r = await fetch(`https://graph.facebook.com/${IG_USER_ID}?${q}`);
   const j = await r.json().catch(() => ({}));
@@ -80,17 +81,44 @@ function median(a: number[]) {
   return s.length ? s[Math.floor(s.length / 2)] : 0;
 }
 
-async function gemini(prompt: string): Promise<Any> {
+/** Açıklamanın okunur kısmı: etiketler, @hesaplar ve linkler atılır. */
+export function ozet(caption: unknown, n = 350): string {
+  const s = String(caption ?? "").replace(/https?:\/\/\S+/g, " ").replace(/[#@][\p{L}\p{N}_.]+/gu, " ")
+    .split("\n").map((x) => x.replace(/\s+/g, " ").trim()).filter((x) => /[\p{L}\p{N}]/u.test(x)).join(" · ");
+  return s.length > n ? s.slice(0, n).replace(/\s+\S*$/, "") + "…" : s;
+}
+
+/** Gönderinin görseli (Reels'te yalnız açıklama kısaysa videonun kendisi). Alınamazsa boş. */
+async function medya(m: Any): Promise<Any[]> {
+  const video = m.media_type === "VIDEO" || m.media_product_type === "REELS";
+  if (!m.media_url || (video && ozet(m.caption).length >= 80)) return [];
+  try {
+    const r = await fetch(m.media_url, { signal: AbortSignal.timeout(20_000) });
+    const tip = String(r.headers.get("content-type") ?? "").split(";")[0];
+    const sinir = video ? 12_000_000 : 6_000_000;
+    if (!r.ok || !/^(image|video)\//.test(tip) || Number(r.headers.get("content-length") ?? 0) > sinir) { await r.body?.cancel(); return []; }
+    const b = new Uint8Array(await r.arrayBuffer());
+    if (b.length > sinir) return [];
+    let s = "";
+    for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+    return [{ inlineData: { mimeType: tip, data: btoa(s) } }];
+  } catch (e) {
+    console.error("trend medya", String(e).slice(0, 150));
+    return [];
+  }
+}
+
+async function gemini(prompt: string, ek: Any[] = []): Promise<Any> {
   let lastErr: unknown;
   for (const model of MODELS) {
     try {
       const res = await aiFetch("trend-bot", model, `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(GEMINI_KEY)}`,
         {
           method: "POST",
-          signal: AbortSignal.timeout(25_000),
+          signal: AbortSignal.timeout(ek.length ? 45_000 : 25_000),
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            contents: [{ role: "user", parts: [...ek, { text: prompt }] }],
             generationConfig: { temperature: 0.4, maxOutputTokens: 500, responseMimeType: "application/json" },
           }),
         },
@@ -103,7 +131,7 @@ async function gemini(prompt: string): Promise<Any> {
       lastErr = e;
     }
   }
-  const y = await yedek([{ text: prompt }], 500);
+  const y = await yedek([...ek.filter((p) => /^image/.test(p.inlineData?.mimeType)), { text: prompt }], 500);
   if (y) return y;
   throw lastErr ?? new Error("Gemini yanıt vermedi");
 }
@@ -142,6 +170,37 @@ async function background(job: Promise<unknown>) {
   else await job;
 }
 
+/** Bildirim metni ve fikir kutusuna gidecek fikir. */
+async function hazirla(m: Any): Promise<{ text: string; fikir: string }> {
+  let out: Any = {};
+  const ek = await medya(m);
+  try {
+    out = await gemini(`Bir Instagram gönderisi kendi hesabının ortalamasından çok daha fazla ilgi gördü.
+Hesap: @${m.account} (${m.accountName ?? ""})
+Tür: ${m.media_product_type || m.media_type}
+Açıklama: ${String(m.caption ?? "").slice(0, 1500)}
+
+1) "konu": gönderinin ne hakkında olduğunu, hiç görmemiş biri anlasın diye 1-2 açık cümleyle yaz: hangi konu, kim için, ne söylüyor. ${ek.length ? "Ekteki görsele/videoya ve üzerindeki yazılara da bak. " : ""}Açıklamada${ek.length ? " ve görselde" : ""} olmayan şey uydurma; konu anlaşılmıyorsa boş bırak.
+2) "neden": neden ilgi görmüş olabilir, tek kısa cümle (ör. güçlü hook, kaydetmelik liste, duygusal hikâye).
+3) "fikir": Engelsiz Club (özel gereksinimli bireyler ve aileleri için haklar, destekler, uzmanlar, ikinci el ilanlar uygulaması; sayfasında HERKESİ ilgilendiren sosyal haklar, kanunlar, SGK, çalışma, sağlık, tüketici ve kira bilgilerini de paylaşır) için bu formatı KOPYALAMADAN uyarlayan tek cümlelik karusel/Reels fikri. Gönderi herkesi ilgilendiren bir hak ya da kanunu anlatıyorsa fikri de herkese yönelik yaz, zorla engellilikle ilişkilendirme. Rakam uydurma. "Engelli çocuk" yerine "özel gereksinimli çocuk" de.
+Yalnız JSON: {"konu":"","neden":"","fikir":""}`, ek);
+  } catch (e) {
+    out = {};
+    console.error("trend gemini", String(e));
+  }
+  // Yapay zekâ cevap vermediyse açıklamanın kendisi, o da bir şey anlatmıyorsa açıkça söyle.
+  const kisa = ozet(m.caption);
+  if (!out.konu) out.konu = kisa.length >= 25 ? kisa : `Konu çıkarılamadı${kisa ? ` (açıklamada yalnız "${kisa}" yazıyor)` : " (açıklama boş)"}.`;
+  const likes = m.like_count == null ? "gizli" : new Intl.NumberFormat("tr-TR").format(m.like_count);
+  const text = `📈 <b>Trend</b> — @${esc(m.account)} · ${TYPE[m.media_product_type] ?? TYPE[m.media_type] ?? "Gönderi"}\n` +
+    `🔥 Ortalamasının <b>${m.ratio.toFixed(1)} katı</b> ilgi (❤️ ${likes} · 💬 ${m.comments_count ?? 0})\n\n` +
+    (out.konu ? `📝 ${esc(out.konu)}\n` : "") +
+    (out.neden ? `🎯 ${esc(out.neden)}\n` : "") +
+    (out.fikir ? `\n💡 <b>Engelsiz Club için:</b> ${esc(out.fikir)}\n` : "") +
+    `\n🔗 <a href="${esc(m.permalink)}">Gönderiyi aç</a>`;
+  return { text, fikir: out.fikir || out.konu };
+}
+
 async function run(test: boolean, manual = false) {
   const list = await accounts();
   const sentState = (await getState("trend_sent")) ?? {};
@@ -176,29 +235,8 @@ async function run(test: boolean, manual = false) {
   const ideas: Record<string, Any> = (await getState("trend_ideas")) ?? {};
 
   for (const m of top) {
-    let out: Any = {};
-    try {
-      out = await gemini(`Bir Instagram gönderisi kendi hesabının ortalamasından çok daha fazla ilgi gördü.
-Hesap: @${m.account} (${m.accountName ?? ""})
-Tür: ${m.media_product_type || m.media_type}
-Açıklama: ${String(m.caption ?? "").slice(0, 1500)}
-
-1) "konu": gönderinin ne anlattığını tek cümleyle yaz (açıklamada yazmayan şey uydurma).
-2) "neden": neden ilgi görmüş olabilir, tek kısa cümle (ör. güçlü hook, kaydetmelik liste, duygusal hikâye).
-3) "fikir": Engelsiz Club (özel gereksinimli bireyler ve aileleri için haklar, destekler, uzmanlar, ikinci el ilanlar uygulaması; sayfasında HERKESİ ilgilendiren sosyal haklar, kanunlar, SGK, çalışma, sağlık, tüketici ve kira bilgilerini de paylaşır) için bu formatı KOPYALAMADAN uyarlayan tek cümlelik karusel/Reels fikri. Gönderi herkesi ilgilendiren bir hak ya da kanunu anlatıyorsa fikri de herkese yönelik yaz, zorla engellilikle ilişkilendirme. Rakam uydurma. "Engelli çocuk" yerine "özel gereksinimli çocuk" de.
-Yalnız JSON: {"konu":"","neden":"","fikir":""}`);
-    } catch (e) {
-      out = { konu: String(m.caption ?? "").split("\n")[0].slice(0, 120), neden: "", fikir: "" };
-      console.error("trend gemini", String(e));
-    }
-    ideas[m.id] = { fikir: out.fikir || out.konu, url: m.permalink, account: m.account };
-    const likes = m.like_count == null ? "gizli" : new Intl.NumberFormat("tr-TR").format(m.like_count);
-    const text = `📈 <b>Trend</b> — @${esc(m.account)} · ${TYPE[m.media_product_type] ?? TYPE[m.media_type] ?? "Gönderi"}\n` +
-      `🔥 Ortalamasının <b>${m.ratio.toFixed(1)} katı</b> ilgi (❤️ ${likes} · 💬 ${m.comments_count ?? 0})\n\n` +
-      (out.konu ? `📝 ${esc(out.konu)}\n` : "") +
-      (out.neden ? `🎯 ${esc(out.neden)}\n` : "") +
-      (out.fikir ? `\n💡 <b>Engelsiz Club için:</b> ${esc(out.fikir)}\n` : "") +
-      `\n🔗 <a href="${esc(m.permalink)}">Gönderiyi aç</a>`;
+    const { text, fikir } = await hazirla(m);
+    ideas[m.id] = { fikir, url: m.permalink, account: m.account };
     await tg("sendMessage", {
       chat_id: ADMIN_CHAT_ID,
       text,
@@ -291,6 +329,12 @@ Deno.serve(async (req) => {
   try {
     if (body.action === "scan") return json(200, { ok: true, ...(await run(false)) });
     if (body.action === "test") return json(200, { ok: true, ...(await run(true)) });
+    if (body.action === "incele") {
+      const b = await discover(String(body.account), 100).catch(() => discover(String(body.account)));
+      const m = (b?.media?.data ?? []).find((x: Any) => String(x.permalink).includes(`/${body.kod}/`));
+      if (!m) return json(404, { ok: false, error: "gönderi bulunamadı" });
+      return json(200, { ok: true, medya: !!m.media_url, ...(await hazirla({ ...m, account: b.username, accountName: b.name, ratio: 1 })) });
+    }
     if (body.action === "callback") {
       await handleCallback(body.cq);
       return json(200, { ok: true });
