@@ -64,7 +64,7 @@ export function kirp(metin: string, soru: string, sinir: number) {
 
 /** Görselde ve listede kullanılacak kısa ad: "5510 sayılı Kanun, Madde 28". */
 export function kisaAd(belge: string, madde: string) {
-  const b = belge.replace(/\s*\([^)]*\)/g, "").replace(/^(\d+ sayılı)\s.*$/, "$1 Kanun").trim();
+  const b = belge.replace(/\s*\([^)]*\)/g, "").trim().replace(/^(\d+ sayılı)\s.*Kanunu?$/, "$1 Kanun");
   const m = madde.replace(/\s*\([^)]*\)/g, "").trim();
   const no = m.match(/^(?:[IVX]+\/[A-ZÇĞİÖŞÜ]\s+)?\d[\d.]*(?=\s)/)?.[0];
   return `${b}, ${no ?? m.slice(0, 30)}`;

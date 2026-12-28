@@ -97,7 +97,7 @@ Yalnız JSON: {"iddialar":[{"metin":"","tur":"","arama":"","en_arama":""}]}` }],
   const kanitliIddialar = iddialar.filter((i) => (iddiaKanit[i.no] ?? []).length);
   if (kanitliIddialar.length) {
     yargi = await sor([{ text: `Her iddiayı YALNIZ yanında listelenen kanıt metinleriyle karşılaştır. Kendi bilgini kullanma; kanıtta yazmayan şeyi doğrulanmış sayma.
-Durumlar: "dogrulandi" (kanıt iddiayı açıkça destekliyor), "kismen" (bir kısmı destekleniyor ya da kanıt daha dar/genel), "guncellik" (kanıt destekliyor ama tutar/tarih/şart eskimiş olabilir ya da kanıt tarihi belirsiz/eski), "celisiyor" (kanıt farklı rakam/şart/sonuç söylüyor), "yok" (kanıtlar bu iddia hakkında bilgi içermiyor).
+Durumlar: "dogrulandi" (kanıt iddiayı açıkça destekliyor), "kismen" (bir kısmı destekleniyor ya da kanıt daha dar/genel), "guncellik" (kanıt destekliyor ama tutar/tarih/şart eskimiş olabilir ya da kanıt tarihi belirsiz/eski), "celisiyor" (kanıt farklı rakam/şart/sonuç söylüyor; iddianın bir bölümü doğru olsa bile başka bir bölümü kanıtla çelişiyorsa ya da iddia kanıttaki şartı, sınırı veya bildirimi yok sayıyorsa yine "celisiyor", "kismen" değil), "yok" (kanıtlar bu iddia hakkında bilgi içermiyor).
 Hayvan/hücre çalışmasını ya da sonuçlanmamış klinik kaydı insanda kanıtlanmış tedavi iddiası için "dogrulandi" sayma.
 
 İDDİALAR:

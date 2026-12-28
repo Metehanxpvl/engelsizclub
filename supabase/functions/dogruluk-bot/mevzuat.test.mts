@@ -21,6 +21,7 @@ t('maddesi değişen kayıt kilitleniyor', M.temizle(await M.guvenlik(D,'2026-12
 veri.mevzuat_degisiklik=[]; const g0=veri.bilgi_gecerlilik; veri.bilgi_gecerlilik=null;
 t('geçerlilik okunamazsa hata veriyor', await M.guvenlik(D).then(()=>false,()=>true)); veri.bilgi_gecerlilik=g0;
 t('kısa ad: kanun', M.kisaAd(madde[0].belge,'Madde 28')==='5510 sayılı Kanun, Madde 28');
+t('kısa ad: yönetmelik ve KHK kanun sanılmıyor', M.kisaAd('2022 sayılı Kanun aylık bağlanması yönetmeliği','Madde 17')==='2022 sayılı Kanun aylık bağlanması yönetmeliği, Madde 17'&&M.kisaAd('652 sayılı KHK (özel eğitim desteği)','Madde 43')==='652 sayılı KHK, Madde 43');
 t('kısa ad: tebliğ', M.kisaAd('ÖTV (II) Sayılı Liste Uygulama Genel Tebliği','II/C 1.3.2 (Ek:RG-22/4/2026-33232) Ortopedik').endsWith(', II/C 1.3.2'));
 // kanit.ts: sahte veritabanıyla
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dk-')); fs.writeFileSync(path.join(dir,'mevzuat.ts'),oku('./mevzuat.ts'));
