@@ -174,7 +174,7 @@ async function background(job: Promise<unknown>) {
 }
 
 /** Bildirim metni ve fikir kutusuna gidecek fikir. */
-async function hazirla(m: Any): Promise<{ text: string; fikir: string }> {
+async function hazirla(m: Any): Promise<{ text: string; fikir: string; foto: string }> {
   let out: Any = {};
   const ek = await medya(m);
   try {
@@ -193,7 +193,8 @@ Yalnız JSON: {"konu":"","neden":"","fikir":""}`, ek);
   }
   // Yapay zekâ cevap vermediyse açıklamanın kendisi, o da bir şey anlatmıyorsa açıkça söyle.
   const kisa = ozet(m.caption);
-  if (!out.konu) out.konu = kisa.length >= 25 ? kisa : `Konu çıkarılamadı${kisa ? ` (açıklamada yalnız "${kisa}" yazıyor)` : " (açıklama boş)"}.`;
+  const belirsiz = !out.konu && kisa.length < 60;
+  if (!out.konu) out.konu = kisa.length >= 60 ? kisa : `Konu çıkarılamadı${kisa ? ` (açıklamada yalnız "${kisa}" yazıyor)` : " (açıklama boş)"}.`;
   const likes = m.like_count == null ? "gizli" : new Intl.NumberFormat("tr-TR").format(m.like_count);
   const text = `📈 <b>Trend</b> — @${esc(m.account)} · ${TYPE[m.media_product_type] ?? TYPE[m.media_type] ?? "Gönderi"}\n` +
     `🔥 Ortalamasının <b>${m.ratio.toFixed(1)} katı</b> ilgi (❤️ ${likes} · 💬 ${m.comments_count ?? 0})\n\n` +
@@ -201,7 +202,9 @@ Yalnız JSON: {"konu":"","neden":"","fikir":""}`, ek);
     (out.neden ? `🎯 ${esc(out.neden)}\n` : "") +
     (out.fikir ? `\n💡 <b>Engelsiz Club için:</b> ${esc(out.fikir)}\n` : "") +
     `\n🔗 <a href="${esc(m.permalink)}">Gönderiyi aç</a>`;
-  return { text, fikir: out.fikir || out.konu };
+  // Konu çıkmadıysa gönderinin görseli bildirime eklenir, böylece açmadan görülür.
+  const foto = belirsiz ? String(m.thumbnail_url || (m.media_type !== "VIDEO" && m.media_url) || "") : "";
+  return { text, fikir: out.fikir || out.konu, foto };
 }
 
 async function run(test: boolean, manual = false) {
@@ -238,15 +241,11 @@ async function run(test: boolean, manual = false) {
   const ideas: Record<string, Any> = (await getState("trend_ideas")) ?? {};
 
   for (const m of top) {
-    const { text, fikir } = await hazirla(m);
+    const { text, fikir, foto } = await hazirla(m);
     ideas[m.id] = { fikir, url: m.permalink, account: m.account };
-    await tg("sendMessage", {
-      chat_id: ADMIN_CHAT_ID,
-      text,
-      parse_mode: "HTML",
-      disable_web_page_preview: true,
-      reply_markup: { inline_keyboard: [[{ text: "💡 Fikir kutusuna at", callback_data: `tridea:${m.id}` }]] },
-    });
+    const reply_markup = { inline_keyboard: [[{ text: "💡 Fikir kutusuna at", callback_data: `tridea:${m.id}` }]] };
+    const gitti = foto && (await tg("sendPhoto", { chat_id: ADMIN_CHAT_ID, photo: foto, caption: text, parse_mode: "HTML", reply_markup }))?.ok;
+    if (!gitti) await tg("sendMessage", { chat_id: ADMIN_CHAT_ID, text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup });
     sent.add(m.id);
   }
 
