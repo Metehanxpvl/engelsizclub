@@ -37,7 +37,23 @@ class Bol(unittest.TestCase):
         r = maddelere_bol(["TEBLİĞ", "I. MÜKELLEFİYET", "metin", "1.1. Konu", "metin",
                            "2.4.4.F-1 - Rehabilitasyon", "metin"])
         self.assertEqual([a for a, _ in r],
-                         ["Başlangıç", "I MÜKELLEFİYET", "1.1 Konu", "2.4.4.F-1 Rehabilitasyon"])
+                         ["Başlangıç", "I MÜKELLEFİYET", "I 1.1 Konu",
+                          "I 2.4.4.F-1 Rehabilitasyon"])
+
+    def test_teblig_ust_baslik_ve_tarife(self):
+        r = maddelere_bol(["TEBLİĞ", "II. İSTİSNALAR", "C. DİĞER İSTİSNALAR", "1.3. Engelliler",
+                           "87.04 tarife pozisyonunda yer alan araçlar", "1.3. Engelliler....... 12"])
+        self.assertEqual([a for a, _ in r], ["Başlangıç", "II İSTİSNALAR", "II/C DİĞER İSTİSNALAR",
+                                             "II/C 1.3 Engelliler"])
+
+    def test_baska_kanunun_gecici_maddesi(self):
+        r = maddelere_bol(["Kapsam:", "Madde 1 – A.", "Geçici Madde 1 – B.", "Yürütme:",
+                           "Madde 2 – Bu Kanunu Bakanlar Kurulu yürütür.", "İŞLENEMEYEN",
+                           "Geçici Madde 1 – C.", "Değiştiren Kanun | İşlenemeyen Hükümler"])
+        self.assertEqual([a for a, _ in r], [
+            "Başlangıç", "Madde 1", "Geçici Madde 1", "Madde 2",
+            "Kanuna işlenemeyen hükümler – Geçici Madde 1", "Değişiklik listesi"][1 - 1:])
+        self.assertTrue(r[3][1].startswith("Yürütme:"))
 
     def test_metin_kaybolmaz_ve_tekrarlanmaz(self):
         h = ("<table><tr><td><table><tr><td>" + p("MADDE 1- (1) Amaç.", "(2) Kapsam.")

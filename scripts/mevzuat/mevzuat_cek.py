@@ -29,14 +29,17 @@ MADDE = re.compile(
 )
 # Tebliğlerdeki numaralı bölüm başlıkları: "2.4.4.F-1 - ...", "1.3. ...", "II. ..."
 BOLUM = re.compile(
-    r"^(?P<no>\d{1,2}(?:\.\d{1,2}){1,5}(?:\.[A-ZÇĞİÖŞÜ])?(?:-\d+)?|"
+    r"^(?P<no>[1-9]\d?(?:\.[1-9]\d?){1,5}(?:\.[A-ZÇĞİÖŞÜ])?(?:-\d+)?|"
     r"(?:[IVX]{1,5}/)?[A-ZÇĞİÖŞÜ](?:/\d+)?(?=[.)-])|[IVX]{1,5}(?=[.)-]))"
     r"\s*[.)\-–—]*\s+(?P<ad>\S.{2,180})$"
 )
 ISLENEMEYEN = re.compile(r"(İŞLENEMEYEN|İşlenemeyen)\s+(HÜKÜMLER|Hükümler)")
 DEGISIKLIK_LISTESI = re.compile(
-    r"(YÜRÜRLÜĞE GİRİŞ TARİH|Yürürlüğe Giriş Tarih)"
+    r"(YÜRÜRLÜĞE GİRİŞ TARİH|Yürürlüğe Giriş Tarih|^Değiştiren (Kanun|KHK|Mevzuat).*\|)"
 )
+EK_LISTE = re.compile(r"^\(?[IVX]{1,4}\)?\s+SAYILI\s+(LİSTE|CETVEL|TARİFE)")
+ICINDEKILER = re.compile(r"\.{2,}\s*\d+$")
+YURUTME = re.compile(r"\b(Kanun|Kararname|Yönetmelik|Tebliğ)\w*\b.{0,120}\byürütür\b", re.S)
 
 
 def temiz(s):
@@ -73,7 +76,7 @@ def satirlar(html):
 
 def baslik_mi(s):
     """Maddeden önceki kısa kenar başlığı mı ("Tanımlar ve kısaltmalar")."""
-    return len(s) < 130 and "|" not in s and not re.search(r"[.;,:]$", s) and not re.match(
+    return len(s) < 130 and "|" not in s and not re.search(r"[.;,]$", s) and not re.match(
         r"^(\(?\d+\)|[a-zçğıöşü]{1,2}\)|-)", s
     )
 
@@ -82,9 +85,13 @@ def maddelere_bol(rows):
     madde_sayisi = sum(1 for s in rows if MADDE.match(s))
     kalip = MADDE if madde_sayisi >= 3 else BOLUM
     parcalar = [["Başlangıç", []]]
-    ek = ""
+    ek = ust = harf = ""
     for s in rows:
-        if ISLENEMEYEN.search(s) and len(s) < 400:
+        if EK_LISTE.match(s) and len(s) < 200 and kalip is MADDE:
+            ek = ""
+            parcalar.append([s, [s]])
+            continue
+        if ISLENEMEYEN.search(s) and len(s) < 400 and "|" not in s:
             ek = "Kanuna işlenemeyen hükümler – "
             parcalar.append([ek.strip(" –"), [s]])
             continue
@@ -93,6 +100,17 @@ def maddelere_bol(rows):
             parcalar.append(["Değişiklik listesi", [s]])
             continue
         m = kalip.match(s) if ek != "Değişiklik listesi – " else None
+        if m and kalip is BOLUM:
+            no = m.group("no")
+            if ICINDEKILER.search(s):
+                m = None
+            elif re.fullmatch(r"[IVX]+", no) and not (no == "I" and harf == "H"):
+                ust, harf = no, ""
+            elif no[0].isalpha():
+                if ust:
+                    harf = no
+                else:
+                    m = None  # bölüm başlığı değil, metin içi A) B) sıralaması
         if m:
             if kalip is MADDE:
                 tip = (m.group("tip") or "").strip()
@@ -106,10 +124,23 @@ def maddelere_bol(rows):
                     tasinan = [onceki.pop()]
                 parcalar.append([ad, tasinan + [s]])
             else:
-                parcalar.append([f"{ek}{m.group('no')} {m.group('ad')}"[:200], [s]])
+                yol = "/".join(x for x in (ust, harf) if x)
+                no = m.group("no")
+                no = f"{yol} {no}".strip() if no[0].isdigit() else yol
+                parcalar.append([f"{no} {m.group('ad')}"[:200], [s]])
         else:
             parcalar[-1][1].append(s)
-    return [(ad, "\n".join(t)) for ad, t in parcalar if t]
+    parcalar = [(ad, "\n".join(t)) for ad, t in parcalar if t]
+    # Yürütme maddesinden sonra gelen geçici/ek maddeler başka kanunlarındır.
+    son = max((i for i, (ad, t) in enumerate(parcalar)
+               if re.match(r"Madde \d", ad) and YURUTME.search(t[:500])), default=None)
+    if son is not None:
+        parcalar = [
+            (f"Kanuna işlenemeyen hükümler – {ad}", t)
+            if i > son and re.match(r"(Geçici |Ek )?Madde \d", ad) else (ad, t)
+            for i, (ad, t) in enumerate(parcalar)
+        ]
+    return parcalar
 
 
 def md5(s):
@@ -177,21 +208,20 @@ def isle(db, b):
 
     ozet = md5(metin)
     degisen = []
-    if ozet != b["metin_md5"] or len(eski) != len(yeni):
-        eski_sira = {e["sira"]: (e["madde"], e["metin_md5"]) for e in eski}
-        eski_md5 = {(e["madde"], e["metin_md5"]) for e in eski}
-        yaz = []
-        for i, (ad, m) in enumerate(yeni, 1):
-            h = md5(m)
-            if eski_sira.get(i) != (ad, h):
-                yaz.append({"belge_kod": b["kod"], "sira": i, "madde": ad,
-                            "metin": m, "metin_md5": h, "updated_at": simdi})
-            if eski and (ad, h) not in eski_md5:
-                degisen.append(ad)
-        for i in range(0, len(yaz), 100):
-            db("POST", "mevzuat_madde?on_conflict=belge_kod,sira", yaz[i:i + 100],
-               "resolution=merge-duplicates,return=minimal")
-        db("DELETE", f"mevzuat_madde?belge_kod=eq.{b['kod']}&sira=gt.{len(yeni)}")
+    eski_sira = {e["sira"]: (e["madde"], e["metin_md5"]) for e in eski}
+    eski_md5 = {(e["madde"], e["metin_md5"]) for e in eski}
+    yaz = []
+    for i, (ad, m) in enumerate(yeni, 1):
+        h = md5(m)
+        if eski_sira.get(i) != (ad, h):
+            yaz.append({"belge_kod": b["kod"], "sira": i, "madde": ad,
+                        "metin": m, "metin_md5": h, "updated_at": simdi})
+        if eski and (ad, h) not in eski_md5:
+            degisen.append(ad)
+    for i in range(0, len(yaz), 100):
+        db("POST", "mevzuat_madde?on_conflict=belge_kod,sira", yaz[i:i + 100],
+           "resolution=merge-duplicates,return=minimal")
+    db("DELETE", f"mevzuat_madde?belge_kod=eq.{b['kod']}&sira=gt.{len(yeni)}")
     db("PATCH", f"mevzuat_belge?kod=eq.{b['kod']}",
        {"metin": metin, "metin_md5": ozet, "kontrol_tarihi": simdi})
     return len(yeni), len(metin), degisen
