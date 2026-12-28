@@ -1,0 +1,48 @@
+# Kanun, yönetmelik ve tebliğlerin güncel metni → public.mevzuat_belge / mevzuat_madde
+# Yalnız bu iki tabloya yazar; uygulamaya, bota ve hak kayıtlarına dokunmaz.
+# Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+# Zamanlama main dalında çalışır: her pazartesi 06:17 (TR).
+name: Mevzuat guncelle
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      kodlar:
+        description: 'Yalnız bu belgeler (virgülle, boş = hepsi)'
+        required: false
+        default: ''
+  push:
+    branches: ['feat/mevzuat-arsivi']
+    paths:
+      - 'scripts/mevzuat/**'
+      - '.github/workflows/mevzuat-guncelle.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mevzuat-guncelle
+
+jobs:
+  guncelle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Bağımlılık
+        run: pip install --quiet beautifulsoup4==4.12.3
+      - name: Test
+        run: python3 -m unittest scripts/mevzuat/mevzuat_cek_test.py
+      - name: Metinleri çek ve yaz
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          KODLAR: ${{ inputs.kodlar }}
+        run: |
+          # Secret'ta proje adresi bir "a" eksik olabilir; diğer iş akışlarındaki düzeltme.
+          SUPABASE_URL="${SUPABASE_URL//qycrkqwqrysypvqipqn/qycrkqwqrysypvqaipqn}"
+          SUPABASE_URL="${SUPABASE_URL//ypvqipqn.supabase.co/ypvqaipqn.supabase.co}"
+          export SUPABASE_URL
+          python3 scripts/mevzuat/mevzuat_cek.py
