@@ -25,7 +25,7 @@ BLOK = ["p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr"]
 MADDE = re.compile(
     r"^(?P<tip>(?:EK|GEÇİCİ|MÜKERRER|Ek|Geçici|Mükerrer)\s+)?"
     r"(?:MADDE|Madde)\s+(?P<no>\d+(?:\s?/\s?[A-ZÇĞİÖŞÜ0-9]+)?)\s*"
-    r"(?:\(\d+\)\s*)?(?:[-–—:.]|(?=\())"
+    r"(?:(?:\(\d+\)|\[\d+\])\s*)*(?:[-–—:.]|(?=\())"
 )
 # Tebliğlerdeki numaralı bölüm başlıkları: "2.4.4.F-1 - ...", "1.3. ...", "II. ..."
 BOLUM = re.compile(
@@ -39,7 +39,7 @@ DEGISIKLIK_LISTESI = re.compile(
 )
 EK_LISTE = re.compile(r"^\(?[IVX]{1,4}\)?\s+SAYILI\s+(LİSTE|CETVEL|TARİFE)")
 ICINDEKILER = re.compile(r"\.{2,}\s*\d+$")
-YURUTME = re.compile(r"\b(Kanun|Kararname|Yönetmelik|Tebliğ)\w*\b.{0,120}\byürütür\b", re.S)
+YURUTME = re.compile(r"\b([Kk]anun|[Kk]ararname|[Yy]önetmelik|[Tt]ebliğ)\w*\b.{0,120}\byürütür\b", re.S)
 
 
 def temiz(s):
@@ -195,6 +195,38 @@ def eski_maddeler(db, kod):
             return out
 
 
+def sade(m):
+    """Dipnot numarası ve boşluk farkı madde değişikliği sayılmasın."""
+    return re.sub(r"\s+", "", re.sub(r"\[\d+\]|\(\d{1,3}\)(?=\s|$)", "", m))
+
+
+def degisiklikleri_kaydet(db, kod, yeni):
+    """Metni değişen maddeleri eski ve yeni hâliyle mevzuat_degisiklik'e yazar."""
+    eski, i = [], 0
+    while True:
+        p = db("GET", f"mevzuat_madde?belge_kod=eq.{kod}&select=madde,metin&order=sira&limit=200&offset={i}")
+        eski += p
+        i += len(p)
+        if len(p) < 200:
+            break
+    if not eski:
+        return []
+    metinler = {sade(e["metin"]) for e in eski}
+    ada_gore = {}
+    for e in eski:
+        ada_gore.setdefault(e["madde"], e["metin"])
+    satir = [{"belge_kod": kod, "madde": ad, "eski": ada_gore.get(ad), "yeni": m}
+             for ad, m in yeni
+             if sade(m) not in metinler and not ad.startswith("Değişiklik listesi")]
+    yeni_adlar = {ad for ad, _ in yeni}
+    satir += [{"belge_kod": kod, "madde": ad, "eski": m, "yeni": None}
+              for ad, m in ada_gore.items()
+              if ad not in yeni_adlar and not ad.startswith("Değişiklik listesi")]
+    if satir:
+        db("POST", "mevzuat_degisiklik", satir)
+    return [x["madde"] for x in satir]
+
+
 def isle(db, b):
     rows = satirlar(indir(b["url"]))
     metin = "\n".join(rows)
@@ -207,17 +239,15 @@ def isle(db, b):
         raise RuntimeError(f"parça sayısı {len(eski)} → {len(yeni)} düştü, yazılmadı")
 
     ozet = md5(metin)
-    degisen = []
+    # Belgenin metni aynıysa yalnız bölme değişmiştir; değişiklik sayılmaz.
+    degisen = degisiklikleri_kaydet(db, b["kod"], yeni) if b["metin_md5"] and ozet != b["metin_md5"] else []
     eski_sira = {e["sira"]: (e["madde"], e["metin_md5"]) for e in eski}
-    eski_md5 = {(e["madde"], e["metin_md5"]) for e in eski}
     yaz = []
     for i, (ad, m) in enumerate(yeni, 1):
         h = md5(m)
         if eski_sira.get(i) != (ad, h):
             yaz.append({"belge_kod": b["kod"], "sira": i, "madde": ad,
                         "metin": m, "metin_md5": h, "updated_at": simdi})
-        if eski and (ad, h) not in eski_md5:
-            degisen.append(ad)
     for i in range(0, len(yaz), 100):
         db("POST", "mevzuat_madde?on_conflict=belge_kod,sira", yaz[i:i + 100],
            "resolution=merge-duplicates,return=minimal")

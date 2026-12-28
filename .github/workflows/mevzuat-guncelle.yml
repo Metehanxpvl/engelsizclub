@@ -1,5 +1,5 @@
-# Kanun, yönetmelik ve tebliğlerin güncel metni → public.mevzuat_belge / mevzuat_madde
-# Yalnız bu iki tabloya yazar; uygulamaya, bota ve hak kayıtlarına dokunmaz.
+# Kanun, yönetmelik ve tebliğlerin güncel metni → public.mevzuat_belge / mevzuat_madde / mevzuat_degisiklik
+# Yalnız bu üç tabloya yazar; uygulamaya, bota ve hak kayıtlarına dokunmaz.
 # Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
 # Zamanlama main dalında çalışır: her pazartesi 06:17 (TR).
 name: Mevzuat guncelle

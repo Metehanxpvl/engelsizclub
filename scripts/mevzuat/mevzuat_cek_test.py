@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(__file__))
-from mevzuat_cek import maddelere_bol, satirlar  # noqa: E402
+from mevzuat_cek import degisiklikleri_kaydet, maddelere_bol, satirlar  # noqa: E402
 
 
 def p(*s):
@@ -27,6 +27,28 @@ class Bol(unittest.TestCase):
             "Kanuna işlenemeyen hükümler", "Kanuna işlenemeyen hükümler – Geçici Madde 1"])
         self.assertTrue(r[1][1].startswith("Amaç\n"))
         self.assertIn("a) bent,", r[2][1])
+
+    def test_dipnotlu_madde(self):
+        r = maddelere_bol(["Madde 2 – A.", "Madde 3[2] – B.", "Madde 4 – C.",
+                           "Madde 20- Bu kanunu Bakanlar Kurulu yürütür.", "Geçici Madde 1 – D."])
+        self.assertEqual([a for a, _ in r], ["Madde 2", "Madde 3", "Madde 4", "Madde 20",
+                                             "Kanuna işlenemeyen hükümler – Geçici Madde 1"])
+
+    def test_degisiklik(self):
+        yazilan = []
+
+        def db(m, yol, body=None, prefer=None):
+            if m == "GET":
+                return [{"madde": "Madde 1", "metin": "Madde 1 – A.[4]"},
+                        {"madde": "Madde 2", "metin": "Madde 2 – 30 gün."},
+                        {"madde": "Madde 3", "metin": "Madde 3 – C."}]
+            yazilan.extend(body)
+
+        ad = degisiklikleri_kaydet(db, "X", [("Madde 1", "Madde 1 – A.[5]"),
+                                             ("Madde 2", "Madde 2 – 60 gün.")])
+        self.assertEqual(ad, ["Madde 2", "Madde 3"])
+        self.assertEqual(yazilan[0]["eski"], "Madde 2 – 30 gün.")
+        self.assertIsNone(yazilan[1]["yeni"])
 
     def test_madde_atfi_bolmez(self):
         r = maddelere_bol(["Madde 1 – A.", "Madde 2 – B.", "Madde 3 – C.",
