@@ -25,7 +25,7 @@ BLOK = ["p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr"]
 MADDE = re.compile(
     r"^(?P<tip>(?:EK|GEÇİCİ|MÜKERRER|Ek|Geçici|Mükerrer)\s+)?"
     r"(?:MADDE|Madde)\s+(?P<no>\d+(?:\s?/\s?[A-ZÇĞİÖŞÜ0-9]+)?)\s*"
-    r"(?:(?:\(\d+\)|\[\d+\])\s*)*(?:[-–—:.]|(?=\())"
+    r"(?:(?:\(\d+\)|\[\d+\])\s*)*(?:[-‒–—:.]|(?=\())"
 )
 # Tebliğlerdeki numaralı bölüm başlıkları: "2.4.4.F-1 - ...", "1.3. ...", "II. ..."
 BOLUM = re.compile(
