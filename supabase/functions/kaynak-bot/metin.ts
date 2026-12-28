@@ -53,10 +53,10 @@ export function haberMetni(html: string): string {
   return p.length > 300 ? p.slice(0, 6000) : "";
 }
 
-export type Kurum = { ad: string; ara: RegExp; url: string[] };
+export type Kurum = { ad: string; ara: RegExp; url: string[]; rehber?: string; rehberAra?: RegExp };
 export const KURUMLAR: Kurum[] = [
   { ad: "TKDK", ara: /tkdk|ıpard|ipard|kırsal kalkınma/u, url: ["https://www.tkdk.gov.tr/"] },
-  { ad: "İŞKUR", ara: /işkur|iş kur|kendi işini kur|işbaşı eğitim|işsizlik (?:maaş|ödene)|ekpss|engelli (?:memur|personel|istihdam)/u, url: ["https://www.iskur.gov.tr/duyurular/", "https://www.iskur.gov.tr/haberler/", "https://www.iskur.gov.tr/"] },
+  { ad: "İŞKUR", ara: /işkur|iş kur|kendi işini kur|işbaşı eğitim|işsizlik (?:maaş|ödene)|ekpss|engelli (?:memur|personel|istihdam)/u, url: ["https://www.iskur.gov.tr/duyurular/", "https://www.iskur.gov.tr/haberler/", "https://www.iskur.gov.tr/"], rehber: "https://www.iskur.gov.tr/is-arayan/aktif-isgucu-programlari/engelli-ve-eski-hukumlu-projeleri/", rehberAra: /engelli.*(?:hibe|iş|proje|destek)|(?:hibe|iş|proje|destek).*engelli/u },
   { ad: "KOSGEB", ara: /kosgeb|girişimci/u, url: ["https://www.kosgeb.gov.tr/"] },
   { ad: "SGK", ara: /sgk|ssk|bağ-?kur|emekli|prim|borçlanma|rapor ücreti|fark ücreti|\bsut\b|yoğun bakım|küvöz|medikal/u, url: ["https://www.sgk.gov.tr/Duyuru", "https://www.sgk.gov.tr/"] },
   { ad: "Gelir İdaresi", ara: /vergi|mtv|ötv|kdv|muafiyet/u, url: ["https://www.gib.gov.tr/"] },

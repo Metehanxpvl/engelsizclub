@@ -118,12 +118,12 @@ async function resmiBul(baslik: string, not: string, haber: string, son: number,
         if (!kr.url.includes(u) && t.length > 400 && p >= (s.url.includes(YIL) || og(s.h).includes(YIL) ? 0.5 : 0.75)) out.push({ url: s.url, title: og(s.h) || kr.ad, date: "", text: tutarsiz(ilgili(sade(t), konu), s.url + og(s.h)), ad: kr.ad });
         const l = baglar(s.h, s.url).filter((b) => izinli(b.url, true) && !/\.(docx?|xlsx?|jpe?g|png|zip)(\?|$)/i.test(b.url));
         // Konuyla ilgili sayfadaki rehber, kılavuz ve ilan dosyaları asıl şartları taşır: önce onlar okunur.
-        if (p >= 0.5 && !kr.url.includes(u)) for (const b of l) if (/\.pdf(\?|$)/i.test(b.url) && !eskiMi(`${b.url} ${b.baslik}`) && REHBER.test(kucuk(`${b.baslik} ${cozUrl(b.url)}`))) ekler.set(b.url, b);
+        if (p >= 0.5 || kr.rehber === u) for (const b of l) if (/\.pdf(\?|$)/i.test(b.url) && !eskiMi(`${b.url} ${b.baslik}`) && REHBER.test(kucuk(`${b.baslik} ${cozUrl(b.url)}`))) ekler.set(b.url, b);
         iz.push(`${kr.ad} ${new URL(u).pathname.slice(0, 50)}: ${l.length} bağ, ${p.toFixed(2)}`);
         return l;
       } catch (e) { iz.push(`${kr.ad} ${u.slice(0, 80)}: ${String(e).slice(0, 60)}`); return []; }
     };
-    let hav = (await Promise.all(kr.url.map(oku))).flat();
+    let hav = (await Promise.all([...kr.url, ...(kr.rehber && kr.rehberAra?.test(kucuk(baslik)) ? [kr.rehber] : [])].map(oku))).flat();
     for (let adim = 0; adim < 2 && Date.now() < son; adim++) {
       const sec = [...new Map(hav.map((b) => [b.url, b])).values()].filter((b) => !gorulen.has(b.url) && !eskiMi(`${b.url} ${b.baslik}`)).map((b) => ({ b, p: puan(b) })).filter((x) => x.p >= 0.7).sort((a, b) => b.p - a.p).slice(0, 5);
       if (!sec.length) break;
