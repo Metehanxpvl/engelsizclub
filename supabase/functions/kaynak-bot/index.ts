@@ -47,16 +47,19 @@ async function sayfa(url: string, ms = 12_000, resmi = false) {
 const og = (h: string) => coz(h.match(/property="og:title"\s+content="([^"]*)"/i)?.[1] ?? h.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim().slice(0, 160);
 
 /** Yayıncının kendi sitesinde aynı başlıklı haberi bulur ve okur. */
-async function yayincidan(site: string, baslik: string): Promise<{ url: string; text: string } | null> {
+async function yayincidan(site: string, baslik: string, iz: string[]): Promise<{ url: string; text: string } | null> {
   const kok = new URL(site).origin;
   let harita: string[] = [];
-  try { harita = [...(await sayfa(`${kok}/robots.txt`, 5000)).h.matchAll(/^sitemap:\s*(\S+)/gim)].map((m) => m[1]).filter((u) => /news|haber|google/i.test(u)).slice(0, 2); } catch { /* yok */ }
-  const yer = [...new Set([`${kok}/rss`, `${kok}/`, ...harita, `${kok}/sitemap-news.xml`, `${kok}/rss.xml`, `${kok}/feed`])];
+  try { harita = [...(await sayfa(`${kok}/robots.txt`, 5000)).h.matchAll(/^sitemap:\s*(\S+)/gim)].map((m) => m[1]); harita = [...harita.filter((u) => /news|haber|google/i.test(u)), ...harita.filter((u) => !/news|haber|google/i.test(u))].slice(0, 3); } catch { /* yok */ }
+  let enIyi = 0, toplam = 0;
+  const yer = [...new Set([`${kok}/rss`, `${kok}/`, ...harita, `${kok}/sitemap-news.xml`, `${kok}/news-sitemap.xml`, `${kok}/rss.xml`, `${kok}/feed`, `${kok}/ekonomi`, `${kok}/gundem`, `${kok}/son-dakika`])];
   for (let i = 0; i < yer.length; i += 3) {
-    const l: Bag[] = (await Promise.all(yer.slice(i, i + 3).map(async (u) => { try { const s = await sayfa(u, 8000); return baglar(s.h, s.url); } catch { return []; } }))).flat();
+    const l: Bag[] = (await Promise.all(yer.slice(i, i + 3).map(async (u) => { try { const s = await sayfa(u, 8000); return baglar(s.h, s.url); /* site dışı bağlar aşağıda elenir */ } catch { return []; } }))).flat();
     const en = l.filter((x) => new URL(x.url).hostname.replace(/^www\./, "") === new URL(kok).hostname.replace(/^www\./, "")).map((x) => ({ x, p: benzer(baslik, x.baslik) })).sort((a, b) => b.p - a.p)[0];
+    toplam += l.length; enIyi = Math.max(enIyi, en?.p ?? 0);
     if (en && en.p >= 0.6) { try { const s = await sayfa(en.x.url); const text = haberMetni(s.h); if (text) return { url: s.url, text }; } catch { /* sıradaki */ } }
   }
+  iz.push(`${new URL(kok).hostname}: ${toplam} bağ, en iyi ${enIyi.toFixed(2)}`);
   return null;
 }
 async function haberBul(baslik: string, url: string, son: number, iz: string[]): Promise<Belge[]> {
@@ -72,7 +75,7 @@ async function haberBul(baslik: string, url: string, son: number, iz: string[]):
       .filter((x) => { const h = new URL(x.site).hostname; return gorulen.has(h) ? false : !!gorulen.add(h); }).slice(0, 16);
     iz.push(`haber araması: ${l.length}, uygun: ${sec.length}`);
     for (let g = 0; g < sec.length && out.length < 2 && Date.now() < son; g += 8) out.push(...(await Promise.all(sec.slice(g, g + 8).map(async (x) => {
-      try { const r = await yayincidan(x.site, x.baslik); if (!r) iz.push(`${x.yayin}: bulunamadı`); return r ? { url: r.url, title: x.baslik, date: x.tarih, text: r.text, ad: x.yayin } : null; } catch (e) { iz.push(`${x.yayin}: ${String(e).slice(0, 50)}`); return null; }
+      try { const r = await yayincidan(x.site, x.baslik, iz); return r ? { url: r.url, title: x.baslik, date: x.tarih, text: r.text, ad: x.yayin } : null; } catch (e) { iz.push(`${x.yayin}: ${String(e).slice(0, 50)}`); return null; }
     }))).filter((x) => !!x));
   } catch (e) { iz.push(`haber: ${String(e).slice(0, 80)}`); }
   return out.slice(0, 3);
@@ -108,7 +111,7 @@ async function resmiBul(baslik: string, not: string, haber: string, son: number,
         }
         const s = await sayfa(u, 15_000, true), t = duz(s.h.replace(/<head[\s\S]*?<\/head>/i, ""));
         const p = kapsam(konu, kokler(t));
-        if (!kr.url.includes(u) && t.length > 400 && p >= 0.75) out.push({ url: s.url, title: og(s.h) || kr.ad, date: "", text: tutarsiz(ilgili(sade(t), konu), s.url + og(s.h)), ad: kr.ad });
+        if (!kr.url.includes(u) && t.length > 400 && p >= (s.url.includes(YIL) || og(s.h).includes(YIL) ? 0.5 : 0.75)) out.push({ url: s.url, title: og(s.h) || kr.ad, date: "", text: tutarsiz(ilgili(sade(t), konu), s.url + og(s.h)), ad: kr.ad });
         const l = baglar(s.h, s.url).filter((b) => izinli(b.url, true) && !/\.(docx?|xlsx?|jpe?g|png|zip)(\?|$)/i.test(b.url));
         iz.push(`${kr.ad} ${new URL(u).pathname.slice(0, 50)}: ${l.length} bağ, ${p.toFixed(2)}`);
         return l;
