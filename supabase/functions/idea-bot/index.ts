@@ -369,6 +369,23 @@ const again = (body: Record<string, unknown>) =>
     body: JSON.stringify(body),
   });
 
+/** Adminin Claude'a yapıştıracağı araştırma isteği. Cevap olduğu gibi bota geri yapıştırılır. */
+function claudePrompt(idea: Any, fmt: string, missing: string, bakilan: Web[]) {
+  const link = [...new Set([idea?.url, ...bakilan.map((w) => w.url)].filter(Boolean) as string[])].filter((u) => u.length < 220).slice(0, 4);
+  return `Engelsiz Club Instagram ${fmt === "gorsel" ? "görseli" : "karuseli"} için kaynak araştır. Telegram botum bu konuda yeterli bilgi bulamadı.
+
+KONU: ${String(idea?.title ?? "").slice(0, 200)}
+NOT (doğrulanmadı): ${String(idea?.note ?? "").replace(/^Popüler #\d+\n/, "").slice(0, 500) || "yok"}
+EKSİK BİLGİ: ${missing.slice(0, 400)}
+${link.length ? `BOTUN BAKTIĞI LİNKLER:\n${link.join("\n")}\n` : ""}
+YAPILACAK:
+- Web'de ara, önce resmî kaynağa bak (gov.tr, Resmî Gazete, mevzuat; sağlıkta PubMed). Yalnız kaynakta gördüğünü yaz.
+- Kurumu, kimleri kapsadığını, şartları (rapor oranı, yaş, gelir), tutarı ve dönemini, başvuru yerini, son tarihi ve gerekli belgeleri bul. Bulamadığını uydurma, "bulunamadı" de.
+- Not kaynakla çelişirse doğrusunu yaz.
+
+CEVAP BİÇİMİ: Bota yapıştıracağım. Bu yüzden karusel yazma; tek kod bloğunda, en fazla 3000 karakter düz metin olarak yalnız doğrulanmış bilgileri madde madde ver. En sona "Kaynak:" satırıyla kurumu, belgenin adını, tarihini ve linkini ekle.`;
+}
+
 /** Bilgi hiçbir yerde yok: adminden kaynak iste. "İçerik #" yazısı sayesinde yanıt handleEdit'e gelir. */
 async function askSource(ideaId: number, fmt: string, missing: string, opt: Opt = {}, bakilan: Web[] = []) {
   const { data: row, error } = await db().from("story_queue").insert({
@@ -378,8 +395,11 @@ async function askSource(ideaId: number, fmt: string, missing: string, opt: Opt 
   await say(
     `📚 <b>İçerik #${row.id}</b> — fikir #${ideaId} için kaynak lazım\n\nUygulamada, resmî sayfalarda ve haberlerde aradım; şu bilgi eksik kaldı: <b>${esc(missing).slice(0, 500)}</b>\n\n` +
       (bakilan.length ? `🔎 <b>Baktıklarım:</b>\n${bakilan.filter((w) => w.url).map((w) => `• <a href="${esc(w.url).replace(/"/g, "&quot;")}">${esc(w.title || w.url).slice(0, 80)}</a>${w.haber ? ` (haber, ${esc(w.ad)})` : ""}`).join("\n")}\n\n` : "") +
-      `↩️ Bu mesajı <b>yanıtla</b>:\n• resmî sayfanın ya da haberin linkini at (PDF de olur)\n• ya da doğru bilgiyi metin olarak yapıştır\n\nTaslağı ondan hazırlarım.`,
+      `↩️ Bu mesajı <b>yanıtla</b>:\n• resmî sayfanın ya da haberin linkini at (PDF de olur)\n• ya da aşağıdaki promptu Claude'a ver, cevabını yapıştır\n\nTaslağı ondan hazırlarım.`,
   );
+  // Dokununca tamamı kopyalanır. "İçerik #" yazısı sayesinde bu mesaj yanıtlanınca da handleEdit'e gelir.
+  const { data: idea } = await db().from("admin_ideas").select("title,note,url").eq("id", ideaId).maybeSingle();
+  await say(`🤖 <b>İçerik #${row.id}</b> — Claude promptu (dokun, kopyalanır)\n\n<code>${esc(claudePrompt(idea, fmt, missing, bakilan))}</code>\n\n↩️ Claude'un cevabını kopyalayıp <b>bu mesajı yanıtla</b>.`);
 }
 
 async function research(ideaId: number, fmt: string, missing: string, tryNo = 0) {
@@ -744,7 +764,8 @@ async function handleEdit(id: number, text: string, tryNo: number, webIn: Web[] 
     // Okunamayan gov.tr sayfası, PDF ya da haber linki kaynak bulucuyla okunur.
     const kalan = links.filter((u) => !found.some((w) => w.url.replace(/\/$/, "") === u.replace(/\/$/, "")));
     if (kalan.length) found = [...found, ...await linkOku(kalan, q.payload.draft?.title ?? q.payload.missing ?? "", KEY)];
-    if (waiting && !found.length && rest.length >= 40) found.push({ id: "web:1", url: "", title: "", date: "", text: rest.slice(0, 4000) });
+    // Uzun yanıt (ör. Claude'un araştırması) link içerse de kendisi kaynaktır; linkler ona ek okunur.
+    if (waiting && rest.length >= (found.length ? 200 : 40)) found.unshift({ id: "web:1", url: "", title: "", date: "", text: rest.slice(0, 4000) });
     if (!found.length && (waiting || links.length)) {
       await say(
         links.length
