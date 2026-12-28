@@ -18,6 +18,21 @@ const MODELLER = ["gemini-flash-latest", "gemini-3.8-flash", "gemini-flash-lite-
 const UA = "EngelsizClubBot/1.0 (+https://engelsizclub.com)";
 const KRITIK = /saglik|mevzuat|tutar|tarih|sart|ilac|tedavi|istatistik/;
 import { DURUM } from "./kanit.ts";
+import { yedek } from "./temel.ts";
+
+/** Cevaptaki ilk tam JSON nesnesini okur; model sonuna fazladan yazı eklese de çalışır. */
+export function ilkJson(t: string): Any {
+  const bas = t.indexOf("{");
+  let derin = 0, tirnak = false;
+  for (let i = bas; i >= 0 && i < t.length; i++) {
+    const c = t[i];
+    if (tirnak) { if (c === "\\") i++; else if (c === '"') tirnak = false; continue; }
+    if (c === '"') tirnak = true;
+    else if (c === "{") derin++;
+    else if (c === "}" && !--derin) return JSON.parse(t.slice(bas, i + 1));
+  }
+  throw new Error("cevap yarım kaldı");
+}
 
 /** Gemini'ye metin (ve isteğe bağlı görsel) gönderir; JSON döndürür. Sayaç, sınır ve kota hafızası sayac.ts'den. */
 async function sor(parts: Any[], max = 1500): Promise<Any> {
@@ -31,13 +46,16 @@ async function sor(parts: Any[], max = 1500): Promise<Any> {
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(`${r.status} ${j?.error?.message ?? ""}`);
       const t = (j?.candidates?.[0]?.content?.parts ?? []).map((p: Any) => p.text ?? "").join("");
-      return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+      return ilkJson(t);
     } catch (e) {
       if (e instanceof LimitDoldu) throw e;
       hata = e;
       if (!(e instanceof ModelDolu)) console.error("gemini", model, String(e).slice(0, 120));
     }
   }
+  // Gemini'nin hiçbir modeli kullanılamadıysa yedeğe sorulur (görsel yedekte okunmaz).
+  const y = parts.every((p) => p.text) ? await yedek(parts, max, 45_000) : null;
+  if (y) return y;
   throw hata ?? new Error("yapay zekâ cevap vermedi");
 }
 

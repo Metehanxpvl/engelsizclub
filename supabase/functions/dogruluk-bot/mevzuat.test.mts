@@ -37,4 +37,8 @@ t('kanun arşivi kanıt oluyor', r.kanitlar.some((k:any)=>k.kaynak.startsWith('K
 t('Ocak ayında eski tutar yakalanıyor', r.eski[1]?.[0]==='15.755');
 const s=K.sonucDuzelt(id,[{no:1,durum:'dogrulandi',kanit:r.iddiaKanit[1]}],r.iddiaKanit,r.kanitlar,Date.parse('2027-01-05'),r.eski);
 t('eski tutar yapay zekâ onaylasa da kırmızı', s[0].durum==='celisiyor');
+const kaynak=oku('./index.ts'); const fn=kaynak.slice(kaynak.indexOf('export function ilkJson'),kaynak.indexOf("/** Gemini'ye metin")).replace('export ','').replace('t: string): Any','t)').replace(/;\s*$/,'');
+const ilkJson=new Function(fn+';return ilkJson')();
+t('sonunda fazla yazı olan cevap okunuyor', ilkJson('Tamam: {"a":[{"b":"} \\" {"}]}\n}\nnot {x}').a[0].b==='} " {');
+t('yarım cevap hata veriyor', (()=>{try{ilkJson('{"a":[');return false}catch{return true}})());
 process.exit(kaldi?1:0);
