@@ -63,12 +63,14 @@ async function accounts(): Promise<string[]> {
   return Array.isArray(v?.list) && v.list.length ? v.list : DEFAULT_ACCOUNTS;
 }
 
-async function discover(username: string, limit = 25) {
+async function discover(username: string, limit = 25, kapak = true): Promise<Any> {
   const fields = `business_discovery.username(${username}){username,name,followers_count,` +
-    `media.limit(${limit}){id,caption,like_count,comments_count,media_type,media_product_type,media_url,permalink,timestamp}}`;
+    `media.limit(${limit}){id,caption,like_count,comments_count,media_type,media_product_type,media_url,${kapak ? "thumbnail_url," : ""}permalink,timestamp}}`;
   const q = new URLSearchParams({ fields, access_token: IG_TOKEN });
   const r = await fetch(`https://graph.facebook.com/${IG_USER_ID}?${q}`);
   const j = await r.json().catch(() => ({}));
+  // Kapak alanı kabul edilmezse onsuz dene.
+  if (j?.error && kapak && /thumbnail_url/.test(String(j.error.message))) return discover(username, limit, false);
   if (j?.error) throw new Error(j.error.message);
   return j.business_discovery;
 }
@@ -88,12 +90,13 @@ export function ozet(caption: unknown, n = 350): string {
   return s.length > n ? s.slice(0, n).replace(/\s+\S*$/, "") + "…" : s;
 }
 
-/** Gönderinin görseli (Reels'te yalnız açıklama kısaysa videonun kendisi). Alınamazsa boş. */
+/** Gönderinin görseli; Reels'te kapak, o yoksa ve açıklama kısaysa videonun kendisi. Alınamazsa boş. */
 async function medya(m: Any): Promise<Any[]> {
-  const video = m.media_type === "VIDEO" || m.media_product_type === "REELS";
-  if (!m.media_url || (video && ozet(m.caption).length >= 80)) return [];
+  const video = !m.thumbnail_url && (m.media_type === "VIDEO" || m.media_product_type === "REELS");
+  const adres = m.thumbnail_url || m.media_url;
+  if (!adres || (video && ozet(m.caption).length >= 80)) return [];
   try {
-    const r = await fetch(m.media_url, { signal: AbortSignal.timeout(20_000) });
+    const r = await fetch(adres, { signal: AbortSignal.timeout(20_000) });
     const tip = String(r.headers.get("content-type") ?? "").split(";")[0];
     const sinir = video ? 12_000_000 : 6_000_000;
     if (!r.ok || !/^(image|video)\//.test(tip) || Number(r.headers.get("content-length") ?? 0) > sinir) { await r.body?.cancel(); return []; }
@@ -180,7 +183,7 @@ Hesap: @${m.account} (${m.accountName ?? ""})
 Tür: ${m.media_product_type || m.media_type}
 Açıklama: ${String(m.caption ?? "").slice(0, 1500)}
 
-1) "konu": gönderinin ne hakkında olduğunu, hiç görmemiş biri anlasın diye 1-2 açık cümleyle yaz: hangi konu, kim için, ne söylüyor. ${ek.length ? "Ekteki görsele/videoya ve üzerindeki yazılara da bak. " : ""}Açıklamada${ek.length ? " ve görselde" : ""} olmayan şey uydurma; konu anlaşılmıyorsa boş bırak.
+1) "konu": gönderinin ne hakkında olduğunu, hiç görmemiş biri anlasın diye 1-2 açık cümleyle yaz: hangi konu, kim için, ne söylüyor. ${ek.length ? "Ekteki görsele/videoya ve üzerindeki yazılara da bak. " : ""}Açıklamada${ek.length ? " ve görselde" : ""} olmayan şey uydurma; "güncel bir konuyu ele alıyor" gibi genel laf yazma. Konu tam anlaşılmıyorsa üç alanı da boş bırak.
 2) "neden": neden ilgi görmüş olabilir, tek kısa cümle (ör. güçlü hook, kaydetmelik liste, duygusal hikâye).
 3) "fikir": Engelsiz Club (özel gereksinimli bireyler ve aileleri için haklar, destekler, uzmanlar, ikinci el ilanlar uygulaması; sayfasında HERKESİ ilgilendiren sosyal haklar, kanunlar, SGK, çalışma, sağlık, tüketici ve kira bilgilerini de paylaşır) için bu formatı KOPYALAMADAN uyarlayan tek cümlelik karusel/Reels fikri. Gönderi herkesi ilgilendiren bir hak ya da kanunu anlatıyorsa fikri de herkese yönelik yaz, zorla engellilikle ilişkilendirme. Rakam uydurma. "Engelli çocuk" yerine "özel gereksinimli çocuk" de.
 Yalnız JSON: {"konu":"","neden":"","fikir":""}`, ek);
@@ -333,7 +336,7 @@ Deno.serve(async (req) => {
       const b = await discover(String(body.account), 100).catch(() => discover(String(body.account)));
       const m = (b?.media?.data ?? []).find((x: Any) => String(x.permalink).includes(`/${body.kod}/`));
       if (!m) return json(404, { ok: false, error: "gönderi bulunamadı" });
-      return json(200, { ok: true, medya: !!m.media_url, ...(await hazirla({ ...m, account: b.username, accountName: b.name, ratio: 1 })) });
+      return json(200, { ok: true, medya: m.thumbnail_url ? "kapak" : m.media_url ? "dosya" : "yok", ...(await hazirla({ ...m, account: b.username, accountName: b.name, ratio: 1 })) });
     }
     if (body.action === "callback") {
       await handleCallback(body.cq);
