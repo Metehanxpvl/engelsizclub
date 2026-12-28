@@ -5,12 +5,14 @@
 -- Silinenler:
 --   * duyurular: kaynak linki toplayıcı kuyruklarından birinde (news_candidates,
 --     useful_content, scientific_researches) bulunan, yani GitHub toplayıcısından
---     gelmiş ve 30 günü geçmiş haber halkaları.
+--     gelmiş ve 30 günü geçmiş haber halkaları; ayrıca sabah haber görevinin eklediği,
+--     görseli haber sitesinde duran (kendi depomuzda olmayan) 30 günlük haberler.
 --   * news_candidates: 30 günü geçmiş ve artık hiçbir duyuruya bağlı olmayan adaylar
 --     (bağlı olan, önce duyurusu silinince bir sonraki gece silinir).
 -- Gizlenenler (silinmez):
 --   * useful_content (Fırsatlar & Destekler): 30 günü geçen yayındaki kayıtlar 'expired' olur.
--- Kuyrukta karşılığı olmayan duyurular (elle yüklenenler, rehberler) hiç değiştirilmez.
+-- Görseli kendi depomuzda olup kuyrukta karşılığı olmayan duyurular (elle yüklenenler,
+-- rehberler) ve kaynak linki olmayanlar hiç değiştirilmez.
 
 create or replace function public.purge_old_collected_news()
 returns jsonb
@@ -25,7 +27,9 @@ begin
    where d.created_at < now() - interval '30 days'
      and coalesce(d.source_url, '') <> ''
      and (
-       exists (select 1 from news_candidates n where n.source_url = d.source_url)
+       -- sabah haber görevinin eklediği manşetler: görsel haber sitesinden (kendi depomuzda değil)
+       coalesce(d.image_url, '') !~ '(supabase\.co|r2\.dev|r2-serve)'
+       or exists (select 1 from news_candidates n where n.source_url = d.source_url)
        or exists (select 1 from useful_content u where u.source_url = d.source_url)
        or exists (select 1 from scientific_researches s where s.source_url = d.source_url)
      );
