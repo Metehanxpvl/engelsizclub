@@ -1,9 +1,23 @@
 {
   "source": "engelsiz-club-global-news",
-  "fetchedAt": "2026-12-27T01:01:16Z",
+  "fetchedAt": "2026-12-28T01:53:56Z",
   "ok": true,
   "count": 180,
   "items": [
+    {
+      "id": "c402c048e2820594f123c953",
+      "title": "Eyalet Ücretli İzin Hesaplayıcısı: Haftalık Ödenek Miktarları",
+      "title_original": "State Paid Leave Calculator: Weekly Benefits by State",
+      "summary": "ABD'deki 10 eyalet ve Washington D.C.'de geçerli haftalık ücretli aile ve sağlık izni ile eyalet engellilik ödeneğini hesaplayan bir araç sunuldu. Sistem; 2026 ve 2027 tavan ücretlerini, izin sürelerini ve resmi programı bulunmayan bölgeler için Aile ve Tıbbi İzin Yasası (FMLA) kapsamındaki seçenekleri içeriyor.",
+      "summary_original": "Estimate weekly paid family and medical leave or state disability pay in 10 states and DC, with 2026 and 2027 maximums, weeks and FMLA options without a program",
+      "category": "haklar",
+      "source_name": "Disabled World",
+      "source_url": "https://www.disabled-world.com/calculators-charts/state-paid-leave.php",
+      "image_url": "https://www.disabled-world.com/pics/1/state-paid-leave.jpg",
+      "published_at": "2026-12-27T15:37:00Z",
+      "status": "pending_review",
+      "lang": "tr"
+    },
     {
       "id": "5a89f48788b0f0b27bf1e9a2",
       "title": "Özel İhtiyaçlar Tröstü Hesaplayıcısı: Bir Çocuğun Geleceğini Finanse Etmek",
@@ -2507,20 +2521,6 @@
       "source_url": "https://www.sciencedaily.com/releases/2026/09/260915232134.htm",
       "image_url": "",
       "published_at": "2026-09-17T02:43:01Z",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "92c5b8e5aabfc8ef620761b6",
-      "title": "Vasi Tayinine Alternatifler Daha Fazla Bağımsızlık Vaat Ediyor, Eleştirmenler İse Risk Görüyor",
-      "title_original": "Alternative To Guardianship Promises More Independence. Critics See Risks",
-      "summary": "Gelişimsel engelli yetişkinler için yasal seçenekler tam kontrolü elde tutmak veya vasi tayin ettirmek arasında keskin bir seçim sunuyor. Ancak bazı eyaletler orta yol sunuyor.",
-      "summary_original": "For adults with developmental disabilities who need help navigating major decisions, the legal options present a stark choice: retain full control or guardianship. But some states offer a middle ground. The post Alternative To Guardianship Promises More Independence. Critics See Risks appeared first on Disability Scoop .",
-      "category": "haklar",
-      "source_name": "Disability Scoop",
-      "source_url": "https://www.disabilityscoop.com/2026/09/17/alternative-to-guardianship-promises-more-independence-critics-see-risks/32176/",
-      "image_url": "",
-      "published_at": "2026-09-17T02:01:55Z",
       "status": "pending_review",
       "lang": "tr"
     }
