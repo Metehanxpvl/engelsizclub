@@ -4,7 +4,7 @@
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
-export type Web = { id: string; url: string; title: string; date: string; text: string };
+export type Web = { id: string; url: string; title: string; date: string; text: string; haber?: boolean; ad?: string };
 
 const UA = "EngelsizClubContentCollector/1.0 (+https://engelsizclub.com)";
 const BASE = "https://www.aile.gov.tr";
@@ -126,3 +126,28 @@ export async function candidates() {
   return [...all.values()].slice(0, 260);
 }
 
+
+// ---------------------------------------------------------------- kaynak-bot: ilgili kurumun sayfası/PDF'i ve haberin aslı
+
+/** Bazı kurumlar Tokyo'dan gelen isteği reddettiği için Frankfurt'ta çalıştırılır. Okunamazsa eski davranışla devam edilir. */
+async function kaynakBot(body: Record<string, unknown>, key: string): Promise<Any> {
+  try {
+    const r = await fetch(`${(Deno.env.get("SUPABASE_URL") ?? "").trim().replace(/\/$/, "")}/functions/v1/kaynak-bot`, {
+      method: "POST", signal: AbortSignal.timeout(75_000), headers: { "Content-Type": "application/json", "x-story-key": key, "x-region": "eu-central-1" }, body: JSON.stringify(body),
+    });
+    return r.ok ? await r.json() : {};
+  } catch (e) { console.error("kaynak-bot", String(e).slice(0, 120)); return {}; }
+}
+export async function kaynakBul(idea: Any, key: string): Promise<{ resmi: Web[]; haber: Web[] }> {
+  const j = await kaynakBot({ action: "bul", baslik: idea.title, not: idea.note ?? "", url: idea.url ?? "" }, key);
+  const al = (l: Any, haber: boolean) => (Array.isArray(l) ? l : []).map((b: Any) => ({ id: "", url: b.url, title: b.title, date: b.date, text: b.text, ad: b.ad, ...(haber ? { haber } : {}) }));
+  return { resmi: al(j.resmi, false), haber: al(j.haber, true) };
+}
+/** Adminin gönderdiği linkler (haber linki de olur, haber olarak işaretlenir). */
+export async function linkOku(urls: string[], baslik: string, key: string): Promise<Web[]> {
+  if (!urls.length) return [];
+  const j = await kaynakBot({ action: "oku", urls, baslik }, key);
+  return (Array.isArray(j.belgeler) ? j.belgeler : []).map((b: Any) => ({ id: "", url: b.url, title: b.title, date: b.date, text: b.text, ad: b.ad, ...(b.resmi ? {} : { haber: true }) }));
+}
+/** Aynı sayfayı bir kez alır, kimlikleri sırayla verir. */
+export const birlestir = (l: Web[]) => [...new Map(l.map((w) => [w.url || w.text, w])).values()].map((w, i) => ({ ...w, id: `web:${i + 1}` }));

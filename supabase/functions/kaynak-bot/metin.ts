@@ -65,10 +65,13 @@ export const KURUMLAR: Kurum[] = [
   { ad: "Sağlık Bakanlığı", ara: /sağlık bakanlığı|hastane|ilaç|mhrs|çözger|tedavi|aşı\b/u, url: ["https://www.saglik.gov.tr/"] },
   { ad: "Çalışma Bakanlığı", ara: /asgari ücret|kıdem|işçi hak|çalışma bakanlığı/u, url: ["https://www.csgb.gov.tr/"] },
 ];
-/** Konuda adı ya da alanı geçen kurumlar; başlıkta geçen önce. */
-export const kurumSec = (baslik: string, metin: string) => {
-  const b = kucuk(baslik), m = kucuk(metin);
-  return KURUMLAR.map((k) => ({ k, p: (k.ara.test(b) ? 2 : 0) + (k.ara.test(m) ? 1 : 0) + (m.split(k.ad.toLocaleLowerCase("tr")).length > 1 ? 2 : 0) })).filter((x) => x.p).sort((x, y) => y.p - x.p).slice(0, 3).map((x) => x.k);
+/** Haber bir kurumun adını veriyorsa yalnız o kurumlar; yoksa konunun alanına uyan kurumlar. */
+export const kurumSec = (baslik: string, not: string, haber = "") => {
+  const b = kucuk(baslik), n = kucuk(not), h = kucuk(`${baslik} ${not} ${haber}`);
+  const ad = (k: Kurum) => (h.split(kucuk(k.ad)).length - 1) + (k.ad === "TKDK" ? (h.match(/[iı]pard/gu) ?? []).length : 0);
+  const adli = KURUMLAR.map((k) => ({ k, p: ad(k) })).filter((x) => x.p).sort((x, y) => y.p - x.p);
+  if (adli.length) return adli.slice(0, 2).map((x) => x.k);
+  return KURUMLAR.map((k) => ({ k, p: (k.ara.test(b) ? 2 : 0) + (k.ara.test(n) ? 1 : 0) })).filter((x) => x.p).sort((x, y) => y.p - x.p).slice(0, 3).map((x) => x.k);
 };
 /** Uzun belgede konuyla ilgili bölümler (baş kısım + kökleri en çok içeren parçalar, sırası korunur). */
 export function ilgili(metin: string, konu: Set<string>, sinir = 8000): string {
