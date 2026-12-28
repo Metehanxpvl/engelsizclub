@@ -8,7 +8,7 @@
 // { action: "oku", urls, baslik }       → { ok, belgeler: (Belge & { resmi })[] }
 import { extractText, getDocumentProxy } from "https://esm.sh/unpdf@0.12.1";
 import { KEY } from "./config.ts";
-import { type Bag, baglar, benzer, coz, duz, haberMetni, haberRss, ilgili, kapsam, kokler, kurumSec } from "./metin.ts";
+import { type Bag, baglar, benzer, coz, duz, haberMetni, haberRss, ilgili, kapsam, kokler, kucuk, kurumSec } from "./metin.ts";
 
 const UA = "EngelsizClubContentCollector/1.0 (+https://engelsizclub.com)";
 type Belge = { url: string; title: string; date: string; text: string; ad: string };
@@ -81,6 +81,10 @@ async function haberBul(baslik: string, url: string, son: number, iz: string[]):
   return out.slice(0, 3);
 }
 
+/** Belgenin şart, belge, tutar ve tarih bölümleri de seçilsin. */
+const SART = kokler("başvurabilir şartlar aranılan belgeler tutar üst limit TL yaş oran rapor başvuru tarih");
+const REHBER = /rehber|k[ıi]lavuz|usul|esas|başvuru|basvuru|çağrı|cagri/u;
+const cozUrl = (u: string) => { try { return decodeURIComponent(u); } catch { return u; } };
 const YIL = String(new Date(Date.now() + 3 * 3600_000).getUTCFullYear());
 /** Adında yalnız geçmiş yıl geçen belge (eski dönem rehberi, eski duyuru) kaynak olamaz. */
 const eskiMi = (s: string) => { const y = (s.match(/(?<!\d)20[12]\d(?!\d)/g) ?? []).map(Number); return y.length > 0 && Math.max(...y) < Number(YIL); };
@@ -99,20 +103,22 @@ async function resmiBul(baslik: string, not: string, haber: string, son: number,
   const konu = kokler(baslik), genis = kokler(`${not} ${haber.slice(0, 2500)}`), out: Belge[] = [];
   const puan = (b: Bag) => { let u = b.url; try { u = decodeURIComponent(u); } catch { /* olduğu gibi */ } const k = kokler(`${b.baslik} ${u.replace(/([a-zçğıöşü])([A-ZÇĞİÖŞÜ])/g, "$1 $2").split("/").slice(3).join(" ").replace(/[-_.]/g, " ")}`); let g = 0; for (const x of k) if (genis.has(x)) g++; return kapsam(konu, k) * 3 + Math.min(g, 4) * 0.35 + (u.includes(YIL) || b.baslik.includes(YIL) ? 0.5 : 0); };
   await Promise.all(kurumSec(baslik, not, haber).map(async (kr) => {
-    const gorulen = new Set<string>();
+    const gorulen = new Set<string>(), ekler = new Map<string, Bag>();
     const oku = async (u: string) => {
       if (gorulen.has(u) || Date.now() > son || eskiMi(u)) return [];
       gorulen.add(u);
       try {
         if (/\.pdf(\?|$)/i.test(u)) {
           const a = await al(u, 15_000, true), t = await pdf(a.bin);
-          if (t.length > 200) { const s = kapsam(konu, kokler(t)); iz.push(`${kr.ad} pdf ${s.toFixed(2)} ${u.split("/").pop()}`); if (s >= 0.6 && !eskiMi(t.slice(0, 400))) out.push({ url: a.url, title: `${kr.ad}: ${decodeURIComponent(a.url.split("/").pop()!.split("?")[0])}`, date: "", text: tutarsiz(ilgili(t, konu), u), ad: kr.ad }); }
+          if (t.length > 200) { const s = kapsam(konu, kokler(t)); iz.push(`${kr.ad} pdf ${s.toFixed(2)} ${u.split("/").pop()}`); if ((s >= 0.6 || ekler.has(u)) && !eskiMi(t.slice(0, 700))) out.push({ url: a.url, title: `${kr.ad}: ${decodeURIComponent(a.url.split("/").pop()!.split("?")[0])}`, date: "", text: tutarsiz(ilgili(t.replace(/\.{4,}/g, " "), new Set([...konu, ...SART]), 14_000), u), ad: kr.ad }); }
           return [];
         }
         const s = await sayfa(u, 15_000, true), t = duz(s.h.replace(/<head[\s\S]*?<\/head>/i, ""));
         const p = kapsam(konu, kokler(t));
         if (!kr.url.includes(u) && t.length > 400 && p >= (s.url.includes(YIL) || og(s.h).includes(YIL) ? 0.5 : 0.75)) out.push({ url: s.url, title: og(s.h) || kr.ad, date: "", text: tutarsiz(ilgili(sade(t), konu), s.url + og(s.h)), ad: kr.ad });
         const l = baglar(s.h, s.url).filter((b) => izinli(b.url, true) && !/\.(docx?|xlsx?|jpe?g|png|zip)(\?|$)/i.test(b.url));
+        // Konuyla ilgili sayfadaki rehber, kılavuz ve ilan dosyaları asıl şartları taşır: önce onlar okunur.
+        if (p >= 0.5 && !kr.url.includes(u)) for (const b of l) if (/\.pdf(\?|$)/i.test(b.url) && !eskiMi(`${b.url} ${b.baslik}`) && REHBER.test(kucuk(`${b.baslik} ${cozUrl(b.url)}`))) ekler.set(b.url, b);
         iz.push(`${kr.ad} ${new URL(u).pathname.slice(0, 50)}: ${l.length} bağ, ${p.toFixed(2)}`);
         return l;
       } catch (e) { iz.push(`${kr.ad} ${u.slice(0, 80)}: ${String(e).slice(0, 60)}`); return []; }
@@ -123,8 +129,13 @@ async function resmiBul(baslik: string, not: string, haber: string, son: number,
       if (!sec.length) break;
       hav = (await Promise.all(sec.map((x) => oku(x.b.url)))).flat();
     }
+    iz.push(`${kr.ad} rehber: ${[...ekler.keys()].map((u) => cozUrl(u).split("/").pop()).join(", ").slice(0, 300) || "yok"}`);
+    // Aynı rehberin dönemleri varsa en yenisi: adındaki son rakama göre.
+    const sira = (u: string) => Number(cozUrl(u).split("/").pop()!.match(/20\d\d\D{1,12}(\d{1,2})(?!\d)/)?.[1] ?? 0);
+    await Promise.all([...ekler.keys()].sort((a, b) => sira(b) - sira(a)).slice(0, 2).map((u) => { gorulen.delete(u); return oku(u); }));
   }));
-  return out.map((b) => ({ b, p: kapsam(konu, kokler(b.text)) })).sort((a, b) => b.p - a.p).slice(0, 3).map((x) => x.b);
+  const tek = [...new Map(out.map((b) => [b.url, b])).values()];
+  return tek.map((b) => ({ b, p: kapsam(konu, kokler(b.text)) + (/\.pdf/i.test(b.url) ? 0.3 : 0) })).sort((a, b) => b.p - a.p).slice(0, 3).map((x) => x.b);
 }
 
 Deno.serve(async (req) => {
