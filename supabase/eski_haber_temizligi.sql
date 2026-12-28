@@ -1,13 +1,16 @@
--- Toplayıcılardan (GitHub Actions) gelen ve 30 günü geçen haberleri siler.
+-- GitHub toplayıcılarının getirdiği ve 30 günü geçen haberleri siler.
+-- Proje sahibinin kendi yüklediği duyurular / rehberler SİLİNMEZ.
 -- Veritabanı şişmesin diye her gece pg_cron ile çalışır.
 --
 -- Silinenler:
---   * duyurular: bot (sakir.caykara@gmail.com) tarafından eklenen ve kaynak linki
---     olan haber halkaları. Kaynak linki olmayan rehberler (ör. "MTV Muafiyeti")
---     ve elle eklenen duyurular silinmez.
---   * news_candidates: 30 günü geçen tüm toplayıcı adayları (onaylı/reddedilmiş/bekleyen).
+--   * duyurular: kaynak linki toplayıcı kuyruklarından birinde (news_candidates,
+--     useful_content, scientific_researches) bulunan, yani GitHub toplayıcısından
+--     gelmiş ve 30 günü geçmiş haber halkaları.
+--   * news_candidates: 30 günü geçmiş ve artık hiçbir duyuruya bağlı olmayan adaylar
+--     (bağlı olan, önce duyurusu silinince bir sonraki gece silinir).
 -- Gizlenenler (silinmez):
 --   * useful_content (Fırsatlar & Destekler): 30 günü geçen yayındaki kayıtlar 'expired' olur.
+-- Kuyrukta karşılığı olmayan duyurular (elle yüklenenler, rehberler) hiç değiştirilmez.
 
 create or replace function public.purge_old_collected_news()
 returns jsonb
@@ -18,14 +21,19 @@ as $$
 declare
   n_story int; n_news int; n_useful int;
 begin
-  delete from duyurular
-   where created_by = 'sakir.caykara@gmail.com'
-     and coalesce(source_url, '') <> ''
-     and created_at < now() - interval '30 days';
+  delete from duyurular d
+   where d.created_at < now() - interval '30 days'
+     and coalesce(d.source_url, '') <> ''
+     and (
+       exists (select 1 from news_candidates n where n.source_url = d.source_url)
+       or exists (select 1 from useful_content u where u.source_url = d.source_url)
+       or exists (select 1 from scientific_researches s where s.source_url = d.source_url)
+     );
   get diagnostics n_story = row_count;
 
-  delete from news_candidates
-   where created_at < now() - interval '30 days';
+  delete from news_candidates n
+   where n.created_at < now() - interval '30 days'
+     and not exists (select 1 from duyurular d where d.source_url = n.source_url);
   get diagnostics n_news = row_count;
 
   update useful_content
