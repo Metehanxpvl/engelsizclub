@@ -1,9 +1,37 @@
 {
   "source": "engelsiz-club-global-news",
-  "fetchedAt": "2026-12-28T01:53:56Z",
+  "fetchedAt": "2026-12-29T04:01:14Z",
   "ok": true,
   "count": 180,
   "items": [
+    {
+      "id": "ac429a52d2e7d235470a043d",
+      "title": "SSDI ve SSI Çalışma Hesaplayıcısı: 2027 Yılında Kazançların Maliyeti",
+      "title_original": "SSDI and SSI Work Calculator: What Earnings Cost in 2027",
+      "summary": "2027 yılında 1.770 dolarlık SGA sınırı, 1.270 dolarlık deneme çalışması ayı, SSI kazanılmış gelir kuralları ve iş gideri kesintileri ile maaş çekinin SSDI ve SSI ödemelerini nasıl değiştirdiğini hesaplayın.",
+      "summary_original": "Calculate how a paycheck changes SSDI and SSI in 2027, with the $1,770 SGA limit, $1,270 trial work month, SSI earned income rules and work expense deductions",
+      "category": "istihdam",
+      "source_name": "Disabled World",
+      "source_url": "https://www.disabled-world.com/calculators-charts/ssdi-ssi-work.php",
+      "image_url": "https://www.disabled-world.com/pics/1/ssdi-ssi-work-earnings.jpg",
+      "published_at": "2026-12-28T21:17:00Z",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
+      "id": "2d7d71910dc2a0f77f8a0e6d",
+      "title": "Süpermarket Sitelerindeki Kesintiler Engelli Bireylerin Alışverişe Erişimini Kısıtladı",
+      "title_original": "Supermarket Website Outages and Disabled Shoppers' Access",
+      "summary": "2026 Woolworths siber saldırılarının ardından süpermarket web sitelerinde yaşanan kesintiler, engelli bireylerin çevrim içi gıda alışverişi yapmasını engelledi. Bu aksaklıklar, dijital kriz süreçlerinde engellilere yönelik erişilebilir acil durum ve yedek planlarının hazırlanmasının önemini bir kez daha ortaya koydu.",
+      "summary_original": "Supermarket website outages after the 2026 Woolworths cyberattacks cut disabled shoppers off from online groceries, showing why accessible backup plans matter",
+      "category": "erisilebilirlik",
+      "source_name": "Disabled World",
+      "source_url": "https://www.disabled-world.com/news/australia-nz/supermarket-website-outages.php",
+      "image_url": "https://www.disabled-world.com/pics/1/supermarket-website-outages.jpg",
+      "published_at": "2026-12-27T16:17:00Z",
+      "status": "pending_review",
+      "lang": "tr"
+    },
     {
       "id": "c402c048e2820594f123c953",
       "title": "Eyalet Ücretli İzin Hesaplayıcısı: Haftalık Ödenek Miktarları",
@@ -2493,34 +2521,6 @@
       "source_url": "https://www.w3.org/WAI/news/2026-09-22/wcag-french/",
       "image_url": "",
       "published_at": "2026-09-22T00:00:00Z",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "889e3c4bca819907fc1a5584",
-      "title": "Aşırı Dindarlık: İnanç Ne Zaman Klinik Bir Belirti Haline Gelir?",
-      "title_original": "Hyperreligiosity: When Faith Becomes a Clinical Sign",
-      "summary": "Nörolojik hastalıkların, psikozun ve katı inançların, bağlılığı nasıl ölçülebilir zarara, engele ve önlenebilir ölümlere dönüştürdüğü açıklandı.",
-      "summary_original": "Hyperreligiosity explained: how neurological disease, psychosis and rigid belief turn devotion into measurable harm, disability and preventable death",
-      "category": "noroteknoloji",
-      "source_name": "Disabled World",
-      "source_url": "https://www.disabled-world.com/communication/religion/hyperreligiosity.php",
-      "image_url": "",
-      "published_at": "2026-09-17T19:34:00Z",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "c5c6513c0d66dbaa4c18f0d9",
-      "title": "Kafatasındaki gizli 'bağışıklık organı' beyin kanseriyle mücadeleye yardımcı olabilir",
-      "title_original": "Hidden “immune organ” in the skull may help fight brain cancer",
-      "summary": "Bilim insanları, farelerde beyin kanserine karşı hızlı bir ilk müdahale organı olarak çalışan ve kafatasının içinde yer alan gizli bir 'bağışıklık organı' keşfetti. Bu yerel bağışıklık savunmasının güçlendirilmesi, tümör reddini ve sağkalımı artırarak doğrudan kafatasını hedef alan yeni tedavi olasılıklarını gündeme getirdi.",
-      "summary_original": "Scientists discovered a hidden “immune organ” inside the skull that acts as a rapid first responder against brain cancer in mice. Strengthening this local immune defense improved tumor rejection and survival, raising the possibility of new treatments that target the skull directly.",
-      "category": "tedavi",
-      "source_name": "ScienceDaily Genetics",
-      "source_url": "https://www.sciencedaily.com/releases/2026/09/260915232134.htm",
-      "image_url": "",
-      "published_at": "2026-09-17T02:43:01Z",
       "status": "pending_review",
       "lang": "tr"
     }
