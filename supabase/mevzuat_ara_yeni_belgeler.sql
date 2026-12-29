@@ -45,7 +45,7 @@ as $function$
     ('ücretsiz otobüs','seyahat ücretsiz'),('otobüse ücretsiz','seyahat ücretsiz'),('tren','seyahat ücretsiz'),
     ('emekli','yaşlılık malullük malûllük aylığı sigortalı'),('malul','malûl malûllük aylığı'),
     ('kimlik kart','kimlik kartı başvuru'),('çözger','özel gereksinim raporu'),('ev vergi','bina vergisi mesken'),('emlak','bina vergisi mesken'),
-    ('tayin','yer değiştirme atanma mazeret'),('mtv','motorlu taşıtlar vergisi istisna'),('olan anne','kadın sigortalı başka birinin sürekli bakımına muhtaç dörtte biri emeklilik yaş hadlerinden'),('rampa','erişilebilirlik izleme denetleme toplu taşıma'),('asansör','erişilebilirlik izleme denetleme'),
+    ('tayin','yer değiştirme atanma mazeret'),('şirket','işveren işçi işyeri çalıştırma yükümlülüğü'),('başvurumuz red','idari dava açma süresi üst makama'),('başvurum red','idari dava açma süresi üst makama'),('mtv','motorlu taşıtlar vergisi istisna'),('olan anne','kadın sigortalı başka birinin sürekli bakımına muhtaç dörtte biri emeklilik yaş hadlerinden'),('rampa','erişilebilirlik izleme denetleme toplu taşıma'),('asansör','erişilebilirlik izleme denetleme'),
     ('kaldırım','erişilebilirlik izleme denetleme açık alan'),('asker','askeralma askerliğe elverişli değildir sağlık'),
     ('trafik sigorta','zorunlu mali sorumluluk sigortası prim indirim'),('elektrik','elektrik tüketici borç kesme'),('doğalgaz','doğal gaz müşteri güvence bedeli'),
     ('okul servis','taşıma yoluyla eğitime erişim öğrenci'),('servis','taşıma öğrenci'),('vasi','vesayet kısıtlama vasi atanması'),('ayrımcı','ayrımcılık eşit muamele ihlal başvuru'),
@@ -56,7 +56,7 @@ as $function$
     select lex, 1.0/(1 + ln(1 + (select count(*) from aday d where d.ara @@ to_tsquery('simple', quote_literal(lex))))) as agirlik
     from (select distinct unnest(tsvector_to_array(to_tsvector('turkish'::regconfig, s))) lex from soru) a
     where length(lex) > 2 and lex !~ '^[0-9.,]+$'
-      and lex not in ('engel','engelli','bir','var','yok','nasıl','kaç','alabilir','yapabilir','acaba','lütf','merhaba','teşekkür','hak','biz','bize','ben','çocuk','nere','eder','olunur','olur')
+      and lex not in ('engel','engelli','bir','var','yok','nasıl','kaç','alabilir','yapabilir','acaba','lütf','merhaba','teşekkür','hak','biz','bize','ben','çocuk','nere','eder','özel','kişi','zorunda','olunur','olur')
   ),
   puanli as (
     select m.id, sum(l.agirlik * (case when m.ara @@ to_tsquery('simple', quote_literal(l.lex)||':A') then 4 else 1 end)) p
@@ -68,7 +68,6 @@ as $function$
            * (1 + (select 0.7 * count(*) from lx l where to_tsvector('turkish'::regconfig, b.ad) @@ to_tsquery('simple', quote_literal(l.lex)))))::real puan
   from puanli p join mevzuat_madde m on m.id = p.id join mevzuat_belge b on b.kod = m.belge_kod
   order by puan desc limit least(greatest(n, 1), 20)
-$function$
-;
+$function$;
 revoke all on function public.mevzuat_aranir(text,text,text,boolean) from public, anon, authenticated;
 grant execute on function public.mevzuat_aranir(text,text,text,boolean) to service_role;
