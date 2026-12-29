@@ -17,12 +17,13 @@
 // Çağrılar (x-story-key başlığıyla; anahtar bot token'ından türetilir):
 //   { action: "scan" }                       pg_cron, 10 dk'da bir
 //   { action: "callback", cq }               admin-bot, cm* düğmeleri
+//   { action: "dene", text, caption }        mesaj atmadan taslak dener
 //   { action: "custom", id, text }           admin-bot, taslağa yanıtla düzeltme
 //
 // Deploy: npx supabase functions deploy comment-bot --no-verify-jwt --project-ref qycrkqwqrysypvqaipqn
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
-import { aiFetch } from "./sayac.ts";
+import { aiFetch, LimitDoldu, ModelDolu } from "./sayac.ts";
 import { TOKEN, IG_TOKEN, IG_USER_ID, ADMIN_CHAT_ID, GEMINI_KEY, SUPABASE_URL, SERVICE_KEY, KEY } from "./config.ts";
 import { yedek } from "./yedek.ts";
 
@@ -253,6 +254,21 @@ const maddeAdi = (m: Madde) => `${m.belge}, ${m.madde.slice(0, 60)}`;
 
 // ---------------------------------------------------------------- Gemini
 
+/** Metindeki ilk tam JSON'u okur; model kod bloğu, dizi ya da JSON'dan sonra fazladan yazı eklese de. */
+function ilkJson(text: string): Any {
+  const i = text.search(/[{[]/);
+  if (i < 0) throw new Error("JSON yok");
+  let derin = 0, tirnak = false;
+  for (let k = i; k < text.length; k++) {
+    const h = text[k];
+    if (tirnak) { if (h === "\\") k++; else if (h === '"') tirnak = false; continue; }
+    if (h === '"') tirnak = true;
+    else if (h === "{" || h === "[") derin++;
+    else if ((h === "}" || h === "]") && --derin === 0) return JSON.parse(text.slice(i, k + 1));
+  }
+  throw new Error("JSON yarım kaldı");
+}
+
 async function gemini(prompt: string): Promise<Any> {
   let lastErr: unknown;
   for (const model of MODELS) {
@@ -271,7 +287,12 @@ async function gemini(prompt: string): Promise<Any> {
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j?.error?.message || `Gemini ${res.status}`);
       const text = (j?.candidates?.[0]?.content?.parts ?? []).map((p: Any) => p.text).join("");
-      return JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+      try {
+        return ilkJson(text);
+      } catch (e) {
+        console.error("okunamayan cevap", model, String(e).slice(0, 80), j?.candidates?.[0]?.finishReason ?? "", text.slice(0, 200));
+        throw e;
+      }
     } catch (e) {
       lastErr = e;
     }
@@ -340,7 +361,7 @@ ${[basis, kanun].filter(Boolean).join("\n\n") || "(dayanak gösterilmedi)"}
 ${answers.map((a, i) => `TASLAK ${i + 1}: ${a}`).join("\n\n")}
 
 Yalnız JSON: {"results":[{"answers_question":true,"unsupported":[],"evidence":""}]} (taslak sayısı kadar, aynı sırada)`);
-  const res: Any[] = Array.isArray(out?.results) ? out.results : [];
+  const res: Any[] = Array.isArray(out?.results) ? out.results : Array.isArray(out) ? out : out && "answers_question" in out ? [out] : [];
   if (res.length !== answers.length) throw new Error("denetim cevabı eksik");
   return res.map((r) => {
     const uns = Array.isArray(r?.unsupported) ? r.unsupported.map(String).filter(Boolean) : ["denetim okunamadı"];
@@ -353,9 +374,12 @@ Yalnız JSON: {"results":[{"answers_question":true,"unsupported":[],"evidence":"
   });
 }
 
-async function draftReply(comment: string, caption: string) {
+/** Yarım kalan taslak: kontrol adımı kotaya takılırsa sonraki taramada baştan yazılmaz, kaldığı yerden sürer. */
+type Ara = { at: number; out?: Any; kanun?: Any };
+
+async function draftReply(comment: string, caption: string, ara: Ara = { at: Date.now() }) {
   const kb = await knowledge();
-  const out = await gemini(`Sen Engelsiz Club Instagram hesabının yorum asistanısın ve hesap sahibinin yerine, onun ağzından cevap TASLAĞI yazıyorsun. Engelsiz Club; özel gereksinimli bireyler ve aileleri için haklar, destekler, uzmanlar ve ikinci el ilanlar sunan ücretsiz bir uygulama (engelsizclub.com). Taslağı hesap sahibi kontrol edip gönderecek.
+  const ilk = ara.out ??= await gemini(`Sen Engelsiz Club Instagram hesabının yorum asistanısın ve hesap sahibinin yerine, onun ağzından cevap TASLAĞI yazıyorsun. Engelsiz Club; özel gereksinimli bireyler ve aileleri için haklar, destekler, uzmanlar ve ikinci el ilanlar sunan ücretsiz bir uygulama (engelsizclub.com). Taslağı hesap sahibi kontrol edip gönderecek.
 
 AMAÇ: Yorumu yazan kişi gerçekten işine yarayan, somut bir cevap almalı. Genel geçer, her yoruma yazılabilecek cümleler ("durumunuzu Hak Sorgulama'dan inceleyebilirsiniz" gibi) TEK BAŞINA cevap sayılmaz.
 
@@ -402,6 +426,7 @@ ${kb.text}
 
 Yalnız JSON:
 {"type":"soru","answer":"1. seçenek (spam ise boş)","answer2":"2. seçenek (spam ise boş)","used":["hak:id, urun:id, bilgi:id; bilgi gönderi açıklamasından geldiyse gonderi"],"can_answer":true,"missing":"kaynakta olmayan konu, yoksa boş","related":["hak:id"],"confidence":"high|low","note":"admin için kısa not"}`);
+  const out = Array.isArray(ilk) ? ilk[0] : ilk;
   const type = String(out?.type ?? "diger");
   const note = String(out?.note ?? "");
   const bos = (n: string) => ({ type, answer: "", answer2: "", sources: "", confidence: "low", note: n, law: [] as Madde[], alinti: "" });
@@ -430,7 +455,8 @@ Yalnız JSON:
     const bulunan = (await maddeAra(soru, 8)).filter((m) => !ilgili.some((x) => x.id === m.id));
     const aday = [...ilgili, ...bulunan].slice(0, 10);
     if (!aday.length) return bos(`🔎 BİLGİ YOK: ${eksik}${kilit}`);
-    sonuc = await lawReply(comment, caption, aday);
+    const k = ara.kanun ??= await lawReply(comment, caption, aday);
+    sonuc = Array.isArray(k) ? k[0] : k;
     opts = metinler(sonuc);
     const ids = (Array.isArray(sonuc?.used) ? sonuc.used : []).map((u: Any) => Number(String(u).replace(/\D/g, "")));
     law = aday.filter((m) => ids.includes(m.id));
@@ -568,20 +594,27 @@ async function scan() {
     const { data } = await db().from("comment_queue").select("comment_id").in("comment_id", ids.slice(i, i + 100));
     for (const r of data ?? []) seen.add(String(r.comment_id));
   }
+  const ara: Record<string, Ara> = {};
+  for (const [k, a] of Object.entries((st.ara ?? {}) as Record<string, Ara>)) if (Date.now() - Number(a?.at) < RETRY_MS) ara[k] = a;
   const pending = cands
     .filter((x) => !seen.has(String(x.c.id)))
-    .sort((a, b) => new Date(b.c.timestamp).getTime() - new Date(a.c.timestamp).getTime());
+    // Taslağı yarım kalanlar önce: harcanan istek boşa gitmesin.
+    .sort((a, b) => Number(!!ara[b.c.id]) - Number(!!ara[a.c.id]) || new Date(b.c.timestamp).getTime() - new Date(a.c.timestamp).getTime());
 
   // 3) En yenisinden başlayarak en fazla MAX_NEW_PER_SCAN tanesini işle; kalan sonraki taramaya.
   let created = 0;
+  let dolu: unknown = null; // yapay zekâ hakkı doldu: bu taramada yeni istek yok
   const now = Date.now();
   const tries: Record<string, number> = {};
   for (const [k, t] of Object.entries(st.tries ?? {})) if (now - Number(t) < 4 * 24 * 3600_000) tries[k] = Number(t);
   for (const { c, m } of pending.slice(0, MAX_NEW_PER_SCAN)) {
     let d: Any;
     try {
-      d = await draftReply(c.text, m.caption ?? "");
+      if (dolu) throw dolu;
+      d = await draftReply(c.text, m.caption ?? "", ara[c.id] ??= { at: now });
     } catch (e) {
+      if (e instanceof LimitDoldu || e instanceof ModelDolu) dolu = e;
+      if (!ara[c.id]?.out || /denetim cevabı eksik/.test(String(e))) delete ara[c.id];
       // Yapay zekâ yoğun/kotasız: boş kart atma, sonraki taramada yeniden dene.
       console.error("taslak", c.id, String(e).slice(0, 200));
       tries[c.id] ??= now;
@@ -589,6 +622,7 @@ async function scan() {
       d = { type: "diger", answer: "", sources: "", confidence: "low", note: "Yapay zekâ 24 saattir cevap veremedi, bu yorumu elle cevaplaman gerekiyor." };
     }
     delete tries[c.id];
+    delete ara[c.id];
     const { data: row } = await db().from("comment_queue").insert({
       comment_id: c.id, media_id: m.id, username: c.username, text: c.text,
       kind: d.type, draft: d.answer, draft2: d.answer2 || null, sources: d.sources, note: d.note,
@@ -611,7 +645,7 @@ async function scan() {
     await sendCard(row.id, c, m, d);
   }
   const waiting = Math.max(0, pending.length - created);
-  await setState("comment_scan", { ...st, tries, last_scan: started.toISOString(), waiting, first_run_done: true });
+  await setState("comment_scan", { ...st, tries, ara, last_scan: started.toISOString(), waiting, first_run_done: true });
   return { created, waiting, found: cands.length, errors };
 }
 
@@ -706,6 +740,11 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({}));
   try {
     if (body.action === "scan") return json(200, { ok: true, ...(await scan()) });
+    if (body.action === "dene") { // mesaj atmaz, kuyruğa yazmaz: yalnız taslağı döndürür
+      kbCache = null;
+      const r = await draftReply(String(body.text ?? ""), String(body.caption ?? ""));
+      return json(200, { ok: true, soru: body.text, type: r.type, answer: r.answer, answer2: r.answer2, sources: r.sources, note: r.note, alinti: r.alinti, confidence: r.confidence });
+    }
     if (body.action === "callback") {
       await handleCallback(body.cq);
       return json(200, { ok: true });
