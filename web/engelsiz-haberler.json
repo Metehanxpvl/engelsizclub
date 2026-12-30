@@ -1,9 +1,37 @@
 {
   "source": "engelsiz-club-global-news",
-  "fetchedAt": "2026-12-29T04:01:14Z",
+  "fetchedAt": "2026-12-30T02:12:43Z",
   "ok": true,
   "count": 180,
   "items": [
+    {
+      "id": "bcd89bf51687cfe96cd1fe0a",
+      "title": "Quebec'te İş Bulamayınca Kendi Girişimini Kuran Engelli Bireyler",
+      "title_original": "Entrepreneurs With Disabilities in Quebec Who Did Not Wait",
+      "summary": "İşitme engelli bir girişimcinin 41 katılımcıyla yürütülen 2025 tarihli bir araştırmaya dayandırdığı yazısına göre, Quebec'teki engelli bireyler iş gücü piyasasından dışlandıktan sonra sıklıkla kendi işlerini kurma yoluna gidiyor.",
+      "summary_original": "Quebec entrepreneurs with disabilities often start a business after being shut out of work, a deaf founder writes, drawing on a 2025 study of 41 participants",
+      "category": "istihdam",
+      "source_name": "Disabled World",
+      "source_url": "https://www.disabled-world.com/disability/blogs/entrepreneurship-disability.php",
+      "image_url": "https://www.disabled-world.com/pics/1/kim-auclair.jpg",
+      "published_at": "2026-12-29T21:02:00Z",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
+      "id": "726e0848184c410bbd24f1f3",
+      "title": "Bilinçli Dizi İzleme: İhtiyaçlarınıza Uygun Yapımları Seçmek",
+      "title_original": "Binge-Watching With Purpose: Choose Shows That Suit You",
+      "summary": "Lynette Louise; eski alışkanlıklar yerine ruh haline, uyku düzenine, kişisel değerlere ve uzun vadeli hedeflere uygun dizi, film ya da oyunları seçmeyi temel alan bilinçli içerik tüketimi yaklaşımını açıklıyor.",
+      "summary_original": "Lynette Louise explains intentional bingeing, a way to pick shows, films and games that suit your mood, sleep, values and long-term goals instead of old habits",
+      "category": "yasam",
+      "source_name": "Disabled World",
+      "source_url": "https://www.disabled-world.com/disability/blogs/intentional-bingeing.php",
+      "image_url": "https://www.disabled-world.com/pics/1/bingeing-better.jpg",
+      "published_at": "2026-12-29T14:54:00Z",
+      "status": "pending_review",
+      "lang": "tr"
+    },
     {
       "id": "ac429a52d2e7d235470a043d",
       "title": "SSDI ve SSI Çalışma Hesaplayıcısı: 2027 Yılında Kazançların Maliyeti",
@@ -2493,34 +2521,6 @@
       "source_url": "https://www.disabilityscoop.com/2026/09/22/kids-with-disabilities-have-limited-childcare-options-state-plan-offers-solutions/32182/",
       "image_url": "",
       "published_at": "2026-09-22T02:02:58Z",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "2cfc77310399021d0b2ee7dc",
-      "title": "Özel Eğitim Kuponları Ellerinde Kaldı: Binlerce Aile Desteği İade Etmek Zorunda Kaldı",
-      "title_original": "Voucher In Hand, No School To Spend It On. Thousands Of Students In Special Ed Returned Aid",
-      "summary": "Savunucular kuponların engelli öğrencilere seçenekler sunacağını vadetmişti, ancak vergi mükellefleri tarafından finanse edilen hesaplara rağmen birçok aile bu fonları harcayabilecek uygun bir okul bulmakta zorlandı ve binlerce öğrenci yardımı iade etti.",
-      "summary_original": "Proponents promised vouchers would give students with disabilities options, but despite being awarded taxpayer-funded accounts, many families struggled to find a suitable school to spend it on. The post Voucher In Hand, No School To Spend It On. Thousands Of Students In Special Ed Returned Aid appeared first on Disability Scoop .",
-      "category": "haklar",
-      "source_name": "Disability Scoop",
-      "source_url": "https://www.disabilityscoop.com/2026/09/22/voucher-in-hand-no-school-to-spend-it-on-thousands-of-students-in-special-ed-returned-aid/32183/",
-      "image_url": "",
-      "published_at": "2026-09-22T02:01:07Z",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "cce7001e1cc0722a098af208",
-      "title": "WCAG 2.2 ve 2.1 Standartlarının Yetkili Fransızca Çevirileri Güncellendi",
-      "title_original": "WCAG 2.2 and 2.1 in French — Authorized translations updated",
-      "summary": "Web İçeriği Erişilebilirlik Yönergeleri (WCAG) 2.2 ve 2.1 sürümlerinin yetkili Fransızca çevirileri güncellendi. W3C yetkili çeviri sürecine uygun şekilde yenilenen bu dokümanlar, dijital erişilebilirliğin küresel standartlara uyumunu destekliyor. W3C, erişilebilirlik kaynaklarının ve standartlarının tüm dillere çevrilmesini teşvik etmeye devam ediyor.",
-      "summary_original": "The French authorized translations of Web Content Accessibility Guidelines ( WCAG ) are updated: Règles pour l’accessibilité des contenus web (WCAG) 2.2 is now based on the 12 December 2024 publication of WCAG 2.2. Règles pour l’accessibilité des contenus web (WCAG) 2.1 is now based on the 6 May 2025 publication of WCAG 2.1. These translations followed the W3C authorized translations process . Other translations of WAI resources are listed in All WAI Translations . W3C WAI thanks all who contribute to translations, and encourages translations of W3C accessibility standards and resources in all languages. If you might be interested in translating resources, see Translating WAI Resources .",
-      "category": "erisilebilirlik",
-      "source_name": "W3C WAI",
-      "source_url": "https://www.w3.org/WAI/news/2026-09-22/wcag-french/",
-      "image_url": "",
-      "published_at": "2026-09-22T00:00:00Z",
       "status": "pending_review",
       "lang": "tr"
     }
