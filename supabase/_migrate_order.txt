@@ -79,6 +79,7 @@ forum_last_activity.sql
 admin_bot_faz1.sql
 admin_bot_faz2.sql
 admin_bot_faz3.sql
+admin_bot_faz4.sql
 market_rates.sql
 mevzuat_arsivi.sql
 mevzuat_bot_baglantisi.sql
