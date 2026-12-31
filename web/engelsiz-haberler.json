@@ -1,6 +1,6 @@
 {
   "source": "engelsiz-club-global-news",
-  "fetchedAt": "2026-12-30T02:12:43Z",
+  "fetchedAt": "2026-12-31T01:56:11Z",
   "ok": true,
   "count": 180,
   "items": [
@@ -71,6 +71,20 @@
       "source_url": "https://www.disabled-world.com/calculators-charts/state-paid-leave.php",
       "image_url": "https://www.disabled-world.com/pics/1/state-paid-leave.jpg",
       "published_at": "2026-12-27T15:37:00Z",
+      "status": "pending_review",
+      "lang": "tr"
+    },
+    {
+      "id": "0a1f3a66654b4334f7a5c079",
+      "title": "Narkolepsi ve Engellilik Yardımları: Sosyal Güvenlik, Çalışma Hayatı ve Araç Kullanımı",
+      "title_original": "Narcolepsy and Disability Benefits: SSDI, Work and Driving",
+      "summary": "Sosyal Güvenlik Kurumunun narkolepsiyi maluliyet yardımları kapsamında nasıl değerlendirdiği, başvurularda hangi tıbbi kanıtların süreci desteklediği ve iş yeri düzenlemeleri ile sürüş kısıtlamalarının çalışma hayatını nasıl etkilediği ele alınıyor.",
+      "summary_original": "See how Social Security evaluates narcolepsy for SSDI and SSI, which medical evidence helps a claim, and how job accommodations and driving limits affect work",
+      "category": "haklar",
+      "source_name": "Disabled World",
+      "source_url": "https://www.disabled-world.com/health/neurology/sleepdisorders/narcolepsy/disability-benefits.php",
+      "image_url": "https://www.disabled-world.com/pics/1/narcolepsy-disability-benefits.jpg",
+      "published_at": "2026-12-26T21:27:00Z",
       "status": "pending_review",
       "lang": "tr"
     },
@@ -2507,20 +2521,6 @@
       "source_url": "https://www.disabilityscoop.com/2026/09/22/major-foundations-form-disability-focused-credit-union/32181/",
       "image_url": "",
       "published_at": "2026-09-22T02:03:50Z",
-      "status": "pending_review",
-      "lang": "tr"
-    },
-    {
-      "id": "d0582e7743d4923365f60da6",
-      "title": "Engelli Çocukların Kreş Seçenekleri Sınırlı: Eyalet Planı Çözümler Sunuyor",
-      "title_original": "Kids With Disabilities Have Limited Childcare Options. State Plan Offers Solutions",
-      "summary": "Ebeveynler, engelli çocukları için kreş, anaokulu ve destek hizmetlerini ararken çok az bilgi alabildiklerini belirtiyor. Yeni bir stratejik plan, kapsayıcılık için bir yol haritası sunuyor.",
-      "summary_original": "Parents say they receive limited information as they navigate childcare, pre-K and support services for their children with disabilities. A strategic plan lays out a roadmap to inclusion. The post Kids With Disabilities Have Limited Childcare Options. State Plan Offers Solutions appeared first on Disability Scoop .",
-      "category": "haklar",
-      "source_name": "Disability Scoop",
-      "source_url": "https://www.disabilityscoop.com/2026/09/22/kids-with-disabilities-have-limited-childcare-options-state-plan-offers-solutions/32182/",
-      "image_url": "",
-      "published_at": "2026-09-22T02:02:58Z",
       "status": "pending_review",
       "lang": "tr"
     }
