@@ -1,10 +1,12 @@
 // Doğrulama kanıtı toplar (yapay zekâsız). Kanıt yalnız şunlardan gelir:
 //  1) uygulamanın kendi bilgi bankası (Hak Sorgulama, Destek Sorgulama/SUT, bot bilgi bankası) — kaynağı ve tarihiyle
 //  2) resmî *.gov.tr sayfaları (research.ts: Aile Bakanlığı S.S.S., haber ve duyurular)
-//  3) PubMed özetleri (sağlık ve bilim iddiaları)
+//  3) kanun ve yönetmelik arşivi (mevzuat.gov.tr metinleri, madde madde)
+//  4) PubMed özetleri (sağlık ve bilim iddiaları)
 // Yapay zekânın kendi bilgisi asla kanıt sayılmaz.
 import { type Any, db, kisa } from "./ortak.ts";
 import { candidates, readOfficial } from "./research.ts";
+import { eskiTutarBul, type Guvenlik, guvenlik, maddeAra, temizle } from "./mevzuat.ts";
 
 export type Kanit = { id: string; kaynak: string; url: string; tarih: string; metin: string; tip: "uygulama" | "resmi" | "pubmed" };
 
@@ -26,29 +28,35 @@ export function ortak(a: string[], b: string[]): number {
   return new Set(a.map(kok).filter((k) => bs.has(k))).size;
 }
 
-let bilgiOnbellek: { at: number; l: Omit<Kanit, "id">[] } | null = null;
-async function bilgiBankasi(): Promise<Omit<Kanit, "id">[]> {
-  if (bilgiOnbellek && Date.now() - bilgiOnbellek.at < 600_000) return bilgiOnbellek.l;
+let bilgiOnbellek: { at: number; l: Omit<Kanit, "id">[]; guv: Guvenlik } | null = null;
+async function bilgiBankasi(): Promise<{ l: Omit<Kanit, "id">[]; guv: Guvenlik }> {
+  if (bilgiOnbellek && Date.now() - bilgiOnbellek.at < 600_000) return bilgiOnbellek;
+  const guv = await guvenlik(db());
+  const metinler = (v: unknown) => (Array.isArray(v) ? v : []).map((x: Any) => String(x?.metin ?? (x?.soru ? `${x.soru} ${x.cevap}` : x) ?? "")).filter(Boolean).join("; ");
   const [{ data: h }, { data: u }, { data: b }] = await Promise.all([
-    db().from("app_rights").select("id,title,amount,description,steps,where_text,kaynaklar,son_guncelleme,updated_at").eq("active", true),
+    db().from("app_rights").select("id,title,amount,description,steps,where_text,kaynaklar,dosya,son_guncelleme,updated_at").eq("active", true),
     db().from("destek_sorgu_urunler").select("*").limit(200),
-    db().from("bot_bilgi_bankasi").select("baslik,metin,kaynak,kaynak_url,kaynak_tarihi,updated_at").eq("aktif", true),
+    db().from("bot_bilgi_bankasi").select("id,baslik,metin,kaynak,kaynak_url,kaynak_tarihi,updated_at").eq("aktif", true),
   ]);
   const l: Omit<Kanit, "id">[] = [];
   for (const r of h ?? []) {
     const k = Array.isArray(r.kaynaklar) ? r.kaynaklar[0] : null;
+    const metin = temizle(guv, `hak:${r.id}`, `${r.title}. Tutar: ${r.amount ?? "-"}. ${r.description ?? ""} Kimler: ${metinler(r.dosya?.kimler)} Kimler alamaz: ${metinler(r.dosya?.kimlerAlamaz)} Başvuru: ${r.where_text ?? ""} ${JSON.stringify(r.steps ?? "")} ${metinler(r.dosya?.sss)}`);
+    if (metin === null) continue; // dayandığı madde değişti, onay bekliyor
     l.push({ tip: "uygulama", kaynak: `Uygulama · Hak Dosyası: ${r.title}${k?.ad ? ` (${k.ad})` : ""}`, url: k?.url ?? "", tarih: String(r.son_guncelleme ?? r.updated_at ?? "").slice(0, 10),
-      metin: kisa(`${r.title}. Tutar: ${r.amount ?? "-"}. ${r.description ?? ""} Başvuru: ${r.where_text ?? ""} ${JSON.stringify(r.steps ?? "")}`, 1500) });
+      metin: kisa(metin, 4000) });
   }
   for (const r of u ?? []) {
     l.push({ tip: "uygulama", kaynak: `Uygulama · Destek Sorgulama (SUT): ${r.ad ?? r.name ?? r.title ?? r.id}`, url: r.kaynak_url ?? r.source_url ?? "", tarih: String(r.updated_at ?? "").slice(0, 10),
       metin: kisa(JSON.stringify(r).replace(/[{}"]/g, " "), 1200) });
   }
   for (const r of b ?? []) {
-    l.push({ tip: "uygulama", kaynak: `Bot bilgi bankası: ${r.baslik}${r.kaynak ? ` (${r.kaynak})` : ""}`, url: r.kaynak_url ?? "", tarih: String(r.kaynak_tarihi ?? r.updated_at ?? "").slice(0, 10), metin: kisa(`${r.baslik}. ${r.metin}`, 1500) });
+    const metin = temizle(guv, `bilgi:${r.id}`, `${r.baslik}. ${r.metin}`);
+    if (metin === null) continue;
+    l.push({ tip: "uygulama", kaynak: `Bot bilgi bankası: ${r.baslik}${r.kaynak ? ` (${r.kaynak})` : ""}`, url: r.kaynak_url ?? "", tarih: String(r.kaynak_tarihi ?? r.updated_at ?? "").slice(0, 10), metin: kisa(metin, 2700) });
   }
-  bilgiOnbellek = { at: Date.now(), l };
-  return l;
+  bilgiOnbellek = { at: Date.now(), l, guv };
+  return bilgiOnbellek;
 }
 
 let resmiOnbellek: { at: number; l: { url: string; title: string }[] } | null = null;
@@ -78,7 +86,7 @@ async function pubmed(sorgu: string, adet = 3): Promise<Omit<Kanit, "id">[]> {
 export type Iddia = { no: number; metin: string; tur: string; arama?: string; en_arama?: string };
 
 /** İddialar için kanıt listesi (en fazla ~12 kanıt, resmî sayfa okuma en fazla 4). */
-export async function kanitTopla(iddialar: Iddia[]): Promise<{ kanitlar: Kanit[]; iddiaKanit: Record<number, string[]>; hatalar: string[] }> {
+export async function kanitTopla(iddialar: Iddia[]): Promise<{ kanitlar: Kanit[]; iddiaKanit: Record<number, string[]>; hatalar: string[]; eski: Record<number, string[]> }> {
   const hatalar: string[] = [];
   const kanitlar: Kanit[] = [];
   const iddiaKanit: Record<number, string[]> = {};
@@ -88,7 +96,8 @@ export async function kanitTopla(iddialar: Iddia[]): Promise<{ kanitlar: Kanit[]
     (iddiaKanit[no] ??= []).includes(var_.id) || iddiaKanit[no].push(var_.id);
   };
   let bilgi: Omit<Kanit, "id">[] = [];
-  try { bilgi = await bilgiBankasi(); } catch (e) { hatalar.push(`bilgi bankası: ${String(e).slice(0, 60)}`); }
+  let guv: Guvenlik | null = null;
+  try { ({ l: bilgi, guv } = await bilgiBankasi()); } catch (e) { hatalar.push(`bilgi bankası: ${String(e).slice(0, 60)}`); }
   let resmi: { url: string; title: string }[] = [];
   const resmiOku: { url: string; no: number }[] = [];
   if (iddialar.some((i) => /mevzuat|tutar|tarih|sart|yardim|hak/.test(i.tur))) {
@@ -105,6 +114,17 @@ export async function kanitTopla(iddialar: Iddia[]): Promise<{ kanitlar: Kanit[]
         .forEach((x) => resmiOku.push({ url: x.r.url, no: i.no }));
     }
   }
+  // 3) Kanun arşivi: iddiayla en az 2 ortak anlamlı kelimesi olan en yakın 2 madde
+  await Promise.all(iddialar.filter((i) => /mevzuat|tutar|tarih|sart|yardim|hak/.test(i.tur)).map(async (i) => {
+    const soru = `${i.metin} ${i.arama ?? ""}`;
+    for (const m of await maddeAra(db(), soru, 2, 2500)) {
+      if (ortak(kelimeler(soru), kelimeler(`${m.belge} ${m.metin}`)) < 2) continue;
+      ekle({ tip: "resmi", kaynak: `Kanun arşivi: ${m.ad}`, url: m.url, tarih: m.tarih, metin: m.metin }, i.no);
+    }
+  }));
+  // Süresi dolan tutarı yazan iddialar (yapay zekâya sorulmadan işaretlenir)
+  const eski: Record<number, string[]> = {};
+  if (guv) for (const i of iddialar) { const e = eskiTutarBul(guv, i.metin); if (e.length) eski[i.no] = e; }
   const okunacak = [...new Set(resmiOku.map((r) => r.url))].slice(0, 4);
   if (okunacak.length) {
     try {
@@ -114,11 +134,11 @@ export async function kanitTopla(iddialar: Iddia[]): Promise<{ kanitlar: Kanit[]
       }
     } catch (e) { hatalar.push(`resmî sayfa okuma: ${String(e).slice(0, 60)}`); }
   }
-  // 3) PubMed: sağlık/bilim/ilaç iddiaları (en fazla 3 sorgu)
+  // 4) PubMed: sağlık/bilim/ilaç iddiaları (en fazla 3 sorgu)
   for (const i of iddialar.filter((x) => /saglik|bilim|ilac|tedavi/.test(x.tur) && x.en_arama).slice(0, 3)) {
     try { for (const k of await pubmed(String(i.en_arama))) ekle(k, i.no); } catch (e) { hatalar.push(`PubMed: ${String(e).slice(0, 60)}`); }
   }
-  return { kanitlar: kanitlar.slice(0, 14), iddiaKanit, hatalar };
+  return { kanitlar: kanitlar.slice(0, 24), iddiaKanit, hatalar, eski };
 }
 
 
@@ -132,8 +152,9 @@ export const DURUM: Record<string, { simge: string; ad: string }> = {
 
 /** Yapay zekâ yargısını kurallarla sınırlar:
  *  - iddiaya bağlanmamış kanıtı gösteren ya da hiç kanıt göstermeyen sonuç ⚪ olur
+ *  - süresi dolmuş tutar yazan iddia 🔴 olur
  *  - tutar/tarih/şart/mevzuat iddiası son 1 yıldan yeni bir kaynakla desteklenmiyorsa 🟢 yerine 🟠 olur */
-export function sonucDuzelt(iddialar: Iddia[], yargi: Any[], iddiaKanit: Record<number, string[]>, kanitlar: Kanit[], now = Date.now()) {
+export function sonucDuzelt(iddialar: Iddia[], yargi: Any[], iddiaKanit: Record<number, string[]>, kanitlar: Kanit[], now = Date.now(), eski: Record<number, string[]> = {}) {
   const yilOnce = now - 365 * 86_400_000;
   return iddialar.map((i) => {
     const y = (yargi ?? []).find((s: Any) => Number(s?.no) === i.no) ?? {};
@@ -145,6 +166,7 @@ export function sonucDuzelt(iddialar: Iddia[], yargi: Any[], iddiaKanit: Record<
       const tarihler = kanitlar.filter((k) => kanit.includes(k.id)).map((k) => Date.parse(k.tarih.length === 4 ? `${k.tarih}-12-31` : k.tarih));
       if (!tarihler.some((t) => t > yilOnce)) durum = "guncellik";
     }
+    if (eski[i.no]) return { ...i, durum: "celisiyor", kanit, aciklama: `${eski[i.no].join(", ")} tutarının süresi doldu. Yeni dönem tutarını resmî kaynaktan yazmadan paylaşma.` };
     return { ...i, durum, kanit, aciklama: durum === "yok" && !izinli.size ? "Uygulama bilgi bankasında, resmî sayfalarda ve PubMed'de bu iddiayla eşleşen kaynak bulunamadı." : kisa(y.aciklama ?? "", 300) };
   });
 }

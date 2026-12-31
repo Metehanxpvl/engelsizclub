@@ -29,7 +29,7 @@ class Bol(unittest.TestCase):
         self.assertIn("a) bent,", r[2][1])
 
     def test_dipnotlu_madde(self):
-        r = maddelere_bol(["Madde 2 – A.", "Madde 3[2] – B.", "Madde 4 – C.",
+        r = maddelere_bol(["Madde 2 – A.", "Madde 3[2] – B.", "Madde 4 ‒ C.",
                            "Madde 20- Bu kanunu Bakanlar Kurulu yürütür.", "Geçici Madde 1 – D."])
         self.assertEqual([a for a, _ in r], ["Madde 2", "Madde 3", "Madde 4", "Madde 20",
                                              "Kanuna işlenemeyen hükümler – Geçici Madde 1"])

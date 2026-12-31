@@ -18,6 +18,21 @@ const MODELLER = ["gemini-flash-latest", "gemini-3.8-flash", "gemini-flash-lite-
 const UA = "EngelsizClubBot/1.0 (+https://engelsizclub.com)";
 const KRITIK = /saglik|mevzuat|tutar|tarih|sart|ilac|tedavi|istatistik/;
 import { DURUM } from "./kanit.ts";
+import { yedek } from "./temel.ts";
+
+/** Cevaptaki ilk tam JSON nesnesini okur; model sonuna fazladan yazı eklese de çalışır. */
+export function ilkJson(t: string): Any {
+  const bas = t.indexOf("{");
+  let derin = 0, tirnak = false;
+  for (let i = bas; i >= 0 && i < t.length; i++) {
+    const c = t[i];
+    if (tirnak) { if (c === "\\") i++; else if (c === '"') tirnak = false; continue; }
+    if (c === '"') tirnak = true;
+    else if (c === "{") derin++;
+    else if (c === "}" && !--derin) return JSON.parse(t.slice(bas, i + 1));
+  }
+  throw new Error("cevap yarım kaldı");
+}
 
 /** Gemini'ye metin (ve isteğe bağlı görsel) gönderir; JSON döndürür. Sayaç, sınır ve kota hafızası sayac.ts'den. */
 async function sor(parts: Any[], max = 1500): Promise<Any> {
@@ -31,13 +46,16 @@ async function sor(parts: Any[], max = 1500): Promise<Any> {
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(`${r.status} ${j?.error?.message ?? ""}`);
       const t = (j?.candidates?.[0]?.content?.parts ?? []).map((p: Any) => p.text ?? "").join("");
-      return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+      return ilkJson(t);
     } catch (e) {
       if (e instanceof LimitDoldu) throw e;
       hata = e;
       if (!(e instanceof ModelDolu)) console.error("gemini", model, String(e).slice(0, 120));
     }
   }
+  // Gemini'nin hiçbir modeli kullanılamadıysa yedeğe sorulur (görsel yedekte okunmaz).
+  const y = parts.every((p) => p.text) ? await yedek(parts, max, 45_000) : null;
+  if (y) return y;
   throw hata ?? new Error("yapay zekâ cevap vermedi");
 }
 
@@ -73,13 +91,13 @@ Yalnız JSON: {"iddialar":[{"metin":"","tur":"","arama":"","en_arama":""}]}` }],
     .map((x: Any, i: number) => ({ no: i + 1, metin: kisa(x.metin, 300), tur: String(x.tur ?? "diger"), arama: kisa(x.arama, 120), en_arama: kisa(x.en_arama, 160) }))
     .filter((x: Iddia) => x.metin);
   if (!iddialar.length) return { sonuc: [], kanitlar: [], hatalar: [] };
-  const { kanitlar, iddiaKanit, hatalar } = await kanitTopla(iddialar);
+  const { kanitlar, iddiaKanit, hatalar, eski } = await kanitTopla(iddialar);
 
   let yargi: Any = { sonuc: [] };
   const kanitliIddialar = iddialar.filter((i) => (iddiaKanit[i.no] ?? []).length);
   if (kanitliIddialar.length) {
     yargi = await sor([{ text: `Her iddiayı YALNIZ yanında listelenen kanıt metinleriyle karşılaştır. Kendi bilgini kullanma; kanıtta yazmayan şeyi doğrulanmış sayma.
-Durumlar: "dogrulandi" (kanıt iddiayı açıkça destekliyor), "kismen" (bir kısmı destekleniyor ya da kanıt daha dar/genel), "guncellik" (kanıt destekliyor ama tutar/tarih/şart eskimiş olabilir ya da kanıt tarihi belirsiz/eski), "celisiyor" (kanıt farklı rakam/şart/sonuç söylüyor), "yok" (kanıtlar bu iddia hakkında bilgi içermiyor).
+Durumlar: "dogrulandi" (kanıt iddiayı açıkça destekliyor), "kismen" (bir kısmı destekleniyor ya da kanıt daha dar/genel), "guncellik" (kanıt destekliyor ama tutar/tarih/şart eskimiş olabilir ya da kanıt tarihi belirsiz/eski), "celisiyor" (kanıt farklı rakam/şart/sonuç söylüyor; iddianın bir bölümü doğru olsa bile başka bir bölümü kanıtla çelişiyorsa ya da iddia kanıttaki şartı, sınırı veya bildirimi yok sayıyorsa yine "celisiyor", "kismen" değil), "yok" (kanıtlar bu iddia hakkında bilgi içermiyor).
 Hayvan/hücre çalışmasını ya da sonuçlanmamış klinik kaydı insanda kanıtlanmış tedavi iddiası için "dogrulandi" sayma.
 
 İDDİALAR:
@@ -90,7 +108,7 @@ ${kanitlar.filter((k) => kanitliIddialar.some((i) => iddiaKanit[i.no]?.includes(
 
 Yalnız JSON: {"sonuc":[{"no":1,"durum":"","kanit":["K1"],"aciklama":"en fazla 2 cümle; çelişki varsa kaynaktaki doğru bilgiyi yaz"}]}` }], 2200);
   }
-  const sonuc = sonucDuzelt(iddialar, yargi?.sonuc ?? [], iddiaKanit, kanitlar);
+  const sonuc = sonucDuzelt(iddialar, yargi?.sonuc ?? [], iddiaKanit, kanitlar, Date.now(), eski);
   return { sonuc, kanitlar, hatalar };
 }
 
@@ -106,7 +124,7 @@ function rapor(baslik: string, s: { sonuc: Any[]; kanitlar: Kanit[]; hatalar: st
     (kritik ? `\n⛔ <b>${kritik} kritik iddia</b> (sağlık, mevzuat, tutar, tarih, şart) kaynakla çelişiyor ya da doğrulanamadı. Yayınlamadan önce düzelt ya da resmî kaynağı ekle.\n` : "") +
     `\n${s.sonuc.length ? s.sonuc.map(satir).join("\n\n") : "Doğrulanması gereken olgusal iddia bulunamadı."}` +
     (s.hatalar.length ? `\n\n⚠️ Okunamayan kaynak: ${esc(s.hatalar.join("; "))}` : "") +
-    `\n\nKanıt yalnız uygulama bilgi bankası, resmî gov.tr sayfaları ve PubMed'den gelir; yapay zekânın kendi bilgisi kanıt sayılmaz.`;
+    `\n\nKanıt yalnız uygulama bilgi bankası, kanun arşivi, resmî gov.tr sayfaları ve PubMed'den gelir; yapay zekânın kendi bilgisi kanıt sayılmaz.`;
   return { metin, kritik };
 }
 
@@ -181,4 +199,7 @@ sun((b) => {
   if (b.action === "taslak") return taslak(Number(b.id), String(b.metin ?? ""), b.elle === true);
   if (b.action === "callback") return (async () => { await ack(b.cq); })();
   return null;
+}, {
+  // Mesaj atmaz, kayda yazmaz: sonucu döndürür (deneme için).
+  dene: async (b) => { const s = await denetle(String(b.metin ?? "")); return { sonuc: s.sonuc, kanitlar: s.kanitlar.map(({ metin: _, ...k }) => k), hatalar: s.hatalar, kritik: rapor("", s).kritik }; },
 });

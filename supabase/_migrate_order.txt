@@ -82,3 +82,4 @@ admin_bot_faz3.sql
 market_rates.sql
 mevzuat_arsivi.sql
 mevzuat_bot_baglantisi.sql
+mevzuat_ara_ve_tutarlar.sql
