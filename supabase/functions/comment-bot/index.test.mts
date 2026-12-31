@@ -1,0 +1,82 @@
+// node supabase/functions/comment-bot/index.test.mts  (ağ ve anahtar gerekmez)
+import fs from 'node:fs';
+let s=fs.readFileSync(new URL('./index.ts',import.meta.url),'utf8')
+ .replace(/import \{ createClient \}.*\n/,'const createClient:any=(globalThis as any).mkdb;\n')
+ .replace(/import \{ aiFetch,.*\n/,'class LimitDoldu extends Error{}; class ModelDolu extends Error{}; const aiFetch=(_a:any,_b:any,u:any,i:any)=>{if((globalThis as any).dolu)throw new ModelDolu("dolu");return fetch(u,i)};\n')
+ .replace(/import \{ TOKEN.*\n/,'const TOKEN="t",IG_TOKEN="i",IG_USER_ID="1",ADMIN_CHAT_ID="9",GEMINI_KEY="g",SUPABASE_URL="",SERVICE_KEY="",KEY="k";\n')
+ .replace(/import \{ yedek \}.*\n/,'const yedek=async(..._a:any[])=>null;\n');
+import os from 'node:os'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
+const gecici=path.join(os.tmpdir(),'comment-bot-test.mts'); fs.writeFileSync(gecici,s);
+const bilgi=([{"baslik": "Malulen emeklilik (malullük aylığı): şartlar, kimler alamaz, başvuru", "metin": "Malulen emeklilik için üç şart birlikte aranır: 1) SGK Kurum Sağlık Kurulunun çalışma gücü kaybını en az %60 bulması. 2) En az 10 yıldır sigortalı olmak ve en az 1800 gün prim. Başka birinin sürekli bakımına muhtaç derecede malul olanlarda 10 yıl aranmaz, 1800 gün yeterlidir. 3) İşten ayrıldıktan (Bağ-Kur'da işyerini kapattıktan veya devrettikten) sonra SGK'ya yazılı başvuru; Bağ-Kur'da prim borcu olmamalıdır. Yaş şartı yoktur. KİMLER ALAMAZ: Çalışma gücünün %60'ını ilk kez sigortalı olmadan önce kaybetmiş olanlar bu hastalık veya engel nedeniyle malulen emekli olamaz; onlar için yaşlılık aylığında ayrı bir yol vardır. İşe girerken var olan ama çalışmaya engel olmayan bir hastalık sigortalıyken ağırlaşıp bu düzeye geldiyse ya da sonradan farklı bir hastalık çıktıysa malul sayılmak mümkündür. BAŞVURU: Bağlı olunan sosyal güvenlik il müdürlüğüne veya merkezine dilekçe verilir, SGK yetkili hastaneye sevk eder. Son 6 ay içinde yetkili hastaneden alınmış rapor varsa sevk yapılmadan o rapora göre işlem yapılır. Kesin sonucu SGK verir; bilgi için ALO 170.", "kaynak": "5510 sayılı Kanun md. 25-26 (mevzuat.gov.tr); Maluliyet Yönetmeliği md. 5; SGK Maluliyet Tespit İşlemleri; ÇSGB (Bağ-Kur prim borcu şartı)", "url": "https://www.sgk.gov.tr/Content/Post/a2409dc8-914e-48fa-857e-4fb8c44027e6/Maluliyet-Tespit-Islemleri-2022-05-14-08-53-34"}, {"baslik": "Engelli emekliliği (çalışma gücü kaybı %40-59): yıl ve prim günü şartları, malulen emeklilikten farkı", "metin": "Çalışma gücü kaybını SGK Kurum Sağlık Kurulu %40-59 arasında bulursa yaş şartı aranmadan yaşlılık aylığı bağlanabilir. Bu, malulen emeklilikten ayrı bir haktır. Kişi ikisinden birini seçmez; SGK'nın bulduğu oran belirler: %60 ve üzeri malulen emeklilik, %40-59 engelli emekliliği. YIL ŞARTI: %50-59 kayıpta en az 16 yıldır, %40-49 kayıpta en az 18 yıldır sigortalı olmak. PRİM GÜNÜ, SSK (4/a), ilk sigorta girişine göre. %50-59 kayıp: 31.12.2008 ve öncesi 3700; 2009 3800; 2010 3900; 2011 4000; 2012 4100; 2013 4200; 2014 4300; 2015 ve sonrası 4320 gün. %40-49 kayıp: 31.12.2008 ve öncesi 4100; 2009 4200; 2010 4300; 2011 4400; 2012 4500; 2013 4600; 2014 ve sonrası 4680 gün. Kanundaki genel şart %50-59 için 4320, %40-49 için 4680 gündür; düşük günler yalnız SSK (4/a) içindir. Bağ-Kur'lular ve memurlar kendi şartını SGK'dan öğrenmelidir. Yıl ve gün dolsa bile SGK %40'ın altında kayıp bulursa bu yoldan emekli olunamaz. Kişinin durumunu ilk sigorta girişi, prim günü, statüsü (SSK, Bağ-Kur, memur) ve SGK'nın bulduğu oran belirler; kesin sonuç SGK'dan, bilgi ALO 170'ten alınır.", "kaynak": "5510 sayılı Kanun md. 28/5 ve geçici md. 6 (7538 sayılı Kanunla değişik, mevzuat.gov.tr)", "url": "https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=5510&MevzuatTur=1&MevzuatTertip=5"}, {"baslik": "Vergi indirimiyle engelli emekliliği kaldırıldı (7538 sayılı Kanun) ve hastane raporu ile SGK oranının farkı", "metin": "Vergi indirimi belgesiyle engelli emekliliği 15.01.2025'te yürürlüğe giren 7538 sayılı Kanunla kaldırıldı. Bu tarihten itibaren başvuranlarda 2008 öncesi sigortalı olsalar bile SGK'nın belirlediği çalışma gücü kaybı oranına bakılır. Vergi indirimiyle daha önce emekli olanların aylıkları ödenmeye devam eder, ancak kontrol muayenesi istenebilir. Çalışanlara tanınan engelli gelir vergisi indirimi ayrı bir haktır; kaldırılan, bu belgeyle emekli olma yoludur. RAPOR ORANI NEDEN YETMİYOR: Hastane raporundaki engel oranı ile SGK'nın çalışma gücü kaybı oranı aynı şey değildir. Hastane raporunda yazan oran SGK kurullarını bağlamaz. SGK kendi hastalık listesine bakar; birden fazla hastalık varsa oranlar birleştirilmez, en ağır bulgu esas alınır. Bu yüzden engelli raporu yüksek olan biri de SGK'dan ret alabilir.", "kaynak": "7538 sayılı Kanun md. 1, 14, 15 (Resmî Gazete 15.01.2025, 32783); Maluliyet Yönetmeliği md. 5, 6, 12 (Resmî Gazete 28.09.2021, 31612)", "url": "https://www.resmigazete.gov.tr/eskiler/2025/01/20250115-1.htm"}, {"baslik": "Emeklilik başvurusunda SGK reddi: çalışma gücü kaybı yok kararına nasıl itiraz edilir", "metin": "SGK Kurum Sağlık Kurulu 'malul değil' derse ya da çalışma gücü kaybını düşük bulursa karara itiraz edilebilir. En yakın sosyal güvenlik il müdürlüğüne veya merkezine itiraz dilekçesi verilir. İtirazı bağımsız Sosyal Sigorta Yüksek Sağlık Kurulu değerlendirir; dosyadaki tüm sağlık kurulu raporlarına ve tıbbi belgelere bakarak karar verir. Önce ret yazısındaki gerekçeye bakılmalıdır: gerekçe sağlık oranı mı, yoksa prim günü veya sigortalılık süresi eksikliği mi. Bu itiraz sağlık kararı içindir. Dilekçeye epikriz, tetkik ve ameliyat notu gibi belgeleri eklemek yararlı olur. İtiraz için internette farklı süreler yazıyor; süre SGK'ya sorulmalı ve beklemeden başvurulmalıdır. Malulen emeklilikte %60'ın altında kalan kişi, oranı %40-59 ise engelli emekliliği şartlarını sorabilir. Bilgi için ALO 170.", "kaynak": "SGK Maluliyet Tespit İşlemleri; Maluliyet Yönetmeliği md. 16; 5510 sayılı Kanun md. 58", "url": "https://www.sgk.gov.tr/Content/Post/a2409dc8-914e-48fa-857e-4fb8c44027e6/Maluliyet-Tespit-Islemleri-2022-05-14-08-53-34"}, {"baslik": "İşe girmeden önce engelli olanların emekliliği (ilk sigortadan önce malul sayılacak düzeyde kayıp)", "metin": "İlk kez sigortalı olmadan önce malul sayılacak düzeyde hastalığı veya engeli olduğuna SGK karar verirse malulen emeklilik olmaz, ama yaşlılık aylığında ayrı bir yol vardır ve yaş şartı aranmaz. En az 15 yıldır sigortalı olmak gerekir. Prim günü, SSK (4/a), ilk sigorta girişine göre: Ekim 2008'den önce 3600; Ekim-Aralık 2008 3700; 2009 3800; 2010 3900; 2011 ve sonrası 3960 gün. Kanundaki genel şart 3960 gündür; düşük günler yalnız SSK (4/a) içindir. Bağ-Kur'lular ve memurlar kendi şartını SGK'dan öğrenmelidir. Bilgi için ALO 170.", "kaynak": "5510 sayılı Kanun md. 28/4, geçici md. 6 ve geçici md. 10 (mevzuat.gov.tr)", "url": "https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=5510&MevzuatTur=1&MevzuatTertip=5"}] as any[]).map((b:any,i:number)=>({id:10+i,...b}));
+const g:any=globalThis; let ek:any={},hata:any={},upd:any[]=[]; let handler:any, rows:any[]=[], tg:any[]=[], ai:any[]=[], comment='', prompts:string[]=[], state:any={}, kalici=false;
+g.Deno={serve:(h:any)=>{handler=h},env:{get:()=>''}};
+g.mkdb=()=>({from(t:string){const q:any={_ins:null};
+ for(const m of ['select','eq','in','order','is','lte','limit'])q[m]=()=>q;
+ q.insert=(r:any)=>{q._ins=r;rows.push(r);return q}; q.update=(x:any)=>{upd.push([t,x]);return q}; q.upsert=async(r:any)=>{state[r.key]=r.value};
+ q.single=async()=>({data:q._ins?{id:rows.length}:null}); q.maybeSingle=async()=>({data:kalici&&state.comment_scan?{value:state.comment_scan}:null});
+ q.then=(f:any)=>f({data:t==='bot_bilgi_bankasi'?bilgi:t==='app_rights'?[{id:'evde-bakim',title:'Evde Bakım Maaşı',amount:'15.755 TL',min_rate:50,where_text:'ASHB',dosya:{kimler:[{metin:'gelir sınırı'}],kimlerAlamaz:['kurumda kalanlar']}}]:(ek[t]??[]),error:hata[t]??null}); return q},rpc:async(f:string,a:any)=>({data:ek.ara??[],error:null})});
+g.fetch=async(u:string,i:any)=>{ const J=(x:any,ok=true)=>new Response(JSON.stringify(x),{status:ok?200:500});
+ if(u.includes('telegram')){tg.push(JSON.parse(i.body));return J({ok:true})}
+ if(u.includes('generativelanguage')){prompts.push(JSON.parse(i.body).contents[0].parts[0].text);const a=ai.length>1||ai[0]!=='HATA'?ai.shift():'HATA'; if(a==='DOLU'){g.dolu=true;return J({error:{message:'kota'}},false)} if(typeof a==='string'&&a!=='HATA')return J({candidates:[{content:{parts:[{text:a}]}}]}); if(a==='HATA')return J({error:{message:'yogun'}},false); return J({candidates:[{content:{parts:[{text:JSON.stringify(a)}]}}]})}
+ if(u.includes('/comments'))return J({data:[{id:'c1',text:comment,username:'x',timestamp:new Date().toISOString()}]});
+ return J({data:[{id:'m1',caption:'Malulen emeklilik ile engelli emekliliği arasındaki fark',permalink:'p',comments_count:1}]})};
+await import(pathToFileURL(gecici).href);
+async function run(ad:string,c:string,a:any[],bekle:(card:any)=>boolean){comment=c;ai=a;tg=[];rows=[];prompts=[];const e=console.error;console.error=()=>{};
+ const r=await handler(new Request('http://x',{method:'POST',headers:{'x-story-key':'k'},body:'{"action":"scan"}'}));console.error=e;
+ const b=tg[0]?.reply_markup?.inline_keyboard?.flat().map((x:any)=>x.text)??[];
+ console.log(r.status===200&&bekle({b,t:tg[0]?.text??'',n:tg.length,rows})?'GECTI':'KALDI','|',ad,'|',b.join(',')||'kart yok','|',(tg[0]?.text??'').split('ℹ️')[1]?.split('\n')[0]??'')}
+const gonder=(c:any)=>c.b.some((x:string)=>x.includes('gönder')||x.includes('Gönder'));
+const ok={answers_question:true,unsupported:[]};
+const T=(o:any)=>({type:'soru',can_answer:true,used:['bilgi:11'],confidence:'high',note:'',...o});
+await run('dogru cevap','48 rapor 2004 giris',[T({answer:'SGK %40-49 bulursa 18 yıl ve 4100 gün aranır.',answer2:'Oranı SGK belirler; %50-59 için 16 yıl ve 3700 gün gerekir.'}),{results:[ok,ok]}],c=>gonder(c)&&c.b.length===3);
+await run('konu disi (#681)','Her iki şartı da taşıyorsak hangisi avantajlı',[T({used:['hak:evde-bakim'],answer:'Evde bakım için %50 rapor gerekir.',answer2:'Evde Bakım Maaşı 15.755 TL.'}),{results:[{answers_question:false,unsupported:[]},{answers_question:false,unsupported:[]}]}],c=>!gonder(c)&&c.n===1);
+await run('uydurma rakam','kac gun',[T({answer:'5000 gün gerekir.',answer2:''})],c=>!gonder(c)&&c.t.includes('5000'));
+await run('parca rakam: 43 (4320 icinde)','kac',[T({answer:'43 gün gerekir.'})],c=>!gonder(c));
+await run('bilgi yok','maas ne kadar',[T({can_answer:false,missing:'emekli maaşı tutarı',answer:'',answer2:'',used:[]})],c=>!gonder(c)&&c.t.includes('BİLGİ YOK'));
+await run('dayanaksiz soru','x mi',[T({used:[],answer:'Evet olur.'}),{results:[{answers_question:true,unsupported:['evet olur']}]}],c=>!gonder(c));
+await run('biri eleniyor','y',[T({answer:'18 yıl aranır.',answer2:'Kesin emekli olursunuz.'}),{results:[ok,{answers_question:true,unsupported:['kesin söz']}]}],c=>gonder(c)&&c.b.length===2&&!c.t.includes('Kesin emekli'));
+await run('tesekkur','teşekkürler',[{type:'tesekkur',answer:'Rica ederiz 💚',answer2:'Ne mutlu bize 💚',used:[]}],c=>gonder(c)&&prompts.length===1);
+await run('denetim yapilamadi','z',[T({answer:'18 yıl aranır.'}),'HATA'],c=>c.n===0&&c.rows.length===0);
+
+await run('baska il (#699)',"İzmir'de böyle bir imkan varmi",[T({used:['gonderi'],answer:'Gönderide Ankara, İstanbul ve Samsun var; İzmir için doğrulanmış bilgimiz yok, belediyenize sorabilirsiniz.'}),{results:[ok]}],c=>gonder(c));
+
+// ---- kanun maddeleri, süre ve kilit
+const M=(id:number,metin:string)=>({id,belge_kod:'2022',belge:'2022 sayılı Kanun',madde:'Madde 2',metin});
+ek={ara:[M(7,'Madde 2 – Nafaka bağlanan engellilere aylık bağlanmaz. Süre 30 gündür.')],mevzuat_belge:[{kod:'2022',url:'https://m/2022'}]};
+await run('kayitta yok, maddede var','nafaka alan aylik alir mi',[T({can_answer:false,missing:'nafaka',used:[]}),{can_answer:true,used:['madde:7'],answer:'2022 sayılı Kanuna göre nafaka bağlananlara aylık bağlanmaz.',answer2:'',confidence:'high'},{results:[{...ok,evidence:'Nafaka bağlanan engellilere aylık bağlanmaz.'}]}],c=>gonder(c)&&c.t.includes('2022 sayılı Kanun, Madde 2')&&c.t.includes('«Nafaka')&&c.t.includes('https://m/2022'));
+await run('maddede de yok','x var mi',[T({can_answer:false,missing:'x',used:[]}),{can_answer:false,answer:'',used:[]}],c=>!gonder(c)&&c.t.includes('BİLGİ YOK'));
+await run('madde gostermeden cevap','x var mi',[T({can_answer:false,missing:'x',used:[]}),{can_answer:true,answer:'Evet.',used:[]}],c=>!gonder(c));
+await run('uydurma alinti gosterilmez','nafaka',[T({can_answer:false,missing:'nafaka',used:[]}),{can_answer:true,used:['madde:7'],answer:'Aylık bağlanmaz.'},{results:[{...ok,evidence:'Kanunda olmayan uydurma bir cümle.'}]}],c=>gonder(c)&&!c.t.includes('uydurma'));
+ek={bilgi_gecerlilik:[{kayit:'hak:evde-bakim',son_tarih:'2020-12-31',tutarlar:['15.755']}]};
+await run('suresi dolan tutar','kac para',[T({used:['hak:evde-bakim','gonderi'],answer:'Tutar 15.755 TL.'})],c=>!gonder(c)&&c.t.includes('süresi dolmuş')&&!prompts[0].split('BİLGİ BANKASI:')[1].includes('15.755'));
+ek={bilgi_gecerlilik:[{kayit:'hak:evde-bakim',son_tarih:'2099-12-31',tutarlar:['15.755']}]};
+await run('suresi gecerli tutar','kac para',[T({used:['hak:evde-bakim'],answer:'Tutar 15.755 TL.'}),{results:[ok]}],c=>gonder(c)&&prompts[0].includes('Kimler yararlanamaz: kurumda kalanlar'));
+ek={bilgi_dayanak:[{kayit:'hak:evde-bakim',belge_kod:'EVDE_BAKIM',madde:'Madde 5'}],mevzuat_degisiklik:[{id:3,belge_kod:'EVDE_BAKIM',madde:'Madde 5',eski:'Süre 30 gündür.',yeni:'Süre 60 gündür.',mevzuat_belge:{ad:'Evde Bakım Yönetmeliği',url:'https://m'}}]};
+await run('madde degisti: bildirim ve kilit','soru',[T({can_answer:false,missing:'evde bakım',used:[]})],c=>c.t.includes('Mevzuat değişti')&&c.t.includes('hak:evde-bakim')&&c.b[0].includes('kilidi aç')&&!prompts[0].includes('[hak:evde-bakim]')&&!upd.some((u:any)=>u[1].onay_at));
+ek={mevzuat_degisiklik:[{id:4,belge_kod:'SUT',madde:'9',eski:'a',yeni:'b',mevzuat_belge:{ad:'SUT',url:''}}]}; upd=[];
+await run('bagli kayit yok: kilit yok','soru',[T({can_answer:false,missing:'q',used:[]})],c=>c.b.length===0&&upd.some((u:any)=>u[1].onay_at));
+ek={};hata={bilgi_gecerlilik:{message:'x'}};
+await run('gecerlilik okunamadi: kart yok','z',[T({answer:'18 yıl.'})],c=>c.n===0);
+hata={};
+await run('yalniz gonderi: kontrol et','tatil hangi illerde',[T({used:['gonderi'],answer:'Gönderide Ankara var.'}),{results:[ok]}],c=>gonder(c)&&c.t.includes('Yalnız gönderi')&&c.t.includes('kontrol et'));
+
+upd=[];tg=[];await handler(new Request('http://x',{method:'POST',headers:{'x-story-key':'k'},body:JSON.stringify({action:'callback',cq:{id:'1',data:'cmskip:law:2022:5',message:{chat:{id:9},message_id:1}}})}));
+console.log(upd.length===1&&upd[0][0]==='mevzuat_degisiklik'&&upd[0][1].onay_at?'GECTI':'KALDI','| kilit acma dugmesi');
+upd=[];await handler(new Request('http://x',{method:'POST',headers:{'x-story-key':'k'},body:JSON.stringify({action:'callback',cq:{id:'1',data:'cmskip:12',message:{chat:{id:9},message_id:1}}})}));
+console.log(upd.length===1&&upd[0][0]==='comment_queue'?'GECTI':'KALDI','| cevaplama dugmesi eskisi gibi');
+
+ek={ara:[{id:7,belge_kod:'4857',belge:'4857 sayılı İş Kanunu',madde:'Madde 30',metin:'elli veya daha fazla işçi çalıştırdıkları işyerlerinde yüzde üç engelli; üç yüz altmış gün; onsekiz yaş; yirmidört ay'}]};
+const L=(a:string)=>[T({can_answer:false,missing:'kota',used:[]}),{can_answer:true,used:['madde:7'],answer:a},{results:[ok]}];
+await run('yaziyla sayi','sirket',L('50 ve üzeri işçide %3; 360 gün, 18 yaş, 24 ay.'),c=>gonder(c));
+await run('yaziyla sayi uydurma','sirket',L('%4 engelli çalıştırılır.'),c=>!gonder(c)&&c.t.includes('4'));
+
+// ---- yarım kalan taslak ve bozuk JSON
+ek={};kalici=true;state={};
+await run('kontrolde kota doldu: taslak saklanir','z2',[T({answer:'18 yıl aranır.'}),'DOLU'],c=>c.n===0&&!!state.comment_scan.ara.c1?.out);
+g.dolu=false;
+await run('sonraki tarama yalniz kontrolu yapar','z2',[{results:[ok]}],c=>gonder(c)&&prompts.length===1&&!state.comment_scan.ara.c1);
+g.dolu=true;
+await run('hak doluyken istek yok','z3',[],c=>c.n===0&&prompts.length===0);
+g.dolu=false;kalici=false;
+await run('denetim dizi donerse','z4',[T({answer:'18 yıl aranır.',answer2:'%50-59 için 16 yıl gerekir.'}),JSON.stringify([ok,ok])],c=>gonder(c)&&c.b.length===3);
+await run('kod blogu ve fazla yazi','z5',['```json\n'+JSON.stringify(T({answer:'18 yıl aranır.'}))+'\n``` {not}',{results:[ok]}],c=>gonder(c));
