@@ -221,7 +221,14 @@ async function gemini(parts: Any[], deadline: number): Promise<Any> {
   throw new Busy("modeller dolu");
 }
 
-const nums = (s: string) => (s.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => n.replace(/\.(?=\d{3}\b)/g, ""));
+/** Metindeki rakamlar tek biçimde: "237 bin" = "237.000", "01.01.2027" = "1/1/2027". */
+const nums = (s: string) => [...s.matchAll(/(\d+(?:[.,]\d+)*)(?:\s?(bin|milyon|milyar)(?!\p{L}))?/giu)].flatMap((m) => {
+  const tarih = m[1].match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  if (tarih) return tarih.slice(1).map((x) => String(Number(x)));
+  const n = m[1].replace(/\.(?=\d{3}(?!\d))/g, "").replace(/^0+(?=\d)/, "");
+  const kat = ({ bin: 1e3, milyon: 1e6, milyar: 1e9 } as Record<string, number>)[(m[2] ?? "").toLowerCase()];
+  return [kat && /^\d+(,\d+)?$/.test(n) ? String(Math.round(Number(n.replace(",", ".")) * kat)) : n];
+});
 /** Slayttaki rakamlardan, dayandığı bilgi kayıtlarında geçmeyenler. */
 function badNumbers(text: string, allowed: Set<string>) {
   return [...new Set(nums(text).filter((n) => !allowed.has(n)))];
